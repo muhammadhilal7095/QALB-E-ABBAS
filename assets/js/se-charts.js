@@ -173,12 +173,24 @@
         { s: "OANDA:XAUUSD", d: "Gold" }, { s: "BLACKBULL:WTI", d: "Crude oil" }, { s: "BINANCE:BTCUSDT", d: "Bitcoin" }, { s: "FX:EURUSD", d: "EUR/USD" }, { s: "FX:GBPUSD", d: "GBP/USD" }];
       return ["ticker-tape", { symbols: syms.map(function (x) { return { proName: x.s, title: x.d }; }), showSymbolLogo: true, isTransparent: true, displayMode: "adaptive", colorTheme: "dark", locale: "en" }];
     },
-    calendar: function () {
-      return ["events", { colorTheme: "dark", isTransparent: true, width: "100%", height: "100%", locale: "en", importanceFilter: "-1,0,1", countryFilter: "us,eu,gb,de,fr,jp,cn,ca,au,nz,ch" }];
+    // Big clean chart: no toolbars, indicators, legend or volume; market and time frame come from our own controls.
+    pro: function (box) {
+      return ["advanced-chart", { autosize: true, symbol: box.getAttribute("data-symbol") || "OANDA:XAUUSD", interval: box.getAttribute("data-interval") || "D", timezone: "Etc/UTC", theme: "dark", style: "1", locale: "en",
+        backgroundColor: "rgba(9, 16, 30, 1)", gridColor: "rgba(255, 255, 255, 0.05)", hide_top_toolbar: true, hide_side_toolbar: true, hide_legend: true, hide_volume: true, allow_symbol_change: false,
+        save_image: false, withdateranges: false, details: false, hotlist: false, calendar: false, studies: [], support_host: "https://www.tradingview.com" }];
+    },
+    // Weekly Buy/Sell gauge (technical rating).
+    gauge: function (box) {
+      return ["technical-analysis", { interval: "1W", width: "100%", height: "100%", isTransparent: true, symbol: box.getAttribute("data-symbol"), showIntervalTabs: false, displayMode: "single", locale: "en", colorTheme: "dark" }];
+    },
+    quote: function (box) {
+      return ["single-quote", { symbol: box.getAttribute("data-symbol"), width: "100%", isTransparent: true, colorTheme: "dark", locale: "en", largeChartUrl: "" }];
+    },
+    calendar: function (box) {
+      return ["events", { colorTheme: box.getAttribute("data-theme") || "dark", isTransparent: true, width: "100%", height: "100%", locale: "en", importanceFilter: "-1,0,1", countryFilter: "us,eu,gb,de,fr,jp,cn,ca,au,nz,ch" }];
     },
     mini: function (box) {
-      return ["mini-symbol-overview", { symbol: box.getAttribute("data-symbol"), width: "100%", height: "100%", locale: "en", dateRange: "1D", colorTheme: "dark", isTransparent: true, autosize: true, largeChartUrl: "", chartOnly: false, noTimeScale: false,
-        trendLineColor: "rgba(41, 98, 255, 1)", underLineColor: "rgba(41, 98, 255, 0.18)", underLineBottomColor: "rgba(41, 98, 255, 0)" }];
+      return ["mini-symbol-overview", { symbol: box.getAttribute("data-symbol"), width: "100%", height: "100%", locale: "en", dateRange: "1D", colorTheme: "dark", isTransparent: true, autosize: true, largeChartUrl: "", chartOnly: false, noTimeScale: false }];
     },
     heatmap: function () {
       return ["stock-heatmap", { exchanges: [], dataSource: "SPX500", grouping: "sector", blockSize: "market_cap_basic", blockColor: "change", locale: "en", symbolUrl: "", colorTheme: "dark", hasTopBar: false, isDataSetEnabled: false, isZoomEnabled: true, hasSymbolTooltip: true, isMonoSize: false, width: "100%", height: "100%" }];
@@ -213,6 +225,65 @@
       box.setAttribute("data-symbol", b.getAttribute("data-tv-symbol"));
       loadWidget(box);
     });
+    // Big chart: market dropdown + time-frame buttons (the only things visitors can change)
+    var pro = document.querySelector("[data-pro]");
+    if (pro) {
+      var pbox = pro.querySelector('[data-tv="pro"]'), sel = pro.querySelector("[data-pro-symbol]");
+      var reload = function () { if (pbox.classList.contains("is-loaded")) loadWidget(pbox); };
+      if (sel) sel.addEventListener("change", function () { pbox.setAttribute("data-symbol", sel.value); reload(); });
+      pro.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-pro-tf]"); if (!b) return;
+        Array.prototype.forEach.call(pro.querySelectorAll("[data-pro-tf]"), function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+        pbox.setAttribute("data-interval", b.getAttribute("data-pro-tf")); reload();
+      });
+    }
+  }
+
+  // Forecast cards: slide one card at a time, auto-play (paused on hover / reduced motion).
+  function initForecast() {
+    var track = document.querySelector("[data-fc-track]"); if (!track) return;
+    var step = function (dir) {
+      var card = track.querySelector(".se-fc__card"); if (!card) return;
+      var w = card.getBoundingClientRect().width + 18, max = track.scrollWidth - track.clientWidth - 2;
+      if (dir > 0 && track.scrollLeft >= max) track.scrollTo({ left: 0, behavior: "smooth" });
+      else if (dir < 0 && track.scrollLeft <= 2) track.scrollTo({ left: max, behavior: "smooth" });
+      else track.scrollBy({ left: dir * w, behavior: "smooth" });
+    };
+    var prev = document.querySelector("[data-fc-prev]"), next = document.querySelector("[data-fc-next]");
+    if (prev) prev.addEventListener("click", function () { step(-1); });
+    if (next) next.addEventListener("click", function () { step(1); });
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var hold = false, sec = track.closest("section");
+    sec.addEventListener("mouseenter", function () { hold = true; });
+    sec.addEventListener("mouseleave", function () { hold = false; });
+    sec.addEventListener("focusin", function () { hold = true; });
+    setInterval(function () { if (!hold && !document.hidden) step(1); }, 4500);
+  }
+
+  // Price cards moving right to left: the set is doubled so the loop is seamless.
+  function initRun() {
+    var track = document.querySelector("[data-run-track]"); if (!track) return;
+    Array.prototype.slice.call(track.children).forEach(function (li) { var c = li.cloneNode(true); c.setAttribute("aria-hidden", "true"); track.appendChild(c); });
+    track.style.setProperty("--run-n", track.children.length / 2);
+  }
+
+  // Blinking ▲ / ▼ on the company cards: today's % change from /api/quotes.php (hidden if not set up).
+  function initArrows() {
+    var marks = document.querySelectorAll("[data-q-sym]"); if (!marks.length || !window.fetch) return;
+    var load = function () {
+      fetch("/api/quotes.php", { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (!j || !j.ok || !j.quotes) return;
+        Array.prototype.forEach.call(marks, function (m) {
+          var q = j.quotes[m.getAttribute("data-q-sym")]; if (!q) return;
+          var up = q.dp >= 0;
+          m.className = "se-arrow " + (up ? "is-up" : "is-down");
+          m.textContent = (up ? "▲ +" : "▼ ") + Number(q.dp).toFixed(2) + "%";
+          m.setAttribute("title", up ? "Up today" : "Down today");
+          m.hidden = false;
+        });
+      }).catch(function () {});
+    };
+    load(); setInterval(function () { if (!document.hidden) load(); }, 120000);
   }
 
   // Economic calendar table (Forex Factory-style): /api/calendar.php → grouped by day in the visitor's time zone.
@@ -224,6 +295,15 @@
     var fmtTime = function (d) { var h = d.getHours(), m = d.getMinutes(); return ((h % 12) || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? "am" : "pm"); };
     var fmtDay = function (d) { return d.toLocaleDateString("en-GB", { weekday: "short" }) + "<br>" + d.toLocaleDateString("en-GB", { month: "short", day: "numeric" }); };
     var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+    // Markets each currency's news usually moves (shown under the event as a sign of what to watch).
+    var MOVES = { USD: "Gold, US shares, Bitcoin, USD pairs", EUR: "EUR/USD, DAX", GBP: "GBP/USD, FTSE 100", JPY: "USD/JPY, Nikkei", CNY: "Oil, copper, AUD", AUD: "AUD/USD, gold", CAD: "USD/CAD, oil", NZD: "NZD/USD", CHF: "USD/CHF, gold", ALL: "All markets" };
+    var sign = function (e, past) {
+      if (past) return '<span class="ffc-sign ffc-sign--done">Released</span>';
+      if (e.i === "High") return '<span class="ffc-sign ffc-sign--High">High alert</span>';
+      if (e.i === "Medium") return '<span class="ffc-sign ffc-sign--Medium">Watch</span>';
+      if (e.i === "Holiday") return '<span class="ffc-sign ffc-sign--done">Holiday</span>';
+      return '<span class="ffc-sign ffc-sign--Low">Low</span>';
+    };
     function render() {
       var imp = Array.prototype.map.call(root.querySelectorAll(".ffc__impacts input:checked"), function (i) { return i.value; });
       var today = dayKey(new Date()), now = Date.now() / 1000;
@@ -239,8 +319,8 @@
           '<td class="ffc__date">' + (newDay ? fmtDay(d) : "") + "</td>" +
           '<td class="ffc__time">' + (sameTime ? "" : (i === nextIdx ? '<span class="ffc__nextmark" aria-label="Next">▸</span>' : "") + (e.i === "Holiday" ? "All day" : fmtTime(d))) + "</td>" +
           '<td class="ffc__cur">' + esc(e.c) + "</td>" +
-          '<td><i class="ffc__imp ffc__imp--' + esc(e.i) + '" title="' + esc(e.i) + ' impact"></i></td>' +
-          '<td class="ffc__event">' + esc(e.e) + "</td>" +
+          '<td class="ffc__sign"><i class="ffc__imp ffc__imp--' + esc(e.i) + '" title="' + esc(e.i) + ' impact"></i>' + sign(e, e.t < now) + "</td>" +
+          '<td class="ffc__event">' + esc(e.e) + (e.t >= now && (e.i === "High" || e.i === "Medium") && MOVES[e.c] ? '<small class="ffc__moves">May move: ' + esc(MOVES[e.c]) + "</small>" : "") + "</td>" +
           '<td class="ffc__num">' + esc(e.f) + "</td>" +
           '<td class="ffc__num">' + esc(e.p) + "</td></tr>";
         lastDay = k; lastTime = e.t;
@@ -254,18 +334,43 @@
       render();
     });
     root.addEventListener("change", render);
+    var cdTimer = null;
+    function load() {
     fetch(root.getAttribute("data-src"), { headers: { Accept: "application/json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) {
-        events = (j && j.events) || [];
+        if (!j || !j.events) { if (!events.length) render(); return; }
+        events = j.events;
         render();
         // Alert bar: the next high-impact event
         if (nextEl) {
           var now = Date.now() / 1000, n = events.filter(function (e) { return e.i === "High" && e.t >= now; })[0];
           if (n) { var d = new Date(n.t * 1000); nextEl.innerHTML = '<i class="ffc__imp ffc__imp--High"></i>Next: ' + esc(n.c) + " " + esc(n.e) + " · " + (dayKey(d) === dayKey(new Date()) ? "" : d.toLocaleDateString("en-GB", { weekday: "short" }) + " ") + fmtTime(d); }
         }
+        // Countdown card: the next high-impact event, ticking every second.
+        var cd = document.querySelector("[data-ffc-countdown]");
+        if (cd) {
+          var nowS = Date.now() / 1000, nx = events.filter(function (e) { return e.i === "High" && e.t >= nowS; })[0];
+          if (nx) {
+            var dd = new Date(nx.t * 1000), clock = cd.querySelector("[data-ffc-cd-time]");
+            cd.querySelector("[data-ffc-cd-event]").textContent = nx.c + " · " + nx.e;
+            cd.querySelector("[data-ffc-cd-meta]").textContent = (dayKey(dd) === dayKey(new Date()) ? "Today " : dd.toLocaleDateString("en-GB", { weekday: "long" }) + " ") + fmtTime(dd) + (MOVES[nx.c] ? " · May move: " + MOVES[nx.c] : "") + (nx.f ? " · Forecast " + nx.f : "");
+            var pad = function (v) { return (v < 10 ? "0" : "") + v; };
+            var tick = function () {
+              var left = Math.max(0, Math.round(nx.t - Date.now() / 1000));
+              var days = Math.floor(left / 86400), h = Math.floor(left % 86400 / 3600), m = Math.floor(left % 3600 / 60), sx = left % 60;
+              clock.textContent = (days ? days + "d " : "") + pad(h) + ":" + pad(m) + ":" + pad(sx);
+              cd.classList.toggle("is-soon", left < 3600);
+            };
+            clearInterval(cdTimer); tick(); cdTimer = setInterval(tick, 1000);
+            cd.hidden = false;
+          }
+        }
       })
-      .catch(function () { events = []; render(); });
+      .catch(function () { if (!events.length) render(); });
+    }
+    load();
+    setInterval(function () { if (!document.hidden) load(); }, 300000);
   }
 
   // Calendar slider under the alert bar: upcoming events (today first), looping like a news ticker.
@@ -325,16 +430,63 @@
 
   // Club joining fee shown on the page follows Admin → Prices.
   function initClubPrice() {
-    if (!document.querySelector("[data-club-price]") || !window.fetch) return;
+    if (!document.querySelector("[data-plan-price]") || !window.fetch) return;
     fetch("/api/prices.php", { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
-      var v = p && p.ok && p.items && p.items["stock-club-membership"];
-      if (v != null) Array.prototype.forEach.call(document.querySelectorAll("[data-club-price]"), function (el) { el.textContent = "$" + Number(v).toLocaleString("en-US"); });
+      if (!p || !p.ok || !p.items) return;
+      Array.prototype.forEach.call(document.querySelectorAll("[data-plan-price]"), function (el) {
+        var v = p.items[el.getAttribute("data-plan-price")];
+        if (v != null) el.textContent = "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+      });
     }).catch(function () {});
   }
 
+  // Candlestick patterns page: All / Bullish / Bearish / Neutral filter.
+  function initPatternFilter() {
+    var bar = document.querySelector("[data-cp-filter]"); if (!bar) return;
+    bar.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-cp]"); if (!b) return;
+      var v = b.getAttribute("data-cp");
+      Array.prototype.forEach.call(bar.querySelectorAll("[data-cp]"), function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      Array.prototype.forEach.call(document.querySelectorAll(".cp-card"), function (c) { c.hidden = v !== "all" && c.getAttribute("data-bias") !== v; });
+      Array.prototype.forEach.call(document.querySelectorAll(".cp-group"), function (g) { g.hidden = !g.querySelector(".cp-card:not([hidden])"); });
+    });
+  }
+
+  // Live room card: status from /api/live.php; the room itself is the own app at /live.
+  function initLiveRoom() {
+    var root = document.querySelector("[data-live-card]"); if (!root || !window.fetch) return;
+    var state = root.querySelector("[data-lv-state]"), when = root.querySelector("[data-lv-when]");
+    function load() {
+      fetch("/api/live.php", { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (!j) return;
+        root.classList.toggle("is-live", !!j.live);
+        if (j.live) { state.textContent = "We're live now"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; }
+        else if (j.next) { var d = new Date(j.next * 1000); state.textContent = "Next live session"; when.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); }
+        else { state.textContent = j.inRoom ? "Room open" : "Live sessions are announced here"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; }
+        var up = root.querySelector("[data-lv-up]"), list = (j.upcoming || []).filter(function (u) { return u.at * 1000 > Date.now(); });
+        if (up) {
+          up.hidden = !list.length;
+          up.innerHTML = list.map(function (u) {
+            var d = new Date(u.at * 1000), li = document.createElement("li"), t = document.createElement("time"), b = document.createElement("b");
+            t.textContent = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + " · " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+            b.textContent = u.title || "Live session"; li.appendChild(t); li.appendChild(b);
+            if (u.note) { var n = document.createElement("small"); n.textContent = u.note; li.appendChild(n); }
+            return li.outerHTML;
+          }).join("");
+        }
+      }).catch(function () {});
+    }
+    load(); setInterval(load, 60000);
+  }
+
   function init() {
+    initLiveRoom();
+    initPatternFilter();
     initClubPrice();
+    initRun();
     initWidgets();
+    initForecast();
+    initArrows();
     initQuoteFilter();
     initFFCal();
     initFFSlider();

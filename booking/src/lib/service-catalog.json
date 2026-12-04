@@ -935,14 +935,28 @@
       "currency": "USD",
       "groups": [
         {
-          "title": "Membership",
+          "title": "Monthly plans",
           "items": [
             {
-              "sku": "stock-club-membership",
-              "name": "Stock Market Club membership",
-              "price": 20,
-              "note": "One-time joining fee",
-              "desc": "Member account plus access to the Qalb-E-Abbas Stock Market Club WhatsApp group."
+              "sku": "stock-club-basic",
+              "name": "Stock Market Club: Basic plan",
+              "price": 19.99,
+              "note": "Per month, cancel any time",
+              "desc": "Member account, the members' WhatsApp group and up to 20 market signals a month."
+            },
+            {
+              "sku": "stock-club-advance",
+              "name": "Stock Market Club: Advance plan",
+              "price": 49.99,
+              "note": "Per month, cancel any time",
+              "desc": "Member account, the members' WhatsApp group and up to 100 market signals a month."
+            },
+            {
+              "sku": "stock-club-premium",
+              "name": "Stock Market Club: Premium plan",
+              "price": 99.99,
+              "note": "Per month, cancel any time",
+              "desc": "Member account, the members' WhatsApp group and up to 200 market signals a month."
             }
           ]
         }

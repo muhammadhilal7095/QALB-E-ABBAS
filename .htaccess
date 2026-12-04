@@ -43,7 +43,7 @@ RewriteRule ^(.+?)/?$ $1.html [L]
 #    private if they are ever copied to the server.
 RewriteRule ^(booking|\.git|\.github|\.work|docs)(/|$) - [R=404,L]
 RewriteRule (^|/)\.(?!well-known) - [R=404,L]
-RewriteRule ^(serve\.py|.*\.md)$ - [R=404,L]
+RewriteRule ^(serve(_live)?\.py|.*\.md)$ - [R=404,L]
 # PHP API: shared code and the price copy (api/_lib.php, api/_catalog.json) are never served.
 RewriteRule ^api/_ - [R=404,L]
 

@@ -1,0 +1,615 @@
+/* ==========================================================================
+   Qalb-E-Abbas Live — own video room (live.html)
+   Video and audio go directly between browsers (WebRTC). /api/room.php only
+   passes the connection messages, chat, reactions and host commands.
+
+   Modes (Admin → Members → Live room):
+     show    — the host and invited speakers are on camera; everyone else watches,
+               chats, reacts and can raise a hand to be invited to speak.
+     meeting — everyone can use camera and microphone (best for up to ~8 people).
+   Who connects to whom: every pair where at least one person is a speaker
+   (in meeting mode: everyone). The person with the smaller id makes the offer.
+   ========================================================================== */
+(function () {
+  "use strict";
+  var app = document.getElementById("lv");
+  if (!app) return;
+  var API = "/api/room.php";
+  var q = new URLSearchParams(location.search);
+  var hostToken = q.get("host") || "";
+  var $ = function (s, r) { return (r || app).querySelector(s); };
+  var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---------- icons ----------
+  var P = {
+    mic: '<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/>',
+    micOff: '<path d="M3 3l18 18"/><path d="M9 9v3a3 3 0 0 0 5.1 2.1"/><path d="M15 9.3V6a3 3 0 0 0-5.7-1.3"/><path d="M19 11a7 7 0 0 1-1.2 3.9M5 11a7 7 0 0 0 10.6 6"/><path d="M12 18v3"/>',
+    cam: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
+    camOff: '<path d="M3 3l18 18"/><path d="M16 16H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1M10 6h4a2 2 0 0 1 2 2v3l5-3v9"/>',
+    screen: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M12 7v6M9.5 9.5L12 7l2.5 2.5"/>',
+    hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 5V3.5a1.5 1.5 0 0 1 3 0V12M14 5.5a1.5 1.5 0 0 1 3 0V12M17 8.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L3.3 16a1.5 1.5 0 0 1 2.3-1.9L8 16"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+    rec: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/>',
+    full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    leave: '<path d="M3 13c3-3 6-4 9-4s6 1 9 4l-2.5 2.5-3-1.5v-2.5a10 10 0 0 0-7 0V14l-3 1.5z"/>',
+    send: '<path d="M4 12l16-8-6 16-2-7z"/>',
+    pin: '<path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/>'
+  };
+  function ic(n) { return '<svg class="lv-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P[n] + "</svg>"; }
+  function tool(btn, icon, label, on) { btn.innerHTML = ic(icon) + "<span>" + label + "</span>"; btn.setAttribute("aria-label", label); if (on != null) btn.setAttribute("aria-pressed", on ? "true" : "false"); }
+
+  // ---------- state ----------
+  var S = {
+    me: null, secret: null, since: 0, mode: "show", host: false, speaker: false, ice: [], title: "",
+    peers: {},        // id → { pc, stream, tx:{audio,video}, ice:[], initiator, el, analyser }
+    info: {},         // id → public info from the server
+    local: null, screen: null, mic: true, cam: true, share: false, hand: false,
+    joinedAt: 0, pinned: null, side: null, unread: 0, timer: null, locked: false, done: false, rec: null
+  };
+
+  // ---------- server ----------
+  var OFFLINE = "The live room server isn't reachable right now. Please try again in a minute.";
+  function post(o) {
+    return fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(o) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: OFFLINE }; }); });
+  }
+  function auth(o) { o.id = S.me; o.secret = S.secret; return o; }
+  function send(to, type, data) { return post(auth({ action: "send", to: to, type: type, data: data })); }
+  function pushState() { return post(auth({ action: "state", hand: S.hand, mic: S.speaker && S.mic, cam: S.speaker && S.cam && !!camTrack(), share: S.share })); }
+  function hostOp(op, target) { return post(auth({ action: "host", op: op, target: target || "" })).then(function (j) { if (!j.ok) toast(j.error || "Couldn't do that."); }); }
+
+  // ---------- local media ----------
+  var preview = $("[data-lv-preview]");
+  function micTrack() { return S.local && S.local.getAudioTracks()[0] || null; }
+  function camTrack() { return S.local && S.local.getVideoTracks()[0] || null; }
+  function getMedia(audioId, videoId) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error("unsupported"));
+    var c = { audio: audioId ? { deviceId: { exact: audioId }, echoCancellation: true, noiseSuppression: true } : { echoCancellation: true, noiseSuppression: true },
+      video: videoId ? { deviceId: { exact: videoId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } };
+    return navigator.mediaDevices.getUserMedia(c).catch(function () {
+      // camera may be missing or blocked: try microphone only
+      return navigator.mediaDevices.getUserMedia({ audio: true });
+    });
+  }
+  function setLocal(stream) {
+    if (S.local) S.local.getTracks().forEach(function (t) { if (stream.getTracks().indexOf(t) < 0) t.stop(); });
+    S.local = stream;
+    var a = micTrack(); if (a) a.enabled = S.mic;
+    preview.srcObject = stream;
+    refreshPreview();
+    applyAll();
+    renderLocal();
+  }
+  function refreshPreview() {
+    var hasCam = !!camTrack();
+    $("[data-lv-preoff]").hidden = hasCam && S.cam;
+    $("[data-lv-preoff] span").textContent = hasCam ? "Camera is off" : "No camera";
+    var v = camTrack(); if (v) v.enabled = S.cam;
+    tool($("[data-lv-pmic]"), S.mic ? "mic" : "micOff", S.mic ? "Mute" : "Unmute", S.mic);
+    tool($("[data-lv-pcam]"), S.cam ? "cam" : "camOff", S.cam ? "Stop video" : "Start video", S.cam);
+  }
+  function listDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    navigator.mediaDevices.enumerateDevices().then(function (list) {
+      var cams = list.filter(function (d) { return d.kind === "videoinput"; }), mics = list.filter(function (d) { return d.kind === "audioinput"; });
+      var fill = function (sel, arr, cur) { sel.innerHTML = arr.map(function (d, i) { return '<option value="' + esc(d.deviceId) + '"' + (d.deviceId === cur ? " selected" : "") + ">" + esc(d.label || "Device " + (i + 1)) + "</option>"; }).join(""); };
+      var vt = camTrack(), at = micTrack();
+      fill($("[data-lv-camsel]"), cams, vt && vt.getSettings().deviceId);
+      fill($("[data-lv-micsel]"), mics, at && at.getSettings().deviceId);
+      $("[data-lv-devices]").hidden = !(cams.length || mics.length);
+    }).catch(function () {});
+  }
+  function startPreview() {
+    var hint = $("[data-lv-mediahint]");
+    getMedia().then(function (st) { setLocal(st); listDevices(); hint.hidden = true; })
+      .catch(function () {
+        hint.textContent = "We couldn't use your camera or microphone. You can still join to watch, listen and chat. To speak, allow camera and microphone in your browser settings, then reload.";
+        hint.hidden = false; S.mic = false; S.cam = false; refreshPreview();
+      });
+  }
+
+  // ---------- pre-join ----------
+  var pre = $("[data-lv-pre]"), call = $("[data-lv-call]"), form = $("[data-lv-join]"), err = $(".lv-pre__err"), go = $("[data-lv-go]");
+  var roomMode = "show";
+  fetch("/api/live.php", { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (j) {
+    if (!j) { $("[data-lv-state]").textContent = hostToken ? "Host mode" : "Live room"; return; }
+    roomMode = j.mode || "show";
+    if (j.title) { $("[data-lv-title]").textContent = j.title; document.title = j.title + " | Qalb-E-Abbas Live"; }
+    var st = $("[data-lv-state]"), when = $("[data-lv-when]");
+    app.classList.toggle("is-live", !!j.live);
+    if (j.live) { st.textContent = "We're live now"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; }
+    else if (j.next) { var d = new Date(j.next * 1000); st.textContent = "Next live session"; when.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); }
+    else { st.textContent = j.inRoom ? "Room open" : "Room open, waiting for the host"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; }
+    if (hostToken) { st.textContent = "Host mode"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; $("[data-lv-lead]").textContent = "You're joining as the host: you can share your screen, mute people, invite viewers to speak, lock the room, record and end the session."; }
+    else if (roomMode === "show") {
+      $("[data-lv-lead]").textContent = "You'll join as a viewer: watch the host's screen and camera, chat, react and raise your hand to ask to speak. The host can invite you on camera.";
+    }
+  }).catch(function () {});
+  if (hostToken) { $("[data-lv-state]").textContent = "Host mode"; app.classList.add("is-host"); }
+  try { var saved = localStorage.getItem("qa-live-name"); if (saved) form.name.value = saved; } catch (x) { /* private mode */ }
+  startPreview();
+  $("[data-lv-pmic]").addEventListener("click", function () { S.mic = !S.mic; var a = micTrack(); if (a) a.enabled = S.mic; refreshPreview(); });
+  $("[data-lv-pcam]").addEventListener("click", function () { S.cam = !S.cam; refreshPreview(); });
+  $("[data-lv-camsel]").addEventListener("change", function (e) { var a = micTrack(); getMedia(a && a.getSettings().deviceId, e.target.value).then(setLocal).catch(function () {}); });
+  $("[data-lv-micsel]").addEventListener("change", function (e) { var v = camTrack(); getMedia(e.target.value, v && v.getSettings().deviceId).then(setLocal).catch(function () {}); });
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var name = String(form.name.value || "").trim();
+    err.hidden = true;
+    if (name.length < 2) { err.textContent = "Please enter your name to join."; err.hidden = false; return; }
+    if (!window.RTCPeerConnection) { err.textContent = "Your browser doesn't support live video. Please use the latest Chrome, Edge, Safari or Firefox."; err.hidden = false; return; }
+    try { localStorage.setItem("qa-live-name", name); } catch (x) { /* private mode */ }
+    go.disabled = true; go.classList.add("is-loading");
+    post({ action: "join", name: name, host: hostToken }).then(function (j) {
+      go.disabled = false; go.classList.remove("is-loading");
+      if (!j.ok) { err.textContent = j.error || "Sorry, we couldn't open the room. Please try again."; err.hidden = false; return; }
+      S.me = j.id; S.secret = j.secret; S.host = j.host; S.speaker = j.speaker; S.mode = j.mode; S.ice = j.ice || []; S.since = j.since; S.title = j.title;
+      S.joinedAt = Date.now(); S.locked = j.locked;
+      enterCall(j);
+    }).catch(function () { go.disabled = false; go.classList.remove("is-loading"); err.textContent = "Sorry, we couldn't connect. Please check your internet and try again."; err.hidden = false; });
+  });
+
+  function enterCall(j) {
+    pre.hidden = true; call.hidden = false; document.body.classList.add("lv-incall");
+    $("[data-lv-ctitle]").textContent = S.title || "Qalb-E-Abbas Live";
+    if (!S.speaker) { S.mic = false; S.cam = false; var a = micTrack(); if (a) a.enabled = false; }
+    $("[data-lv-rec]").hidden = !S.host;
+    (j.chat || []).forEach(function (m) { addChat(m.name, m.data, m.at * 1000, false); });
+    sync(j.peers || []);
+    renderTools(); renderLocal(); pushState();
+    S.timer = setInterval(tick, 1000);
+    poll();
+    window.addEventListener("pagehide", beaconLeave);
+    if (S.host) toast("You are the host. Open People to manage the room.");
+    else if (!S.speaker) toast("You joined as a viewer. Raise your hand to ask to speak.");
+  }
+  function tick() {
+    var s = Math.floor((Date.now() - S.joinedAt) / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    $("[data-lv-timer]").textContent = (h ? h + ":" : "") + (m < 10 ? "0" : "") + m + ":" + (x < 10 ? "0" : "") + x;
+  }
+
+  // ---------- polling ----------
+  function busy() { for (var id in S.peers) { var pc = S.peers[id].pc; if (pc && pc.connectionState !== "connected") return true; } return false; }
+  function poll() {
+    if (!S.me || S.done) return;
+    post(auth({ action: "poll", since: S.since })).then(function (j) {
+      if (!j.ok) { if (j.gone) return finish(j.ended ? "ended" : j.kicked ? "kicked" : "gone"); return; }
+      S.since = j.next; S.mode = j.mode || S.mode;
+      if (j.locked !== S.locked) { S.locked = j.locked; renderPeople(); }
+      $("[data-lv-lock]").hidden = !S.locked;
+      sync(j.peers);
+      (j.msgs || []).forEach(handle);
+    }).catch(function () { /* try again */ }).then(function () {
+      if (!S.done) setTimeout(poll, busy() ? 450 : document.hidden ? 2500 : 1100);
+    });
+  }
+
+  // ---------- who connects to whom ----------
+  function need(p) { return S.mode === "meeting" || S.speaker || p.speaker; }
+  function sync(list) {
+    var seen = {};
+    list.forEach(function (p) {
+      seen[p.id] = 1;
+      if (p.id === S.me) {
+        // the host may have changed my role
+        if (p.speaker !== S.speaker) setSpeaker(p.speaker, false);
+        S.hand = p.hand; renderTools();
+        return;
+      }
+      var old = S.info[p.id];
+      S.info[p.id] = p;
+      var peer = S.peers[p.id];
+      if (need(p)) { if (!peer && S.me < p.id) connect(p.id, true); }
+      else if (peer) closePeer(p.id);
+      if (!old || old.cam !== p.cam || old.share !== p.share || old.mic !== p.mic || old.hand !== p.hand || old.speaker !== p.speaker) updateTile(p.id);
+    });
+    Object.keys(S.info).forEach(function (id) { if (!seen[id]) { closePeer(id); removeTile(id); delete S.info[id]; } });
+    $("[data-lv-count]").textContent = (list.length) + (list.length === 1 ? " person" : " people");
+    $("[data-lv-pcount]").textContent = "(" + list.length + ")";
+    renderPeople(); layout();
+  }
+
+  // ---------- WebRTC ----------
+  function outVideo() { if (!S.speaker) return null; if (S.share && S.screen) return S.screen.getVideoTracks()[0] || null; return S.cam ? camTrack() : null; }
+  function outAudio() { return S.speaker ? micTrack() : null; }
+  function apply(peer) {
+    if (peer.tx.audio) peer.tx.audio.sender.replaceTrack(outAudio()).catch(function () {});
+    if (peer.tx.video) peer.tx.video.sender.replaceTrack(outVideo()).catch(function () {});
+  }
+  function applyAll() { for (var id in S.peers) apply(S.peers[id]); }
+  function bitrate(peer) {
+    var t = peer.tx.video; if (!t || !t.sender.getParameters) return;
+    var n = Object.keys(S.peers).length, max = S.share ? 1500000 : n > 10 ? 350000 : n > 4 ? 600000 : 1200000;
+    var p = t.sender.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+    p.encodings[0].maxBitrate = max;
+    t.sender.setParameters(p).catch(function () {});
+  }
+  function makePeer(id, initiator) {
+    var pc = new RTCPeerConnection({ iceServers: S.ice });
+    var peer = { pc: pc, stream: new MediaStream(), tx: {}, ice: [], initiator: initiator };
+    S.peers[id] = peer;
+    pc.onicecandidate = function (e) { if (e.candidate) send(id, "ice", e.candidate.toJSON()); };
+    pc.ontrack = function (e) {
+      peer.stream.getTracks().filter(function (t) { return t.kind === e.track.kind; }).forEach(function (t) { peer.stream.removeTrack(t); });
+      peer.stream.addTrack(e.track);
+      ensureTile(id); attach(id);
+      if (e.track.kind === "audio") watchAudio(id);
+    };
+    pc.onconnectionstatechange = function () {
+      var st = pc.connectionState;
+      var el = tileEl(id); if (el) el.classList.toggle("is-connecting", st !== "connected");
+      if (st === "connected") bitrate(peer);
+      if (st === "failed") {
+        if (peer.initiator) { closePeer(id); if (S.info[id] && need(S.info[id])) connect(id, true); }
+        else send(id, "restart", null);
+      }
+    };
+    return peer;
+  }
+  function connect(id, initiator) {
+    var peer = makePeer(id, initiator);
+    peer.tx.audio = peer.pc.addTransceiver("audio", { direction: "sendrecv" });
+    peer.tx.video = peer.pc.addTransceiver("video", { direction: "sendrecv" });
+    apply(peer);
+    ensureTile(id);
+    peer.pc.createOffer().then(function (o) { return peer.pc.setLocalDescription(o); })
+      .then(function () { send(id, "offer", { type: "offer", sdp: peer.pc.localDescription.sdp }); })
+      .catch(function () {});
+  }
+  function flushIce(peer) { peer.ice.splice(0).forEach(function (c) { peer.pc.addIceCandidate(c).catch(function () {}); }); }
+  var pendingIce = {};
+  function onOffer(from, sdp) {
+    if (S.peers[from]) closePeer(from);
+    var peer = makePeer(from, false);
+    if (pendingIce[from]) { peer.ice = pendingIce[from]; delete pendingIce[from]; }
+    peer.pc.setRemoteDescription(sdp).then(function () {
+      peer.pc.getTransceivers().forEach(function (t) {
+        var k = t.receiver && t.receiver.track && t.receiver.track.kind;
+        if (k && !peer.tx[k]) { t.direction = "sendrecv"; peer.tx[k] = t; }
+      });
+      apply(peer);
+      return peer.pc.createAnswer();
+    }).then(function (a) { return peer.pc.setLocalDescription(a); })
+      .then(function () { send(from, "answer", { type: "answer", sdp: peer.pc.localDescription.sdp }); flushIce(peer); ensureTile(from); })
+      .catch(function () {});
+  }
+  function closePeer(id) {
+    var peer = S.peers[id]; if (!peer) return;
+    try { peer.pc.close(); } catch (x) { /* closed */ }
+    delete S.peers[id];
+    var el = tileEl(id); if (el && !(S.info[id] && tileWanted(S.info[id]))) removeTile(id);
+  }
+
+  // ---------- messages ----------
+  function handle(m) {
+    var from = m.from;
+    switch (m.type) {
+      case "offer": onOffer(from, m.data); break;
+      case "answer": { var p = S.peers[from]; if (p && p.pc.signalingState === "have-local-offer") p.pc.setRemoteDescription(m.data).then(function () { flushIce(p); }).catch(function () {}); break; }
+      case "ice": { var pe = S.peers[from]; if (pe && pe.pc.remoteDescription) pe.pc.addIceCandidate(m.data).catch(function () {}); else if (pe) pe.ice.push(m.data); else (pendingIce[from] = pendingIce[from] || []).push(m.data); break; }
+      case "restart": if (S.peers[from] && S.peers[from].initiator) { closePeer(from); connect(from, true); } break;
+      case "chat": addChat(m.name, m.data, m.at * 1000, true); break;
+      case "react": floatReact(from, m.data); break;
+      case "joined": sysLine(m.name + " joined"); break;
+      case "left": sysLine(m.name + " left"); closePeer(from); removeTile(from); delete S.info[from]; break;
+      case "ended": finish("ended"); break;
+      case "cmd":
+        if (m.data === "mute") { S.mic = false; var a = micTrack(); if (a) a.enabled = false; renderTools(); renderLocal(); pushState(); toast("The host muted your microphone."); }
+        if (m.data === "camOff") { S.cam = false; applyAll(); renderTools(); renderLocal(); pushState(); toast("The host turned off your camera."); }
+        if (m.data === "speaker") setSpeaker(true, true);
+        if (m.data === "viewer") setSpeaker(false, true);
+        break;
+    }
+  }
+  function setSpeaker(on, notify) {
+    if (S.speaker === on) return;
+    S.speaker = on;
+    if (on) {
+      S.hand = false; S.mic = false; S.cam = !!camTrack();
+      var ready = S.local ? Promise.resolve(S.local) : getMedia().then(function (st) { S.local = st; return st; });
+      ready.then(function () { var a = micTrack(); if (a) a.enabled = false; applyAll(); renderLocal(); renderTools(); pushState(); }).catch(function () { toast("Allow your camera and microphone to speak."); });
+      if (notify) toast("The host invited you to speak. Unmute when you're ready.");
+    } else {
+      S.mic = false; S.cam = false; if (S.share) stopShare();
+      var mt = micTrack(); if (mt) mt.enabled = false;
+      applyAll(); pushState();
+      if (notify) toast("You're now a viewer.");
+    }
+    // roles changed: connect or disconnect as needed
+    Object.keys(S.info).forEach(function (id) { var p = S.info[id]; if (need(p)) { if (!S.peers[id] && S.me < id) connect(id, true); } else closePeer(id); });
+    renderTools(); renderLocal(); layout();
+  }
+
+  // ---------- tiles ----------
+  var grid = $("[data-lv-grid]");
+  function tileEl(id) { return grid.querySelector('[data-tile="' + id + '"]'); }
+  function initials(n) { return String(n || "?").replace(/\(Host\)/, "").trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(""); }
+  function tileWanted(p) { return p.speaker || S.mode === "meeting"; }
+  function ensureTile(id) {
+    var el = tileEl(id);
+    if (el) return el;
+    var p = S.info[id] || { name: "Guest" };
+    if (S.info[id] && !tileWanted(p) && !S.peers[id]) return null;
+    el = document.createElement("div");
+    el.className = "lv-tile" + (S.peers[id] && S.peers[id].pc.connectionState === "connected" ? "" : " is-connecting");
+    el.setAttribute("data-tile", id);
+    el.innerHTML = '<video autoplay playsinline></video><div class="lv-tile__av"><span></span></div><div class="lv-tile__name"><i class="lv-tile__mic"></i><b></b></div><span class="lv-tile__hand" hidden>✋</span><button type="button" class="lv-tile__pin" aria-label="Pin">' + ic("pin") + '</button><div class="lv-tile__fx"></div>';
+    grid.appendChild(el);
+    updateTile(id);
+    return el;
+  }
+  function attach(id) { var el = tileEl(id), peer = S.peers[id]; if (!el || !peer) return; var v = el.querySelector("video"); if (v.srcObject !== peer.stream) { v.srcObject = peer.stream; v.play().catch(function () {}); } }
+  function updateTile(id) {
+    var p = S.info[id]; if (!p) return;
+    var el = tileEl(id);
+    if (!el) { if (tileWanted(p)) el = ensureTile(id); if (!el) return; }
+    if (!tileWanted(p) && !(S.peers[id] && S.peers[id].stream.getVideoTracks().length && (p.cam || p.share))) { removeTile(id); return; }
+    el.querySelector(".lv-tile__name b").textContent = p.name;
+    el.querySelector(".lv-tile__av span").textContent = initials(p.name);
+    el.querySelector(".lv-tile__mic").innerHTML = ic(p.mic ? "mic" : "micOff");
+    el.classList.toggle("is-muted", !p.mic);
+    el.classList.toggle("has-video", !!(p.cam || p.share));
+    el.classList.toggle("is-share", !!p.share);
+    el.classList.toggle("is-host", !!p.host);
+    el.querySelector(".lv-tile__hand").hidden = !p.hand;
+    attach(id);
+  }
+  function removeTile(id) { var el = tileEl(id); if (el) el.remove(); if (S.pinned === id) S.pinned = null; layout(); }
+  function renderLocal() {
+    var el = tileEl("me");
+    if (!S.speaker) { if (el) el.remove(); layout(); return; }
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "lv-tile is-me";
+      el.setAttribute("data-tile", "me");
+      el.innerHTML = '<video autoplay playsinline muted></video><div class="lv-tile__av"><span></span></div><div class="lv-tile__name"><i class="lv-tile__mic"></i><b></b></div><span class="lv-tile__hand" hidden>✋</span><button type="button" class="lv-tile__pin" aria-label="Pin">' + ic("pin") + '</button><div class="lv-tile__fx"></div>';
+      grid.insertBefore(el, grid.firstChild);
+    }
+    var v = el.querySelector("video"), src = S.share && S.screen ? S.screen : S.local;
+    if (v.srcObject !== src) v.srcObject = src || null;
+    el.classList.toggle("is-mirror", !(S.share && S.screen));
+    el.classList.toggle("has-video", !!outVideo());
+    el.classList.toggle("is-share", !!S.share);
+    el.classList.toggle("is-muted", !S.mic);
+    el.querySelector(".lv-tile__name b").textContent = "You" + (S.host ? " (Host)" : "");
+    el.querySelector(".lv-tile__av span").textContent = initials(form.name.value);
+    el.querySelector(".lv-tile__mic").innerHTML = ic(S.mic ? "mic" : "micOff");
+    el.querySelector(".lv-tile__hand").hidden = !S.hand;
+    layout();
+  }
+  function layout() {
+    var tiles = grid.querySelectorAll(".lv-tile"), n = tiles.length;
+    var spot = S.pinned && tileEl(S.pinned) ? tileEl(S.pinned) : grid.querySelector(".lv-tile.is-share:not(.is-me)") || grid.querySelector(".lv-tile.is-share");
+    Array.prototype.forEach.call(tiles, function (t) { t.classList.toggle("is-spot", t === spot); });
+    grid.classList.toggle("is-spotlight", !!spot && n > 1);
+    var cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+    if (window.innerWidth < 700) cols = n <= 1 ? 1 : 2;
+    grid.style.setProperty("--cols", cols);
+    grid.style.setProperty("--rows", Math.max(1, Math.ceil(n / cols)));
+    $("[data-lv-viewer]").hidden = n > 0;
+  }
+  window.addEventListener("resize", layout);
+  grid.addEventListener("click", function (e) {
+    var b = e.target.closest(".lv-tile__pin"); if (!b) return;
+    var id = b.closest(".lv-tile").getAttribute("data-tile");
+    S.pinned = S.pinned === id ? null : id; layout();
+  });
+
+  // Who is talking: highlight the tile.
+  var actx = null;
+  function watchAudio(id) {
+    var peer = S.peers[id]; if (!peer || peer.analyser) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      var src = actx.createMediaStreamSource(new MediaStream(peer.stream.getAudioTracks()));
+      var an = actx.createAnalyser(); an.fftSize = 512; src.connect(an); peer.analyser = an;
+    } catch (x) { /* not supported */ }
+  }
+  var buf = new Uint8Array(256);
+  setInterval(function () {
+    for (var id in S.peers) {
+      var p = S.peers[id], el = tileEl(id); if (!p.analyser || !el) continue;
+      p.analyser.getByteFrequencyData(buf);
+      var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i];
+      el.classList.toggle("is-talking", sum / buf.length > 18);
+    }
+  }, 300);
+
+  // ---------- toolbar ----------
+  var bMic = $("[data-lv-mic]"), bCam = $("[data-lv-cam]"), bShare = $("[data-lv-share]"), bHand = $("[data-lv-hand]"), bChat = $("[data-lv-chat]"), bPeople = $("[data-lv-peoplebtn]"), bRec = $("[data-lv-rec]"), bFull = $("[data-lv-full]"), bLeave = $("[data-lv-leave]"), bReact = $("[data-lv-reactbtn]");
+  function renderTools() {
+    tool(bMic, S.mic && S.speaker ? "mic" : "micOff", S.mic && S.speaker ? "Mute" : "Unmute", S.mic && S.speaker);
+    tool(bCam, S.cam && S.speaker && camTrack() ? "cam" : "camOff", S.cam && S.speaker && camTrack() ? "Stop video" : "Start video", S.cam && S.speaker);
+    tool(bShare, "screen", S.share ? "Stop sharing" : "Share screen", S.share);
+    [bMic, bCam, bShare].forEach(function (b) { b.hidden = !S.speaker; b.classList.toggle("is-off", b !== bShare && b.getAttribute("aria-pressed") === "false"); });
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) bShare.hidden = true;
+    tool(bHand, "hand", S.hand ? "Lower hand" : "Raise hand", S.hand);
+    tool(bReact, "smile", "React");
+    tool(bChat, "chat", "Chat" + (S.unread ? " (" + S.unread + ")" : ""), S.side === "chat");
+    bChat.classList.toggle("has-unread", S.unread > 0);
+    tool(bPeople, "users", "People", S.side === "people");
+    tool(bRec, "rec", S.rec ? "Stop recording" : "Record", !!S.rec);
+    bRec.classList.toggle("is-rec", !!S.rec);
+    tool(bFull, "full", document.fullscreenElement ? "Exit full screen" : "Full screen");
+    tool(bLeave, "leave", "Leave");
+  }
+  bMic.addEventListener("click", function () {
+    if (!S.speaker) return;
+    if (!micTrack()) { getMedia().then(function (st) { setLocal(st); S.mic = true; var a = micTrack(); if (a) a.enabled = true; renderTools(); renderLocal(); pushState(); }).catch(function () { toast("Allow your microphone in the browser settings."); }); return; }
+    S.mic = !S.mic; micTrack().enabled = S.mic; renderTools(); renderLocal(); pushState();
+  });
+  bCam.addEventListener("click", function () {
+    if (!S.speaker) return;
+    if (!camTrack()) { getMedia().then(function (st) { setLocal(st); S.cam = !!camTrack(); applyAll(); renderTools(); renderLocal(); pushState(); if (!camTrack()) toast("No camera found."); }).catch(function () { toast("Allow your camera in the browser settings."); }); return; }
+    S.cam = !S.cam; camTrack().enabled = S.cam; applyAll(); renderTools(); renderLocal(); pushState();
+  });
+  function stopShare() {
+    if (S.screen) S.screen.getTracks().forEach(function (t) { t.stop(); });
+    S.screen = null; S.share = false; applyAll(); renderTools(); renderLocal(); pushState();
+    for (var id in S.peers) bitrate(S.peers[id]);
+  }
+  bShare.addEventListener("click", function () {
+    if (!S.speaker) return;
+    if (S.share) return stopShare();
+    navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }).then(function (st) {
+      S.screen = st; S.share = true;
+      st.getVideoTracks()[0].onended = stopShare;
+      applyAll(); renderTools(); renderLocal(); pushState();
+      for (var id in S.peers) bitrate(S.peers[id]);
+    }).catch(function () {});
+  });
+  bHand.addEventListener("click", function () { S.hand = !S.hand; renderTools(); renderLocal(); pushState(); if (S.hand) toast("Your hand is raised. The host can see it."); });
+  var reactPop = $("[data-lv-reactpop]");
+  reactPop.innerHTML = ["👍", "👏", "❤️", "😂", "😮", "🎉", "🔥", "🙏"].map(function (e) { return '<button type="button" data-emoji="' + e + '">' + e + "</button>"; }).join("");
+  bReact.addEventListener("click", function () { reactPop.hidden = !reactPop.hidden; });
+  reactPop.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-emoji]"); if (!b) return;
+    var emo = b.getAttribute("data-emoji");
+    send("*", "react", emo); floatReact("me", emo); reactPop.hidden = true;
+  });
+  function floatReact(id, emo) {
+    var el = tileEl(id) || tileEl("me") || grid;
+    var fx = el.querySelector ? el.querySelector(".lv-tile__fx") || el : el;
+    var who = id === "me" ? "You" : (S.info[id] && S.info[id].name) || "";
+    var s = document.createElement("span"); s.className = "lv-float"; s.innerHTML = esc(emo) + (who && !tileEl(id) ? "<small>" + esc(who) + "</small>" : "");
+    s.style.left = (15 + Math.random() * 60) + "%";
+    (tileEl(id) ? fx : $(".lv-stage")).appendChild(s);
+    setTimeout(function () { s.remove(); }, REDUCED ? 1500 : 3000);
+  }
+  bFull.addEventListener("click", function () {
+    if (document.fullscreenElement) document.exitFullscreen(); else if (call.requestFullscreen) call.requestFullscreen(); else if (call.webkitRequestFullscreen) call.webkitRequestFullscreen();
+  });
+  document.addEventListener("fullscreenchange", renderTools);
+
+  // ---------- side panel: chat + people ----------
+  var side = $("[data-lv-side]"), chatList = $("[data-lv-chatlist]");
+  function openSide(which) {
+    S.side = S.side === which ? null : which;
+    side.hidden = !S.side;
+    app.classList.toggle("has-side", !!S.side);
+    Array.prototype.forEach.call(side.querySelectorAll("[data-lv-tab]"), function (t) { t.setAttribute("aria-selected", t.getAttribute("data-lv-tab") === S.side ? "true" : "false"); });
+    $("[data-lv-panel=chat]").hidden = S.side !== "chat";
+    $("[data-lv-panel=people]").hidden = S.side !== "people";
+    if (S.side === "chat") { S.unread = 0; chatList.scrollTop = chatList.scrollHeight; setTimeout(function () { $("[data-lv-chatform] input").focus(); }, 50); }
+    renderTools(); layout();
+  }
+  bChat.addEventListener("click", function () { openSide("chat"); });
+  bPeople.addEventListener("click", function () { openSide("people"); });
+  $("[data-lv-close]").addEventListener("click", function () { openSide(S.side); });
+  side.addEventListener("click", function (e) { var t = e.target.closest("[data-lv-tab]"); if (t && t.getAttribute("data-lv-tab") !== S.side) openSide(t.getAttribute("data-lv-tab")); });
+  function addChat(name, text, at, fresh) {
+    var li = document.createElement("li");
+    var t = new Date(at || Date.now());
+    li.innerHTML = '<div class="lv-chat__meta"><b>' + esc(name) + "</b><time>" + t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + '</time></div><p>' + esc(text) + "</p>";
+    chatList.appendChild(li);
+    chatList.scrollTop = chatList.scrollHeight;
+    if (fresh && S.side !== "chat") { S.unread++; renderTools(); toast(name + ": " + String(text).slice(0, 60)); }
+  }
+  function sysLine(text) { var li = document.createElement("li"); li.className = "lv-chat__sys"; li.textContent = text; chatList.appendChild(li); chatList.scrollTop = chatList.scrollHeight; }
+  $("[data-lv-chatform]").innerHTML = '<input name="msg" maxlength="500" placeholder="Message everyone" autocomplete="off"><button type="submit" class="lv-btn lv-btn--send" aria-label="Send">' + ic("send") + "</button>";
+  $("[data-lv-chatform]").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var inp = e.target.msg, text = String(inp.value || "").trim(); if (!text) return;
+    inp.value = "";
+    addChat("You", text, Date.now(), false);
+    send("*", "chat", text).then(function (j) { if (!j.ok) sysLine("Message not sent. Please try again."); });
+  });
+
+  function renderPeople() {
+    var list = Object.keys(S.info).map(function (id) { return S.info[id]; });
+    list.sort(function (a, b) { return (b.host - a.host) || (b.hand - a.hand) || (b.speaker - a.speaker) || (a.joined - b.joined); });
+    var me = { id: "me", name: "You" + (S.host ? " (Host)" : ""), host: S.host, speaker: S.speaker, hand: S.hand, mic: S.mic && S.speaker };
+    var row = function (p) {
+      var tags = (p.host ? '<span class="lv-tag lv-tag--host">Host</span>' : p.speaker && S.mode === "show" ? '<span class="lv-tag">Speaker</span>' : "") + (p.hand ? '<span class="lv-tag lv-tag--hand">✋ Hand raised</span>' : "");
+      var acts = "";
+      if (S.host && p.id !== "me" && !p.host) {
+        acts = '<div class="lv-people__acts">' +
+          (p.mic ? '<button type="button" data-op="mute" data-id="' + p.id + '">Mute</button>' : "") +
+          (p.cam ? '<button type="button" data-op="camOff" data-id="' + p.id + '">Stop video</button>' : "") +
+          (S.mode === "show" ? (p.speaker ? '<button type="button" data-op="viewer" data-id="' + p.id + '">Make viewer</button>' : '<button type="button" data-op="speaker" data-id="' + p.id + '">Invite to speak</button>') : "") +
+          (p.hand ? '<button type="button" data-op="lowerHand" data-id="' + p.id + '">Lower hand</button>' : "") +
+          '<button type="button" class="is-danger" data-op="kick" data-id="' + p.id + '">Remove</button></div>';
+      }
+      return '<li><span class="lv-people__av">' + esc(initials(p.name)) + '</span><div class="lv-people__main"><b>' + esc(p.name) + "</b>" + tags + acts + '</div><i class="lv-people__mic">' + ic(p.mic ? "mic" : "micOff") + "</i></li>";
+    };
+    $("[data-lv-people]").innerHTML = row(me) + list.map(row).join("");
+    var hb = $("[data-lv-hostbar]");
+    hb.hidden = !S.host;
+    if (S.host) hb.innerHTML = '<button type="button" data-op="muteAll">Mute everyone</button><button type="button" data-op="lowerAll">Lower all hands</button><button type="button" data-op="' + (S.locked ? "unlock" : "lock") + '">' + (S.locked ? "Unlock room" : "Lock room") + "</button>";
+    var hands = list.filter(function (p) { return p.hand; }).length;
+    bPeople.classList.toggle("has-unread", S.host && hands > 0);
+  }
+  $("[data-lv-panel=people]").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-op]"); if (!b) return;
+    var op = b.getAttribute("data-op"), id = b.getAttribute("data-id");
+    if (op === "kick" && !window.confirm("Remove " + ((S.info[id] && S.info[id].name) || "this person") + " from the room?")) return;
+    hostOp(op, id);
+  });
+
+  // ---------- recording (host): records this browser tab with sound ----------
+  bRec.addEventListener("click", function () {
+    if (S.rec) { S.rec.stop(); return; }
+    if (!navigator.mediaDevices.getDisplayMedia || !window.MediaRecorder) { toast("Recording needs Chrome or Edge on a computer."); return; }
+    toast("Choose “This tab” and tick “Share tab audio” to record the session.");
+    navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true, preferCurrentTab: true, selfBrowserSurface: "include" }).then(function (disp) {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)(), dest = ctx.createMediaStreamDestination();
+      if (disp.getAudioTracks().length) ctx.createMediaStreamSource(new MediaStream(disp.getAudioTracks())).connect(dest);
+      if (micTrack()) ctx.createMediaStreamSource(new MediaStream([micTrack()])).connect(dest);
+      var mixed = new MediaStream(disp.getVideoTracks().concat(dest.stream.getAudioTracks()));
+      var type = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+      var rec = new MediaRecorder(mixed, type ? { mimeType: type, videoBitsPerSecond: 2500000 } : undefined), chunks = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = function () {
+        disp.getTracks().forEach(function (t) { t.stop(); }); ctx.close();
+        var blob = new Blob(chunks, { type: rec.mimeType || "video/webm" }), a = document.createElement("a"), d = new Date();
+        a.href = URL.createObjectURL(blob);
+        a.download = "qalbeabbas-live-" + d.toISOString().slice(0, 16).replace(/[-:T]/g, "") + (String(rec.mimeType).indexOf("mp4") >= 0 ? ".mp4" : ".webm");
+        document.body.appendChild(a); a.click(); a.remove();
+        S.rec = null; renderTools(); toast("Recording saved to your computer.");
+      };
+      disp.getVideoTracks()[0].onended = function () { if (S.rec) S.rec.stop(); };
+      rec.start(1000); S.rec = rec; renderTools(); toast("Recording started.");
+    }).catch(function () {});
+  });
+
+  // ---------- leave / end ----------
+  var leavePop = $("[data-lv-leavepop]");
+  bLeave.addEventListener("click", function () { if (S.host) leavePop.hidden = !leavePop.hidden; else leave(); });
+  $("[data-lv-justleave]").addEventListener("click", leave);
+  $("[data-lv-end]").addEventListener("click", function () { hostOp("end").then(function () { finish("ended-host"); }); });
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest(".lv-react")) reactPop.hidden = true;
+    if (!e.target.closest(".lv-leave")) leavePop.hidden = true;
+  });
+  function beaconLeave() {
+    if (!S.me || S.done) return;
+    var body = JSON.stringify(auth({ action: "leave" }));
+    if (navigator.sendBeacon) navigator.sendBeacon(API, new Blob([body], { type: "application/json" }));
+  }
+  function leave() { post(auth({ action: "leave" })).catch(function () {}); finish("left"); }
+  function finish(why) {
+    if (S.done) return;
+    S.done = true;
+    if (S.rec) S.rec.stop();
+    Object.keys(S.peers).forEach(closePeer);
+    if (S.local) S.local.getTracks().forEach(function (t) { t.stop(); });
+    if (S.screen) S.screen.getTracks().forEach(function (t) { t.stop(); });
+    clearInterval(S.timer);
+    if (document.fullscreenElement) document.exitFullscreen();
+    document.body.classList.remove("lv-incall");
+    call.hidden = true; pre.hidden = true; $("[data-lv-done]").hidden = false;
+    var T = { ended: ["The session has ended", "The host ended the live session. Thanks for joining!"], "ended-host": ["You ended the session", "Everyone has left the room."],
+      kicked: ["You were removed from the room", "The host removed you from this session."], gone: ["You were disconnected", "Your connection dropped. You can join again."], left: ["You left the room", "Thanks for joining Qalb-E-Abbas Live."] }[why] || ["You left the room", ""];
+    $("[data-lv-donetitle]").textContent = T[0]; $("[data-lv-donetext]").textContent = T[1];
+  }
+
+  // ---------- toast ----------
+  var toastEl = $("[data-lv-toast]"), toastT = null;
+  function toast(t) { toastEl.textContent = t; toastEl.classList.add("is-on"); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove("is-on"); }, 3500); }
+
+  renderTools();
+})();

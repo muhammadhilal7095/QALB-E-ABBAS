@@ -88,8 +88,8 @@
   "date": "2026-11-11"
  },
  "index": {
-  "hash": "dbaac86cbcca",
-  "date": "2026-11-23"
+  "hash": "0c198d3d788c",
+  "date": "2026-12-04"
  },
  "influencer-marketing": {
   "hash": "5effef42271d",
@@ -160,8 +160,8 @@
   "date": "2026-11-23"
  },
  "university": {
-  "hash": "fe181508987b",
-  "date": "2026-11-23"
+  "hash": "3a6c1bc84563",
+  "date": "2026-12-04"
  },
  "us-llc-formation": {
   "hash": "3542f3ef12a2",
@@ -188,12 +188,12 @@
   "date": "2026-11-20"
  },
  "stock-exchange": {
-  "hash": "f8390b37a6b6",
-  "date": "2026-11-23"
+  "hash": "5e57cbc8c55c",
+  "date": "2026-12-04"
  },
  "stock-exchange-join": {
-  "hash": "48516496877d",
-  "date": "2026-11-22"
+  "hash": "341af3faebcd",
+  "date": "2026-12-04"
  },
  "china-sourcing": {
   "hash": "261444ec70ea",
@@ -222,5 +222,13 @@
  "pakistan-tax-filing": {
   "hash": "fb2259081207",
   "date": "2026-11-23"
+ },
+ "candlestick-patterns": {
+  "hash": "2e4d9883f34d",
+  "date": "2026-12-04"
+ },
+ "live": {
+  "hash": "7cc9961989b2",
+  "date": "2026-12-04"
  }
 }

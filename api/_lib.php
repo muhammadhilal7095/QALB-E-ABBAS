@@ -20,6 +20,8 @@ const QA_ROOT        = __DIR__ . '/..';
 function qa_data_dir(): string {
     static $dir = null;
     if ($dir !== null) return $dir;
+    // Local preview (python3 serve.py → PHP's built-in server): keep data inside the project's .qa-data.
+    if (PHP_SAPI === 'cli-server' && ($local = getenv('QA_LOCAL_DATA'))) { $dir = $local; if (!is_dir($dir)) @mkdir($dir, 0750, true); foreach (['photos'] as $sub) if (!is_dir("$dir/$sub")) @mkdir("$dir/$sub", 0750, true); return $dir; }
     $docRoot = rtrim((string)($_SERVER['DOCUMENT_ROOT'] ?? ''), '/');
     $outside = $docRoot !== '' ? dirname($docRoot) . '/qa-data' : '';
     if ($outside !== '' && (@is_dir($outside) || (@is_writable(dirname($outside)) && @mkdir($outside, 0750, true)))) {
@@ -108,6 +110,19 @@ function qa_settings(): array {
         'hideSamples'    => false,
         'hiddenSampleKeys' => [],
         'clubWhatsapp'   => '',   // Stock Market Club WhatsApp group invite link (Admin → Members)
+        'quotesKey'      => '',   // Finnhub API key for the up/down arrows on the stock page (Admin → Members)
+        // Live room (own WebRTC app at /live) — Admin → Members → Live room
+        'liveRoom'       => 'trading-room',
+        'liveTitle'      => 'Live trading session',
+        'liveNext'       => '',   // next session, Europe/London "Y-m-d\TH:i"
+        'liveOn'         => false, // "We're live now" badge
+        'liveSchedule'   => [],    // upcoming sessions: [{id, at "Y-m-d\TH:i" UK time, title, note}]
+        'liveSecret'     => '',   // signs the host link (created automatically)
+        'liveMode'       => 'show',  // 'show' = host + invited speakers on camera; 'meeting' = everyone on camera
+        'liveCap'        => 30,      // most people in the room at once
+        'turnUrl'        => '',      // optional relay for strict networks, e.g. turn:relay.example.com:443
+        'turnUser'       => '',
+        'turnPass'       => '',
     ];
 }
 
@@ -158,6 +173,7 @@ function qa_ip(): string { return (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown')
 /** Only accept browser submissions from our own website. */
 function qa_check_origin(): void {
     $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+    if (PHP_SAPI === 'cli-server' && preg_match('#^http://(localhost|127\.0\.0\.1)(:\d+)?$#', $origin)) return; // local preview only
     if ($origin !== '' && !preg_match('#^https://(www\.)?qalbeabbas\.com$#', $origin)) qa_json(403, ['ok' => false, 'error' => 'Not allowed.']);
 }
 
@@ -501,7 +517,62 @@ function qa_mark_paid(string $ref, string $paymentId, ?int $paidCents = null): ?
 // ---------------------------------------------------------------------------
 // Stock Market Club members (stock-exchange-join → $20 → WhatsApp group)
 // ---------------------------------------------------------------------------
-const QA_CLUB_SKU = 'stock-club-membership';
+// Monthly plans (prices live in the catalog / Admin → Prices; signals = market signals per month).
+const QA_CLUB_PLANS = [
+    'basic'   => ['sku' => 'stock-club-basic',   'name' => 'Basic',   'signals' => 20],
+    'advance' => ['sku' => 'stock-club-advance', 'name' => 'Advance', 'signals' => 100],
+    'premium' => ['sku' => 'stock-club-premium', 'name' => 'Premium', 'signals' => 200],
+];
+const QA_CLUB_SKU = 'stock-club-basic';
+
+/** The plan record for a SKU (falls back to Basic). */
+function qa_club_plan_by_sku(string $sku): array {
+    foreach (QA_CLUB_PLANS as $k => $p) if ($p['sku'] === $sku) return $p + ['key' => $k];
+    return QA_CLUB_PLANS['basic'] + ['key' => 'basic'];
+}
+
+/**
+ * Start a PayPal monthly subscription for a club plan. The PayPal product and the plan
+ * (one per SKU + price + mode) are created on first use and their ids are cached in the
+ * "paypal-plans" store, so a price change in Admin → Prices simply creates a new plan.
+ * Returns ['id' => subscription id, 'url' => PayPal approval page].
+ */
+function qa_paypal_subscribe(array $priced, string $sku, string $ref, array $customer, string $cancelUrl): array {
+    $mode = qa_settings()['paypalMode'];
+    $value = number_format($priced['totalCents'] / 100, 2, '.', '');
+    $cur = strtoupper($priced['currency']);
+    $cache = qa_read('paypal-plans');
+    $prodKey = "product:$mode";
+    if (empty($cache[$prodKey])) {
+        $prod = qa_paypal('POST', '/v1/catalogs/products', ['name' => 'Qalb-E-Abbas Stock Market Club', 'type' => 'SERVICE', 'category' => 'EDUCATIONAL_AND_TEXTBOOKS',
+            'description' => 'Monthly Stock Market Club membership', 'home_url' => QA_SITE . '/stock-exchange']);
+        $cache[$prodKey] = (string)$prod['id'];
+        qa_update('paypal-plans', function (array $c) use ($prodKey, $cache) { $c[$prodKey] = $cache[$prodKey]; return $c; });
+    }
+    $planKey = "plan:$mode:$sku:$cur:$value";
+    if (empty($cache[$planKey])) {
+        $plan = qa_paypal('POST', '/v1/billing/plans', [
+            'product_id' => $cache[$prodKey], 'name' => mb_substr($priced['title'], 0, 120), 'status' => 'ACTIVE',
+            'description' => mb_substr($priced['title'] . ' (monthly)', 0, 120),
+            'billing_cycles' => [['frequency' => ['interval_unit' => 'MONTH', 'interval_count' => 1], 'tenure_type' => 'REGULAR', 'sequence' => 1, 'total_cycles' => 0,
+                'pricing_scheme' => ['fixed_price' => ['value' => $value, 'currency_code' => $cur]]]],
+            'payment_preferences' => ['auto_bill_outstanding' => true, 'payment_failure_threshold' => 1, 'setup_fee_failure_action' => 'CANCEL'],
+        ]);
+        $cache[$planKey] = (string)$plan['id'];
+        qa_update('paypal-plans', function (array $c) use ($planKey, $cache) { $c[$planKey] = $cache[$planKey]; return $c; });
+    }
+    $names = explode(' ', trim($customer['name']), 2);
+    $sub = qa_paypal('POST', '/v1/billing/subscriptions', [
+        'plan_id' => $cache[$planKey], 'custom_id' => $ref,
+        'subscriber' => ['name' => ['given_name' => mb_substr($names[0], 0, 140), 'surname' => mb_substr($names[1] ?? '', 0, 140)], 'email_address' => $customer['email']],
+        'application_context' => ['brand_name' => 'Qalb-E-Abbas', 'user_action' => 'SUBSCRIBE_NOW', 'shipping_preference' => 'NO_SHIPPING',
+            'return_url' => QA_SITE . '/api/paypal-return.php?ref=' . rawurlencode($ref), 'cancel_url' => $cancelUrl],
+    ]);
+    $url = '';
+    foreach ((array)($sub['links'] ?? []) as $l) if (($l['rel'] ?? '') === 'approve') $url = (string)$l['href'];
+    if (!$url || empty($sub['id'])) throw new QaUserError('We could not start the secure payment just now. Please try again, or contact us.');
+    return ['id' => (string)$sub['id'], 'url' => $url];
+}
 
 function qa_member_id(): string {
     return 'QAS-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
@@ -530,17 +601,51 @@ function qa_activate_member(array $order): void {
     $first = explode(' ', trim($member['name']))[0];
     qa_mail($member['email'], "Welcome to the Qalb-E-Abbas Stock Market Club ({$member['memberId']})",
         "Hi $first,\n\nThank you for joining the Qalb-E-Abbas Stock Market Club. Your membership is now active.\n\n"
-        . "Member ID: {$member['memberId']}\nName: {$member['name']}\nWhatsApp: {$member['whatsapp']}\n\n"
+        . "Member ID: {$member['memberId']}\n" . (!empty($member['plan']) ? "Plan: {$member['plan']} (up to {$member['signals']} market signals a month, renews monthly)\n" : '') . "Name: {$member['name']}\nWhatsApp: {$member['whatsapp']}\n\n"
         . ($link !== '' ? "Join our WhatsApp group here:\n$link\n\nPlease join using the WhatsApp number you gave us ({$member['whatsapp']}).\n"
                         : "Our team will add you to the WhatsApp group within one working day using the number you gave us ({$member['whatsapp']}).\n")
-        . "\nThe group is for learning and market discussion. It is not personal investment advice, and investing always carries risk.\n\n"
+        . "\nSignals and group posts are general market information for learning. They are not personal investment advice: you are responsible for your own trades, profit, loss and risk management.\n"
+        . (!empty($member['plan']) ? "You can cancel your monthly plan at any time by replying to this email. If you pay with PayPal you can also cancel in your PayPal account (Settings → Payments → Automatic payments).\n\n" : "\n")
         . "Questions? Just reply to this email.\n\nQalb-E-Abbas\n" . QA_SITE . "\n",
         qa_settings()['notifyEmail'] ?: QA_ADMIN_EMAIL);
     qa_notify("New Stock Market Club member: {$member['name']} ({$member['memberId']})",
-        "A new member has paid and joined the Stock Market Club.\n\nMember ID: {$member['memberId']}\nName: {$member['name']}\nEmail: {$member['email']}\nWhatsApp: {$member['whatsapp']}\n"
+        "A new member has paid and joined the Stock Market Club.\n\nMember ID: {$member['memberId']}\nPlan: " . ($member['plan'] ?? '—') . "\nName: {$member['name']}\nEmail: {$member['email']}\nWhatsApp: {$member['whatsapp']}\n"
         . "Country: " . ($member['country'] ?: '—') . "\nExperience: " . ($member['experience'] ?: '—') . "\nMarkets: " . (implode(', ', $member['markets'] ?? []) ?: '—') . "\n\n"
         . ($link === '' ? "No WhatsApp group link is saved yet — add them to the group manually, or save the link in Admin → Members.\n" : '')
         . "Admin: " . QA_SITE . "/admin/?tab=members\n", $member['email']);
+}
+
+// ---------------------------------------------------------------------------
+// Live room (own WebRTC app at /live). Browsers send video directly to each other;
+// api/room.php only passes the connection messages, chat and host commands.
+// The host link from the admin makes you the host.
+// ---------------------------------------------------------------------------
+/** ICE servers for the browsers: public STUN, plus the optional TURN relay from the admin. */
+function qa_live_ice(): array {
+    $s = qa_settings();
+    $ice = [['urls' => ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478']]];
+    if ($s['turnUrl'] !== '') $ice[] = ['urls' => array_values(array_filter(array_map('trim', explode(',', (string)$s['turnUrl'])))), 'username' => (string)$s['turnUser'], 'credential' => (string)$s['turnPass']];
+    return $ice;
+}
+
+function qa_live_secret(): string {
+    $sec = (string)qa_settings()['liveSecret'];
+    if ($sec !== '') return $sec;
+    $sec = bin2hex(random_bytes(32));
+    qa_update('settings', function (array $s) use ($sec) { if (empty($s['liveSecret'])) $s['liveSecret'] = $sec; return $s; });
+    return (string)(qa_read('settings')['liveSecret'] ?? $sec);
+}
+
+/** Host link token, valid for $hours (made in the admin). */
+function qa_live_host_token(int $hours = 12): string {
+    $exp = (string)(time() + $hours * 3600);
+    return $exp . '.' . substr(hash_hmac('sha256', 'live-host|' . $exp, qa_live_secret()), 0, 40);
+}
+
+function qa_live_host_ok(string $token): bool {
+    [$exp, $mac] = array_pad(explode('.', $token, 2), 2, '');
+    if (!ctype_digit($exp) || (int)$exp < time()) return false;
+    return hash_equals(substr(hash_hmac('sha256', 'live-host|' . $exp, qa_live_secret()), 0, 40), $mac);
 }
 
 // ---------------------------------------------------------------------------

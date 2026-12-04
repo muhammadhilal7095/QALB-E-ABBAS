@@ -1,10 +1,11 @@
 <?php
 /* ==========================================================================
    Stock Market Club sign-up (/stock-exchange-join).
-   POST /api/membership.php  { name, email, whatsapp, country, city, experience,
-                              markets[], goal, acceptTerms, gateway? }
-   Creates the member (status "pending") and an order for the joining fee,
-   then sends the visitor to Stripe Checkout. When the payment is confirmed
+   POST /api/membership.php  { plan (basic|advance|premium), name, email, whatsapp,
+                              country, city, experience, markets[], goal, acceptTerms, gateway? }
+   Creates the member (status "pending") and an order for the first month of the
+   chosen plan, then sends the visitor to a monthly subscription: PayPal
+   Subscriptions or Stripe Checkout (subscription mode), or emails a payment link. When the payment is confirmed
    (Stripe webhook, the join page, or "Paid" in the admin) the member becomes
    active and receives the WhatsApp group link (see qa_activate_member).
 
@@ -31,6 +32,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             }
         } catch (Throwable $e) { /* the webhook will confirm it */ }
     }
+    if (($order['payment'] ?? '') === 'pending' && !empty($order['paypalSubscription'])) {
+        try {
+            $sub = qa_paypal('GET', '/v1/billing/subscriptions/' . $order['paypalSubscription']);
+            if (($sub['status'] ?? '') === 'ACTIVE' && ($sub['custom_id'] ?? '') === $ref) {
+                $last = $sub['billing_info']['last_payment']['amount']['value'] ?? null;
+                $order = qa_mark_paid($ref, 'paypal-sub:' . $order['paypalSubscription'], $last !== null ? (int)round(((float)$last) * 100) : null) ?? $order;
+            }
+        } catch (Throwable $e) { /* checked again on the next poll */ }
+    }
     $m = qa_member_by_ref($ref);
     $paid = ($order['payment'] ?? '') === 'paid';
     if ($paid && $m && ($m['status'] ?? '') !== 'active') { qa_activate_member($order); $m = qa_member_by_ref($ref); }
@@ -41,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     qa_json(200, [
         'ok' => true, 'ref' => $order['ref'], 'payment' => $order['payment'],
         'total' => qa_money($order['priced']['totalCents'], $order['priced']['currency']),
-        'memberId' => $m['memberId'] ?? null, 'name' => $m['name'] ?? '',
+        'memberId' => $m['memberId'] ?? null, 'name' => $m['name'] ?? '', 'plan' => $m['plan'] ?? null, 'signals' => $m['signals'] ?? null,
         'whatsapp' => ($paid && $proven && $link !== '') ? $link : null,
         'linkPending' => $paid && $link === '',
     ]);
@@ -60,8 +70,10 @@ $whatsapp = preg_replace('/[^0-9+ ]/', '', qa_text($b['whatsapp'] ?? '', 30));
 $country = qa_text($b['country'] ?? '', 80);
 $city = qa_text($b['city'] ?? '', 80);
 $experience = in_array($b['experience'] ?? '', ['Beginner', 'Some experience', 'Experienced'], true) ? $b['experience'] : '';
-$markets = array_values(array_intersect((array)($b['markets'] ?? []), ['US shares', 'UK shares']));
+$markets = array_values(array_intersect((array)($b['markets'] ?? []), ['US shares', 'UK shares', 'Gold & commodities', 'Crypto', 'Forex']));
 $goal = qa_text($b['goal'] ?? '', 500);
+$planKey = isset(QA_CLUB_PLANS[$b['plan'] ?? '']) ? (string)$b['plan'] : 'basic';
+$plan = QA_CLUB_PLANS[$planKey];
 
 $errors = [];
 if (mb_strlen($name) < 2) $errors[] = 'Please enter your full name.';
@@ -78,7 +90,7 @@ foreach (qa_read('members') as $m) {
 }
 
 try {
-    $priced = qa_price_submission(['kind' => 'order', 'items' => [['sku' => QA_CLUB_SKU, 'quantity' => 1]]]);
+    $priced = qa_price_submission(['kind' => 'order', 'items' => [['sku' => $plan['sku'], 'quantity' => 1]]]);
 } catch (QaUserError $e) {
     qa_json(422, ['ok' => false, 'error' => $e->getMessage()]);
 }
@@ -89,17 +101,19 @@ $gateway = in_array($b['gateway'] ?? '', $gateways, true) ? $b['gateway'] : $gat
 $ref = qa_ref('CLUB');
 $memberId = qa_member_id();
 $customer = ['name' => $name, 'email' => $email, 'phone' => $whatsapp, 'country' => $country];
-$notes = "Stock Market Club membership\nMember ID: $memberId\nCity: " . ($city ?: '—') . "\nExperience: " . ($experience ?: '—') . "\nMarkets: " . (implode(', ', $markets) ?: '—') . "\nGoal: " . ($goal ?: '—');
+$notes = "Stock Market Club membership: {$plan['name']} plan (monthly, up to {$plan['signals']} signals)\nMember ID: $memberId\nCity: " . ($city ?: '—') . "\nExperience: " . ($experience ?: '—') . "\nMarkets: " . (implode(', ', $markets) ?: '—') . "\nGoal: " . ($goal ?: '—');
 $order = [
     'id' => qa_id(), 'ref' => $ref, 'createdAt' => qa_now(), 'kind' => 'order', 'status' => 'new', 'membership' => true,
     'payment' => in_array($gateway, ['STRIPE', 'PAYPAL'], true) ? 'pending' : 'awaiting', 'gateway' => $gateway,
-    'submission' => ['kind' => 'order', 'items' => [['sku' => QA_CLUB_SKU, 'quantity' => 1]], 'customer' => $customer, 'notes' => $notes],
-    'priced' => $priced, 'note' => '', 'log' => [['at' => qa_now(), 'text' => 'Club sign-up (' . $gateway . ')']],
+    'submission' => ['kind' => 'order', 'items' => [['sku' => $plan['sku'], 'quantity' => 1]], 'customer' => $customer, 'notes' => $notes],
+    'plan' => $planKey, 'recurring' => 'month',
+    'priced' => $priced, 'note' => '', 'log' => [['at' => qa_now(), 'text' => 'Club sign-up: ' . $plan['name'] . ' plan (' . $gateway . ')']],
 ];
 $member = [
     'id' => qa_id(), 'memberId' => $memberId, 'ref' => $ref, 'createdAt' => qa_now(), 'status' => 'pending',
     'name' => $name, 'email' => $email, 'whatsapp' => $whatsapp, 'country' => $country, 'city' => $city,
     'experience' => $experience, 'markets' => $markets, 'goal' => $goal, 'joinedGroup' => false,
+    'plan' => $plan['name'], 'planKey' => $planKey, 'signals' => $plan['signals'], 'gateway' => $gateway,
 ];
 
 if ($gateway === 'STRIPE') {
@@ -107,13 +121,13 @@ if ($gateway === 'STRIPE') {
     foreach ($priced['lines'] as $l) {
         $pd = ['name' => $l['name']];
         if ($l['note']) $pd['description'] = $l['note'];
-        $line_items[] = ['quantity' => $l['quantity'], 'price_data' => ['currency' => strtolower($priced['currency']), 'unit_amount' => $l['unitCents'], 'product_data' => $pd]];
+        $line_items[] = ['quantity' => $l['quantity'], 'price_data' => ['currency' => strtolower($priced['currency']), 'unit_amount' => $l['unitCents'], 'recurring' => ['interval' => 'month'], 'product_data' => $pd]];
     }
     try {
         $session = qa_stripe('POST', 'checkout/sessions', [
-            'mode' => 'payment', 'customer_email' => $email, 'client_reference_id' => $ref,
+            'mode' => 'subscription', 'customer_email' => $email, 'client_reference_id' => $ref,
             'line_items' => $line_items, 'metadata' => ['ref' => $ref, 'memberId' => $memberId],
-            'payment_intent_data' => ['metadata' => ['ref' => $ref], 'receipt_email' => $email],
+            'subscription_data' => ['metadata' => ['ref' => $ref, 'memberId' => $memberId]],
             'success_url' => QA_SITE . '/stock-exchange-join?ref=' . rawurlencode($ref) . '&session_id={CHECKOUT_SESSION_ID}',
             'cancel_url' => QA_SITE . '/stock-exchange-join?cancelled=1',
         ]);
@@ -128,11 +142,11 @@ if ($gateway === 'STRIPE') {
 
 if ($gateway === 'PAYPAL') {
     try {
-        $pp = qa_paypal_start($priced, $ref, QA_SITE . '/stock-exchange-join?cancelled=1');
+        $pp = qa_paypal_subscribe($priced, $plan['sku'], $ref, $customer, QA_SITE . '/stock-exchange-join?cancelled=1&plan=' . $planKey);
     } catch (QaUserError $e) {
         qa_json(502, ['ok' => false, 'error' => $e->getMessage()]);
     }
-    $order['paypalOrder'] = $pp['id'];
+    $order['paypalSubscription'] = $pp['id'];
     qa_insert('orders', $order);
     qa_insert('members', $member);
     qa_json(200, ['ok' => true, 'reference' => $ref, 'memberId' => $memberId, 'redirectUrl' => $pp['url']]);
@@ -141,11 +155,11 @@ if ($gateway === 'PAYPAL') {
 // MANUAL: the team emails a payment link; marking the order "Paid" in the admin activates the member.
 qa_insert('orders', $order);
 qa_insert('members', $member);
-qa_notify("New Stock Market Club sign-up (awaiting payment): $name",
+qa_notify("New Stock Market Club sign-up (awaiting payment): $name, {$plan['name']} plan",
     "Someone signed up for the Stock Market Club. Payment is NOT taken yet — send them a payment link, then mark the order Paid in the admin. They will then receive the WhatsApp group link automatically.\n\n"
-    . "Member ID: $memberId\nName: $name\nEmail: $email\nWhatsApp: $whatsapp\nCountry: $country\n\nAdmin: " . QA_SITE . "/admin/?tab=members\n", $email);
+    . "Member ID: $memberId\nPlan: {$plan['name']} (" . qa_money($priced['totalCents'], $priced['currency']) . " a month)\nName: $name\nEmail: $email\nWhatsApp: $whatsapp\nCountry: $country\n\nAdmin: " . QA_SITE . "/admin/?tab=members\n", $email);
 qa_mail($email, "Your Stock Market Club sign-up ($memberId)",
-    "Hi " . explode(' ', $name)[0] . ",\n\nThank you for signing up for the Qalb-E-Abbas Stock Market Club. We'll email you a secure payment link for the " . qa_money($priced['totalCents'], $priced['currency'])
-    . " joining fee within one working day. As soon as it's paid, you'll receive the WhatsApp group link.\n\nMember ID: $memberId\n\nQalb-E-Abbas\n" . QA_SITE . "\n",
+    "Hi " . explode(' ', $name)[0] . ",\n\nThank you for signing up for the Qalb-E-Abbas Stock Market Club. We'll email you a secure payment link for the {$plan['name']} plan (" . qa_money($priced['totalCents'], $priced['currency'])
+    . " a month) within one working day. As soon as it's paid, you'll receive the WhatsApp group link.\n\nMember ID: $memberId\n\nQalb-E-Abbas\n" . QA_SITE . "\n",
     qa_settings()['notifyEmail'] ?: QA_ADMIN_EMAIL);
 qa_json(200, ['ok' => true, 'reference' => $ref, 'memberId' => $memberId, 'redirectUrl' => '/stock-exchange-join?ref=' . rawurlencode($ref) . '&manual=1']);

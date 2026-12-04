@@ -132,7 +132,7 @@ window.SITE_CONFIG = {
     },
     {
       id: "stock-exchange", title: "Stock Exchange & Investing", icon: "trending-up", desc: "Learn, open an account and invest in US & UK markets.",
-      items: [["US Stocks", "stock-exchange", "/stock-exchange", "flag-us"], ["UK Stocks", "stock-exchange", "/stock-exchange", "flag-uk"]]
+      items: [["US Stocks", "stock-exchange", "/stock-exchange", "flag-us"], ["UK Stocks", "stock-exchange", "/stock-exchange", "flag-uk"], ["Candlestick Patterns", "stock-exchange", "/candlestick-patterns", "icon:chart"]]
     },
     {
       id: "real-estate", title: "Real Estate", icon: "building", desc: "Buy, sell, rent and invest in property in Pakistan.",

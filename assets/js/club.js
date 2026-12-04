@@ -1,7 +1,7 @@
 /* ==========================================================================
    Stock Market Club sign-up (stock-exchange-join.html)
    Step 1: details form → POST /api/membership.php
-   Step 2: Stripe Checkout (or "we'll email a payment link" if cards are off)
+   Step 2: monthly subscription on PayPal (or Stripe; or "we'll email a payment link")
    Step 3: back on this page → GET /api/membership.php confirms the payment
            and shows the Member ID + WhatsApp group link.
    ========================================================================== */
@@ -30,10 +30,30 @@
     status.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  // Live price (Admin → Prices) and available payment methods
+  // Monthly plan: chosen on this page or via ?plan=basic|advance|premium from /stock-exchange
+  function money(v) { v = Number(v); return "$" + v.toLocaleString("en-US", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
+  function planInput() { return form.querySelector('input[name="plan"]:checked'); }
+  function showPlan() {
+    var p = planInput(); if (!p) return;
+    var name = p.parentNode.querySelector("b").textContent;
+    document.querySelectorAll("[data-club-price]").forEach(function (el) { el.textContent = money(p.getAttribute("data-price")); });
+    document.querySelectorAll("[data-club-plan-name]").forEach(function (el) { el.textContent = name; });
+    document.querySelectorAll("[data-club-signals]").forEach(function (el) { el.textContent = p.getAttribute("data-signals"); });
+  }
+  var wanted = form.querySelector('input[name="plan"][value="' + String(q.get("plan") || "").replace(/[^a-z]/g, "") + '"]');
+  if (wanted) wanted.checked = true;
+  form.addEventListener("change", function (e) { if (e.target.name === "plan") showPlan(); });
+  showPlan();
+
+  // Live prices (Admin → Prices) and available payment methods
   fetch(API + "/prices.php", { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (p) {
-    var v = p && p.ok && p.items && p.items["stock-club-membership"];
-    if (v != null) document.querySelectorAll("[data-club-price]").forEach(function (el) { el.textContent = "$" + Number(v).toLocaleString("en-US"); });
+    if (!p || !p.ok || !p.items) return;
+    form.querySelectorAll('input[name="plan"]').forEach(function (i) {
+      var v = p.items[i.getAttribute("data-sku")]; if (v == null) return;
+      i.setAttribute("data-price", v);
+      var em = i.parentNode.querySelector("[data-plan-price]"); if (em) em.textContent = money(v);
+    });
+    showPlan();
   }).catch(function () {});
   fetch(API + "/checkout-options.php", { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (o) {
     gateways = (o && o.gateways) || [];
@@ -50,7 +70,8 @@
     var data = {
       name: String(fd.get("name") || "").trim(), email: String(fd.get("email") || "").trim(), whatsapp: String(fd.get("whatsapp") || "").trim(),
       country: String(fd.get("country") || ""), city: String(fd.get("city") || "").trim(), experience: String(fd.get("experience") || ""),
-      markets: fd.getAll("markets"), goal: String(fd.get("goal") || "").trim(), acceptTerms: fd.get("acceptTerms") === "on"
+      markets: fd.getAll("markets"), goal: String(fd.get("goal") || "").trim(), acceptTerms: fd.get("acceptTerms") === "on",
+      plan: String(fd.get("plan") || "basic")
     };
     var problem = data.name.length < 2 ? "Please enter your full name." :
       !/^\S+@\S+\.\S+$/.test(data.email) ? "Please enter a valid email address." :
@@ -58,7 +79,7 @@
       !data.country ? "Please choose your country." :
       !data.acceptTerms ? "Please accept the terms to continue." : "";
     if (problem) { err.textContent = problem; err.hidden = false; return; }
-    if (gateways.indexOf("STRIPE") >= 0) data.gateway = "STRIPE"; else if (gateways.indexOf("PAYPAL") >= 0) data.gateway = "PAYPAL";
+    if (gateways.indexOf("PAYPAL") >= 0) data.gateway = "PAYPAL"; else if (gateways.indexOf("STRIPE") >= 0) data.gateway = "STRIPE";
     btn.disabled = true; btn.classList.add("is-loading");
     try { sessionStorage.setItem("qa-club-email", data.email); } catch (x) { /* private mode */ }
     fetch(API + "/membership.php", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(data) })
@@ -98,7 +119,7 @@
         step(3);
         var first = esc(String(j.name || "").split(" ")[0]);
         var h = '<div class="club-done"><span class="club-done__ic">' + icon("check-circle") + '</span><h2>Welcome to the club' + (first ? ", " + first : "") + '!</h2>' +
-          '<p class="club-muted">Your payment of ' + esc(j.total) + ' is confirmed and your member account is active.</p>' +
+          '<p class="club-muted">Your first payment of ' + esc(j.total) + ' is confirmed and your ' + (j.plan ? "<b>" + esc(j.plan) + "</b> plan" : "membership") + ' is active' + (j.signals ? " (" + esc(j.signals) + " signals a month)" : "") + '. It renews monthly until you cancel.</p>' +
           '<dl class="club-id"><div><dt>Member ID</dt><dd>' + esc(j.memberId || "") + '</dd></div><div><dt>Reference</dt><dd>' + esc(j.ref) + "</dd></div></dl>";
         if (j.whatsapp) {
           h += '<a class="club-wa" href="' + esc(j.whatsapp) + '" target="_blank" rel="noopener">' + icon("whatsapp") + '<span>Join our WhatsApp group</span></a>' +
@@ -112,7 +133,7 @@
         return;
       }
       if (j.payment === "awaiting" || q.get("manual")) {
-        show('<div class="club-done"><span class="club-done__ic club-done__ic--wait">' + icon("mail") + '</span><h2>You\'re signed up</h2><p class="club-muted">Your Member ID is <b>' + esc(j.memberId || "") + '</b>. We\'ll email you a secure payment link for the ' + esc(j.total) + ' joining fee within one working day. As soon as it\'s paid, you\'ll receive the WhatsApp group link.</p></div>');
+        show('<div class="club-done"><span class="club-done__ic club-done__ic--wait">' + icon("mail") + '</span><h2>You\'re signed up</h2><p class="club-muted">Your Member ID is <b>' + esc(j.memberId || "") + '</b>. We\'ll email you a secure payment link for your ' + (j.plan ? esc(j.plan) + " plan " : "plan ") + '(' + esc(j.total) + ' a month) within one working day. As soon as it\'s paid, you\'ll receive the WhatsApp group link.</p></div>');
         return;
       }
       if (++tries < 8) { setTimeout(check, 2500); return; }

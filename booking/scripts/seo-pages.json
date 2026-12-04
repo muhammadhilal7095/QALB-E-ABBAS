@@ -253,12 +253,12 @@
   },
   "stock-exchange": {
     "title": "Stock Exchange Investing | US & UK Stocks",
-    "description": "Invest in US and UK shares: stock market courses, account opening with regulated brokers, consultations and managed portfolios.",
+    "description": "Live gold, oil, crypto and US share charts, a weekly Buy/Sell outlook, economic news alerts and Stock Market Club plans with signals from $19.99 a month.",
     "priority": "0.8"
   },
   "stock-exchange-join": {
     "title": "Join the Stock Market Club | Qalb-E-Abbas",
-    "description": "Join the Qalb-E-Abbas Stock Market Club: create a member account, pay a one-time fee and join our WhatsApp group for US and UK markets.",
+    "description": "Join the Qalb-E-Abbas Stock Market Club: monthly plans from $19.99 with 20 to 200 market signals, a member account and our members' WhatsApp group.",
     "priority": "0.6"
   },
   "pakistan-sourcing": {
@@ -285,5 +285,15 @@
     "title": "Pakistan Tax Return Filing (FBR) | Qalb-E-Abbas",
     "description": "File your income tax return in Pakistan with FBR: NTN registration, IRIS filing, wealth statement, sales tax returns and Active Taxpayers List status.",
     "priority": "0.8"
+  },
+  "candlestick-patterns": {
+    "title": "Candlestick Patterns: Complete Visual Guide | Qalb-E-Abbas",
+    "description": "Learn 26 candlestick patterns with clear drawings: hammer, doji, engulfing, morning star and more, with what each means and whether it is bullish or bearish.",
+    "priority": "0.6"
+  },
+  "live": {
+    "title": "Qalb-E-Abbas Live | Live Trading Room & Show",
+    "description": "Join Qalb-E-Abbas Live: our own live trading room with video, screen sharing, chat, raise hand and reactions. Watch the charts and ask questions live.",
+    "priority": "0.5"
   }
 }

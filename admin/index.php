@@ -9,6 +9,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../api/_blog.php';
 require __DIR__ . '/../api/_seo.php';
+require __DIR__ . '/../api/_live.php';
 
 header('X-Robots-Tag: noindex, nofollow');
 header('Cache-Control: no-store');
@@ -70,6 +71,7 @@ function icon(string $n): string {
         'users' => '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4.5a3 3 0 0 1 0 6M18.5 20c0-2.6-1.3-4.8-3.2-5.6"/>',
         'bot' => '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4.5V8M9 13v1.5M15 13v1.5M2 13v3M22 13v3"/><circle cx="12" cy="3.5" r="1"/>',
         'chat' => '<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z"/>',
+        'video' => '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
         'warn' => '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
     ][$n] ?? '';
     return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>';
@@ -114,7 +116,7 @@ function check_password(string $p): bool {
 // The owner (login above) manages them in "Team access" and chooses which
 // sections each person may open. Stored in qa-data/admin-team.json.
 // ---------------------------------------------------------------------------
-const TEAM_SECTIONS = ['orders' => 'Bookings & orders', 'enquiries' => 'Enquiries', 'reviews' => 'Reviews', 'prices' => 'Prices', 'members' => 'Members (Stock Club)', 'assistant' => 'Assistant', 'blog' => 'Blog', 'media' => 'Media library', 'seo' => 'SEO'];
+const TEAM_SECTIONS = ['orders' => 'Bookings & orders', 'enquiries' => 'Enquiries', 'reviews' => 'Reviews', 'prices' => 'Prices', 'members' => 'Members (Stock Club)', 'live' => 'Live room', 'assistant' => 'Assistant', 'blog' => 'Blog', 'media' => 'Media library', 'seo' => 'SEO'];
 function team_all(): array { return qa_read('admin-team'); }
 function team_find(string $id): ?array { return qa_find('admin-team', $id); }
 function team_by_email(string $email): ?array {
@@ -271,6 +273,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             str_starts_with($do, 'review_'), $do === 'samples_toggle' => 'reviews',
             str_starts_with($do, 'prices_') => 'prices',
             str_starts_with($do, 'member_'), $do === 'club_settings' => 'members',
+            str_starts_with($do, 'live_') => 'live',
             str_starts_with($do, 'assistant_') => 'assistant',
             str_starts_with($do, 'post_'), $do === 'blog_upload' => 'blog',
             str_starts_with($do, 'seo_') => 'seo',
@@ -458,8 +461,81 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'club_settings':
             $link = qa_text($_POST['clubWhatsapp'] ?? '', 300);
             if ($link !== '' && !preg_match('#^https://(chat\.whatsapp\.com|wa\.me|whatsapp\.com)/#i', $link)) { flash('Please paste a WhatsApp invite link (it starts with https://chat.whatsapp.com/).', 'err'); go('tab=members'); }
-            qa_update('settings', function (array $s) use ($link) { $s['clubWhatsapp'] = $link; return $s; });
-            flash('WhatsApp group link saved. New members will receive it automatically.'); go('tab=members');
+            $qk = preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['quotesKey'] ?? ''));
+            qa_update('settings', function (array $s) use ($link, $qk) { $s['clubWhatsapp'] = $link; $s['quotesKey'] = $qk; return $s; });
+            @unlink(qa_data_dir() . '/quotes-cache.json');
+            flash('Saved. New members will receive the WhatsApp link automatically.'); go('tab=members');
+        case 'live_settings':
+            $room = preg_replace('/[^a-z0-9-]/', '', strtolower((string)($_POST['liveRoom'] ?? ''))) ?: 'trading-room';
+            $title = qa_text($_POST['liveTitle'] ?? '', 120) ?: 'Live trading session';
+            $next = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', (string)($_POST['liveNext'] ?? '')) ? (string)$_POST['liveNext'] : '';
+            $mode = ($_POST['liveMode'] ?? '') === 'meeting' ? 'meeting' : 'show';
+            $cap = max(2, min(60, (int)($_POST['liveCap'] ?? 30)));
+            $turnUrl = trim((string)($_POST['turnUrl'] ?? ''));
+            $turnBad = array_filter(array_map('trim', explode(',', $turnUrl)), function ($u) { return $u !== '' && !preg_match('#^turns?:[A-Za-z0-9.\-]+(:\d+)?(\?transport=(udp|tcp))?$#', $u); });
+            if ($turnBad) { flash('The TURN address should look like turn:turn.example.com:3478 or turns:turn.example.com:443?transport=tcp.', 'err'); go('tab=live'); }
+            $turnUser = qa_text($_POST['turnUser'] ?? '', 120);
+            $turnPass = (string)($_POST['turnPass'] ?? '');
+            qa_update('settings', function (array $st) use ($room, $title, $next, $mode, $cap, $turnUrl, $turnUser, $turnPass) {
+                $st['liveRoom'] = $room; $st['liveTitle'] = $title; $st['liveNext'] = $next; $st['liveOn'] = !empty($_POST['liveOn']);
+                $st['liveMode'] = $mode; $st['liveCap'] = $cap; $st['turnUrl'] = $turnUrl; $st['turnUser'] = $turnUser;
+                if ($turnPass !== '') $st['turnPass'] = mb_substr($turnPass, 0, 200);
+                if ($turnUrl === '') { $st['turnUser'] = ''; $st['turnPass'] = ''; }
+                foreach (['jaasAppId', 'jaasKeyId', 'jaasPrivateKey'] as $old) unset($st[$old]);
+                return $st;
+            });
+            flash('Live room saved.'); go('tab=live');
+        case 'live_status':
+            $on = ($_POST['on'] ?? '') === '1';
+            qa_update('settings', function (array $st) use ($on) { $st['liveOn'] = $on; return $st; });
+            flash($on ? 'The website now shows “We\'re live now”. Open the room as host to start.' : 'The “We\'re live now” badge is off.'); go('tab=live');
+        case 'live_op':
+            $op = (string)($_POST['op'] ?? '');
+            $target = preg_replace('/[^a-f0-9]/', '', (string)($_POST['target'] ?? ''));
+            if (!in_array($op, ['mute', 'muteAll', 'camOff', 'lowerHand', 'lowerAll', 'speaker', 'viewer', 'kick', 'lock', 'unlock', 'end'], true)) go('tab=live');
+            $err = null;
+            qa_update(lr_store(), function (array $room) use (&$err, $op, $target) {
+                if (!isset($room['peers'])) { $err = 'Nobody is in the room.'; return $room; }
+                lr_sweep($room);
+                $err = lr_host_op($room, 'admin', $op, $target);
+                return $room;
+            });
+            lr_flush();
+            if ($op === 'end' && !$err) qa_update('settings', function (array $st) { $st['liveOn'] = false; return $st; });
+            $done = ['mute' => 'Muted.', 'muteAll' => 'Everyone was muted.', 'camOff' => 'Their camera was turned off.', 'lowerHand' => 'Hand lowered.', 'lowerAll' => 'All hands lowered.',
+                'speaker' => 'Invited to speak: they can now turn on their camera and microphone.', 'viewer' => 'They are a viewer again.', 'kick' => 'Removed from the room.',
+                'lock' => 'Room locked: nobody new can join (the host link still works).', 'unlock' => 'Room unlocked.', 'end' => 'Session ended for everyone.'];
+            $err ? flash($err, 'err') : flash($done[$op]);
+            go('tab=live');
+        case 'live_schedule_add':
+            $at = (string)($_POST['at'] ?? '');
+            $ts = lr_ts($at);
+            $title = qa_text($_POST['title'] ?? '', 120);
+            $note = qa_text($_POST['note'] ?? '', 300);
+            if (!$ts) { flash('Please choose the date and time of the session.', 'err'); go('tab=live'); }
+            if ($ts < time() - 3600) { flash('That time is in the past. Please choose a future date and time.', 'err'); go('tab=live'); }
+            if (mb_strlen($title) < 3) { flash('Please give the session a title, e.g. “Gold & oil: weekly outlook”.', 'err'); go('tab=live'); }
+            qa_update('settings', function (array $st) use ($at, $title, $note) {
+                $list = (array)($st['liveSchedule'] ?? []);
+                $list[] = ['id' => qa_id(), 'at' => $at, 'title' => $title, 'note' => $note];
+                // keep only sessions from the last 2 days onward
+                $list = array_values(array_filter($list, fn($r) => (lr_ts((string)$r['at']) ?? 0) > time() - 2 * 86400));
+                usort($list, fn($a, $b) => strcmp($a['at'], $b['at']));
+                $st['liveSchedule'] = array_slice($list, 0, 50);
+                return $st;
+            });
+            flash('Session added. It shows on the website as the next live session.'); go('tab=live');
+        case 'live_schedule_delete':
+            $sid = preg_replace('/[^a-z0-9]/', '', (string)($_POST['sid'] ?? ''));
+            qa_update('settings', function (array $st) use ($sid) {
+                if ($sid === 'next') { $st['liveNext'] = ''; return $st; }
+                $st['liveSchedule'] = array_values(array_filter((array)($st['liveSchedule'] ?? []), fn($r) => ($r['id'] ?? '') !== $sid));
+                return $st;
+            });
+            flash('Session removed from the schedule.'); go('tab=live');
+        case 'live_history_delete':
+            qa_update('live-sessions', fn(array $list) => array_values(array_filter($list, fn($x) => ($x['id'] ?? '') !== $id)));
+            flash('Session deleted from the history.'); go('tab=live');
         case 'member_update':
             qa_patch('members', $id, function (array $m) {
                 if (isset($_POST['joined'])) $m['joinedGroup'] = $_POST['joined'] === '1';
@@ -829,6 +905,29 @@ if (!logged_in()) {
 
 // ---- Logged in: layout -----------------------------------------------------
 $tab = (string)($_GET['tab'] ?? 'dashboard');
+if ($tab === 'live' && isset($_GET['export']) && can('live')) {
+    $sid = preg_replace('/[^a-f0-9]/', '', (string)($_GET['id'] ?? ''));
+    $sess = null; foreach (qa_read('live-sessions') as $x) if (($x['id'] ?? '') === $sid) { $sess = $x; break; }
+    if (!$sess) go('tab=live');
+    $tz = lr_tz(); $t = fn($ts) => (new DateTimeImmutable('@' . (int)$ts))->setTimezone($tz)->format('Y-m-d H:i');
+    $day = (new DateTimeImmutable('@' . (int)$sess['started']))->setTimezone($tz)->format('Y-m-d');
+    if ($_GET['export'] === 'people') {
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="live-attendees-' . $day . '.csv"');
+        $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['Name', 'Role', 'Joined (UK)', 'Left (UK)', 'Minutes', 'Removed']);
+        foreach ((array)$sess['people'] as $p) {
+            $csvName = preg_match('/^[=+\-@]/', (string)$p['name']) ? "'" . $p['name'] : $p['name'];
+            fputcsv($out, [$csvName, !empty($p['host']) ? 'Host' : 'Guest', $t($p['joined']), $p['left'] ? $t($p['left']) : '', $p['left'] ? (int)round(($p['left'] - $p['joined']) / 60) : '', !empty($p['removed']) ? 'yes' : '']);
+        }
+        exit;
+    }
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Content-Disposition: attachment; filename="live-chat-' . $day . '.txt"');
+    echo ($sess['title'] ?: 'Live session') . ' — ' . $t($sess['started']) . " (UK time)\n\n";
+    foreach ((array)$sess['chat'] as $c) echo '[' . (new DateTimeImmutable('@' . (int)$c['at']))->setTimezone($tz)->format('H:i') . '] ' . $c['name'] . ': ' . $c['text'] . "\n";
+    exit;
+}
 $orders = qa_read('orders'); $enquiries = qa_read('enquiries'); $reviews = qa_read('reviews'); $settings = qa_settings();
 $count = [
     'orders' => count(array_filter($orders, fn($o) => $o['status'] === 'new')),
@@ -841,7 +940,7 @@ $assistLog = qa_read('assistant-log');
 $members = qa_read('members');
 $count['members'] = count(array_filter($members, fn($m) => ($m['status'] ?? '') === 'active' && empty($m['joinedGroup'])));
 $count['assistant'] = count(array_filter($assistLog, fn($r) => ($r['hit'] ?? '') === '' && ($r['kind'] ?? '') === 'typed' && empty($r['handled']) && strtotime($r['at']) > time() - 30 * 86400));
-$nav = ['dashboard' => ['Dashboard', 'home'], 'orders' => ['Bookings & orders', 'cart'], 'enquiries' => ['Enquiries', 'mail'], 'reviews' => ['Reviews', 'star'], 'prices' => ['Prices', 'tag'], 'members' => ['Members', 'users'], 'assistant' => ['Assistant', 'bot'], 'blog' => ['Blog', 'pen'], 'media' => ['Media library', 'image'], 'seo' => ['SEO', 'search'], 'settings' => ['Settings', 'cog']];
+$nav = ['dashboard' => ['Dashboard', 'home'], 'orders' => ['Bookings & orders', 'cart'], 'enquiries' => ['Enquiries', 'mail'], 'reviews' => ['Reviews', 'star'], 'prices' => ['Prices', 'tag'], 'members' => ['Members', 'users'], 'live' => ['Live room', 'video'], 'assistant' => ['Assistant', 'bot'], 'blog' => ['Blog', 'pen'], 'media' => ['Media library', 'image'], 'seo' => ['SEO', 'search'], 'settings' => ['Settings', 'cog']];
 if (is_owner()) { $nav = array_slice($nav, 0, -1, true) + ['payments' => ['Payments', 'money']] + array_slice($nav, -1, null, true); $nav['team'] = ['Team access', 'key']; }
 else { unset($nav['settings']); $nav['account'] = ['My account', 'key']; }
 $nav = array_filter($nav, fn($k) => can($k) || (in_array($k, ['team', 'payments'], true) && is_owner()), ARRAY_FILTER_USE_KEY);
@@ -1286,15 +1385,16 @@ if ($tab === 'blog' && ($id || isset($_GET['new']))) {
 }
 
 // ===========================================================================
-// MEMBERS (Stock Market Club: $20 sign-up → WhatsApp group)
+// MEMBERS (Stock Market Club: monthly plans → WhatsApp group)
 // ===========================================================================
 if ($tab === 'members') {
     $link = (string)$settings['clubWhatsapp'];
     $active = array_values(array_filter($members, fn($m) => ($m['status'] ?? '') === 'active'));
     $pending = array_values(array_filter($members, fn($m) => ($m['status'] ?? '') === 'pending'));
     $toAdd = array_values(array_filter($active, fn($m) => empty($m['joinedGroup'])));
-    $price = qa_catalog()[QA_CLUB_SKU]['price'] ?? 20;
-    echo '<header class="head"><div><h1>Stock Market Club members</h1><p class="muted">People who signed up on <a href="/stock-exchange-join" target="_blank" rel="noopener">/stock-exchange-join</a>. After paying the $' . h((string)$price) . ' joining fee they get a Member ID and the WhatsApp group link.</p></div>'
+    $cat = qa_catalog();
+    $planText = implode(', ', array_map(fn($p) => $p['name'] . ' $' . ($cat[$p['sku']]['price'] ?? '?'), QA_CLUB_PLANS));
+    echo '<header class="head"><div><h1>Stock Market Club members</h1><p class="muted">People who signed up on <a href="/stock-exchange-join" target="_blank" rel="noopener">/stock-exchange-join</a> for a monthly plan (' . h($planText) . ' a month). After the first payment they get a Member ID and the WhatsApp group link. PayPal renews each month automatically; see cancellations in your PayPal account under Subscriptions.</p></div>'
        . '<a class="btn btn--ghost" href="/admin/?tab=prices">Change the price</a></header>';
     if ($link === '') echo '<div class="notice">' . icon('warn') . '<p><b>Add your WhatsApp group link below.</b> Until then, paid members are told that your team will add them to the group within one working day.</p></div>';
     echo '<div class="stats">'
@@ -1305,7 +1405,10 @@ if ($tab === 'members') {
     echo '<form method="post" class="card stack narrow">' . csrf_field() . '<input type="hidden" name="do" value="club_settings"><h2>WhatsApp group link</h2>'
        . '<p class="muted" style="margin:0">In WhatsApp: open the group → group name → <b>Invite via link</b> → <b>Copy link</b>, and paste it here. Members see it straight after paying and also get it by email.</p>'
        . '<label>Invite link<input name="clubWhatsapp" value="' . h($link) . '" placeholder="https://chat.whatsapp.com/…" maxlength="300"></label>'
-       . '<button class="btn btn--primary">Save link</button></form>';
+       . '<label>Live up/down arrows on the stock page: Finnhub API key (optional)<input name="quotesKey" value="' . h((string)$settings['quotesKey']) . '" placeholder="Free key from finnhub.io" maxlength="80" autocomplete="off"></label>'
+       . '<p class="muted" style="margin:0"><small>With a key, the company cards on /stock-exchange show a blinking green ▲ or red ▼ for today\'s move. Without one, the arrows stay hidden.</small></p>'
+       . '<button class="btn btn--primary">Save</button></form>';
+    echo '<p class="muted" style="margin:0 0 16px"><small>Live sessions, the people in the room and the room settings are in <a href="/admin/?tab=live">Live room</a>.</small></p>';
     $f = in_array($filter, ['active', 'pending', 'toadd'], true) ? $filter : '';
     $rows = array_values(array_filter($members, function ($m) use ($f, $q) {
         if ($f === 'active' && ($m['status'] ?? '') !== 'active') return false;
@@ -1321,7 +1424,7 @@ if ($tab === 'members') {
         foreach ($rows as $m) {
             $wa = preg_replace('/\D/', '', (string)$m['whatsapp']);
             $st = ($m['status'] ?? '') === 'active' ? '<span class="badge badge--green">Active</span>' : (($m['status'] ?? '') === 'pending' ? '<span class="badge badge--amber">Payment not finished</span>' : '<span class="badge badge--grey">Cancelled</span>');
-            echo '<tr><td><b>' . h($m['name']) . '</b><small>' . h($m['memberId']) . ' · ' . h($m['email']) . '</small><small>' . ago($m['createdAt']) . '</small></td>'
+            echo '<tr><td><b>' . h($m['name']) . '</b><small>' . h($m['memberId']) . (!empty($m['plan']) ? ' · ' . h($m['plan']) . ' plan' : '') . ' · ' . h($m['email']) . '</small><small>' . ago($m['createdAt']) . '</small></td>'
                . '<td>' . ($wa ? '<a href="https://wa.me/' . h($wa) . '" target="_blank" rel="noopener">' . h($m['whatsapp']) . '</a>' : '—') . '</td>'
                . '<td><small>' . h(implode(' · ', array_filter([$m['country'], $m['city'] ?? '', $m['experience'] ?? '', implode(', ', $m['markets'] ?? [])]))) . '</small>' . (!empty($m['goal']) ? '<small>“' . h(mb_strimwidth($m['goal'], 0, 90, '…')) . '”</small>' : '') . '</td>'
                . '<td>' . $st . (($m['status'] ?? '') === 'active' ? '<small>' . (!empty($m['joinedGroup']) ? 'In the WhatsApp group' : 'Not marked in group') . '</small>' : '') . '</td><td style="white-space:nowrap">';
@@ -1337,6 +1440,166 @@ if ($tab === 'members') {
         echo '</tbody></table></div>';
     }
     echo '<p class="muted" style="margin:12px 0 0"><small>To activate someone who paid another way: open their payment (Bookings &amp; orders) and set Payment to <b>Paid</b> — they get their Member ID and WhatsApp link by email automatically.</small></p></section>';
+}
+
+// ===========================================================================
+// LIVE ROOM (own video app at /live)
+// ===========================================================================
+if ($tab === 'live') {
+    $tz = lr_tz();
+    $fmt = fn($ts, $f = 'D j M, H:i') => (new DateTimeImmutable('@' . (int)$ts))->setTimezone($tz)->format($f);
+    $dur = function ($sec) { $sec = max(0, (int)$sec); $h = intdiv($sec, 3600); $m = intdiv($sec % 3600, 60); return $h ? $h . 'h ' . $m . 'm' : max(1, $m) . ' min'; };
+    // Tidy up people whose browser closed without saying goodbye (ends the session if the room is empty).
+    $room = qa_read(lr_store());
+    if (array_filter((array)($room['peers'] ?? []), fn($p) => (int)($p['seen'] ?? 0) <= time() - LR_GONE)) {
+        $room = qa_update(lr_store(), function (array $r) { if (isset($r['peers'])) lr_sweep($r); return $r; });
+        lr_flush();
+    }
+    $people = array_values(array_filter((array)($room['peers'] ?? []), fn($p) => (int)($p['seen'] ?? 0) > time() - LR_GONE));
+    usort($people, fn($a, $b) => (!empty($b['host']) <=> !empty($a['host'])) ?: (!empty($b['hand']) <=> !empty($a['hand'])) ?: ($a['joined'] <=> $b['joined']));
+    $hostIn = (bool)array_filter($people, fn($p) => !empty($p['host']));
+    $isLive = $settings['liveOn'] || ($people && $hostIn);
+    $mode = lr_mode();
+    $hands = count(array_filter($people, fn($p) => !empty($p['hand'])));
+    $sessions = qa_read('live-sessions');
+    $monthStart = (new DateTimeImmutable('first day of this month 00:00', $tz))->getTimestamp();
+    $monthSessions = array_filter($sessions, fn($x) => (int)$x['started'] >= $monthStart && (int)$x['joins'] > 0);
+    $upcoming = lr_upcoming(20);
+    $hostUrl = QA_SITE . '/live?host=' . rawurlencode(qa_live_host_token(12));
+    $op = function (string $op, string $label, string $target = '', string $cls = 'linkbtn', string $confirm = '') {
+        return '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_op"><input type="hidden" name="op" value="' . h($op) . '">'
+             . ($target !== '' ? '<input type="hidden" name="target" value="' . h($target) . '">' : '')
+             . '<button class="' . h($cls) . '"' . ($confirm !== '' ? ' onclick="return confirm(\'' . h(str_replace(["'", '\\'], ['’', ''], $confirm)) . '\')"' : '') . '>' . h($label) . '</button></form>';
+    };
+
+    // Session detail (attendees + chat)
+    $sess = null;
+    if ($id) foreach ($sessions as $x) if (($x['id'] ?? '') === $id) { $sess = $x; break; }
+    if ($sess) {
+        $ppl = array_values((array)$sess['people']);
+        echo '<header class="head"><div><a class="back" href="/admin/?tab=live">' . icon('back') . ' Live room</a><h1>' . h($sess['title'] ?: 'Live session') . '</h1><p class="muted">'
+           . h($fmt($sess['started'], 'l j F Y, H:i')) . ' UK time · ' . ($sess['ended'] ? h($dur($sess['ended'] - $sess['started'])) : '<b>still running</b>') . ' · ' . ($sess['mode'] === 'meeting' ? 'Meeting' : 'Live show') . '</p></div>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost btn--sm" href="/admin/?tab=live&id=' . h($sess['id']) . '&export=people">Download attendees (CSV)</a><a class="btn btn--ghost btn--sm" href="/admin/?tab=live&id=' . h($sess['id']) . '&export=chat">Download chat (.txt)</a></div></header>';
+        echo '<div class="stats"><div class="stat"><span class="stat__ic stat__ic--blue">' . icon('users') . '</span><span><b>' . count($ppl) . '</b>People joined</span></div>'
+           . '<div class="stat"><span class="stat__ic stat__ic--green">' . icon('video') . '</span><span><b>' . (int)$sess['peak'] . '</b>Most at once</span></div>'
+           . '<div class="stat"><span class="stat__ic stat__ic--teal">' . icon('chat') . '</span><span><b>' . count((array)$sess['chat']) . '</b>Chat messages</span></div></div>';
+        echo '<div class="grid2"><section class="card"><div class="card__head"><h2>Attendees</h2></div>';
+        if (!$ppl) echo empty_state('Nobody joined this session.');
+        else {
+            echo '<div class="table"><table><thead><tr><th>Name</th><th>Joined</th><th>Time in room</th></tr></thead><tbody>';
+            foreach ($ppl as $p) echo '<tr><td><b>' . h($p['name']) . '</b>' . (!empty($p['host']) ? ' <span class="badge badge--blue">Host</span>' : '') . (!empty($p['removed']) ? ' <span class="badge badge--red">Removed</span>' : '') . '</td><td>' . h($fmt($p['joined'], 'H:i')) . '</td><td>' . ($p['left'] ? h($dur($p['left'] - $p['joined'])) : 'In the room') . '</td></tr>';
+            echo '</tbody></table></div>';
+        }
+        echo '</section><section class="card"><div class="card__head"><h2>Chat</h2></div>';
+        if (empty($sess['chat'])) echo empty_state('No chat messages in this session.');
+        else {
+            echo '<ul class="list" style="max-height:560px;overflow:auto">';
+            foreach ($sess['chat'] as $c) echo '<li><span class="grow"><b>' . h($c['name']) . '</b> <small class="muted">' . h($fmt($c['at'], 'H:i')) . '</small><small style="white-space:pre-wrap">' . h($c['text']) . '</small></span></li>';
+            echo '</ul>';
+        }
+        echo '</section></div>';
+        echo '<form method="post" style="margin-top:16px">' . csrf_field() . '<input type="hidden" name="do" value="live_history_delete"><input type="hidden" name="id" value="' . h($sess['id']) . '"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Delete this session, its attendee list and chat?\')">Delete this session from the history</button></form>';
+    } else {
+        echo '<header class="head"><div><h1>Live room</h1><p class="muted">Your own video room at <a href="/live" target="_blank" rel="noopener">/live</a> · ' . ($mode === 'meeting' ? 'Meeting: everyone on camera' : 'Live show: you on camera, viewers watch and chat') . '</p></div>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--primary" href="' . h($hostUrl) . '" target="_blank" rel="noopener">' . icon('video') . 'Open the room as host</a>'
+           . '<button type="button" class="btn btn--ghost" onclick="navigator.clipboard.writeText(\'' . h(QA_SITE) . '/live\').then(()=>{this.textContent=\'Link copied\'})">Copy link for viewers</button></div></header>';
+
+        // status
+        echo '<div class="stats">'
+           . '<div class="stat"><span class="stat__ic ' . ($isLive ? 'stat__ic--green' : 'stat__ic--amber') . '">' . icon('video') . '</span><span><b>' . ($isLive ? 'Live now' : 'Offline') . '</b>' . ($hostIn ? 'Host is in the room' : ($settings['liveOn'] ? 'Badge on, host not in the room yet' : 'Website shows the next session')) . '</span></div>'
+           . '<div class="stat"><span class="stat__ic stat__ic--blue">' . icon('users') . '</span><span><b>' . count($people) . ' / ' . (int)$settings['liveCap'] . '</b>In the room now</span></div>'
+           . '<div class="stat"><span class="stat__ic stat__ic--amber">' . icon('chat') . '</span><span><b>' . $hands . '</b>Hands raised</span></div>'
+           . '<div class="stat"><span class="stat__ic stat__ic--teal">' . icon('cal') . '</span><span><b>' . count($monthSessions) . '</b>Sessions this month</span></div></div>';
+
+        $tips = [];
+        if (!$upcoming && !$isLive) $tips[] = 'No session is scheduled. Add one under <b>Upcoming sessions</b> so visitors see when you\'ll be live.';
+        if ($settings['liveOn'] && !$hostIn) $tips[] = 'The website says <b>We\'re live now</b>, but you\'re not in the room yet. <a href="' . h($hostUrl) . '" target="_blank" rel="noopener">Open the room as host</a>.';
+        if (!empty($room['locked']) && $people) $tips[] = 'The room is <b>locked</b>: new viewers can\'t join.';
+        if ($tips) echo '<div class="notice">' . icon('warn') . '<ul><li>' . implode('</li><li>', $tips) . '</li></ul></div>';
+
+        echo '<div class="grid2">';
+        // go live
+        echo '<section class="card stack"><div class="card__head"><h2>Go live</h2></div>'
+           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Press <b>Open the room as host</b> (Chrome or Edge on a computer works best).</li><li>Allow your camera and microphone, then <b>Join now</b>.</li><li>Share your screen to show the charts. Viewers join from <b>/live</b> or the trading page.</li><li>When you finish, press <b>Leave → End for everyone</b>.</li></ol>'
+           . '<form method="post" style="display:flex;gap:8px;flex-wrap:wrap">' . csrf_field() . '<input type="hidden" name="do" value="live_status">'
+           . ($settings['liveOn'] ? '<input type="hidden" name="on" value="0"><button class="btn btn--ghost">Turn off “We\'re live now”</button>' : '<input type="hidden" name="on" value="1"><button class="btn btn--primary">Show “We\'re live now” on the website</button>')
+           . '</form><p class="muted" style="margin:0"><small>The badge also comes on by itself while you\'re in the room as host, and goes off when you end the session.</small></p></section>';
+
+        // in the room now
+        echo '<section class="card"><div class="card__head"><h2>In the room now (' . count($people) . ')</h2><a href="/admin/?tab=live">Refresh</a></div>';
+        if (!$people) echo empty_state('Nobody is in the room right now.');
+        else {
+            echo '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' . $op('muteAll', 'Mute everyone', '', 'btn btn--ghost btn--sm') . ($hands ? $op('lowerAll', 'Lower all hands', '', 'btn btn--ghost btn--sm') : '')
+               . (!empty($room['locked']) ? $op('unlock', 'Unlock room', '', 'btn btn--ghost btn--sm') : $op('lock', 'Lock room', '', 'btn btn--ghost btn--sm'))
+               . $op('end', 'End for everyone', '', 'btn btn--ghost btn--sm', 'End the session and close the room for everyone?') . '</div>';
+            echo '<ul class="list">';
+            foreach ($people as $p) {
+                $tags = (!empty($p['host']) ? '<span class="badge badge--blue">Host</span> ' : (!empty($p['speaker']) && $mode === 'show' ? '<span class="badge badge--teal">Speaker</span> ' : ''))
+                      . (!empty($p['hand']) ? '<span class="badge badge--amber">✋ Hand raised</span> ' : '')
+                      . '<small>' . (!empty($p['mic']) ? 'Mic on' : 'Mic off') . ' · ' . (!empty($p['share']) ? 'Sharing screen' : (!empty($p['cam']) ? 'Camera on' : 'Camera off')) . ' · joined ' . h($fmt((int)$p['joined'], 'H:i')) . '</small>';
+                $acts = '';
+                if (empty($p['host'])) {
+                    $acts = ($mode === 'show' ? (!empty($p['speaker']) ? $op('viewer', 'Make viewer', $p['id']) : $op('speaker', 'Invite to speak', $p['id'])) . ' · ' : '')
+                          . (!empty($p['mic']) ? $op('mute', 'Mute', $p['id']) . ' · ' : '')
+                          . (!empty($p['hand']) ? $op('lowerHand', 'Lower hand', $p['id']) . ' · ' : '')
+                          . $op('kick', 'Remove', $p['id'], 'linkbtn linkbtn--danger', 'Remove ' . $p['name'] . ' from the room?');
+                }
+                echo '<li><span class="grow"><b>' . h($p['name']) . '</b>' . $tags . ($acts ? '<small>' . $acts . '</small>' : '') . '</span></li>';
+            }
+            echo '</ul>';
+        }
+        echo '</section></div>';
+
+        echo '<div class="grid2">';
+        // schedule
+        echo '<section class="card"><div class="card__head"><h2>Upcoming sessions</h2></div>';
+        if (!$upcoming) echo empty_state('No sessions scheduled.');
+        else {
+            echo '<ul class="list">';
+            foreach ($upcoming as $u) {
+                echo '<li><span class="date"><b>' . h($fmt($u['at'], 'j')) . '</b>' . h($fmt($u['at'], 'M')) . '</span><span class="grow"><b>' . h($u['title'] ?: 'Live session') . '</b><small>' . h($fmt($u['at'], 'l, H:i')) . ' UK time' . ($u['at'] < time() ? ' · started' : '') . '</small>' . ($u['note'] !== '' ? '<small>' . h($u['note']) . '</small>' : '') . '</span>'
+                   . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="live_schedule_delete"><input type="hidden" name="sid" value="' . h($u['id']) . '"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Remove this session from the schedule?\')">Remove</button></form></li>';
+            }
+            echo '</ul>';
+        }
+        echo '<form method="post" class="stack" style="margin-top:14px">' . csrf_field() . '<input type="hidden" name="do" value="live_schedule_add"><h3 style="margin:0">Add a session</h3>'
+           . '<label>Date and time (UK time)<input type="datetime-local" name="at" required></label>'
+           . '<label>Title<input name="title" maxlength="120" placeholder="e.g. Gold &amp; oil: weekly outlook" required></label>'
+           . '<label>Note for viewers (optional)<input name="note" maxlength="300" placeholder="e.g. Bring your questions about NFP week"></label>'
+           . '<button class="btn btn--primary">Add to schedule</button></form>'
+           . '<p class="muted" style="margin:10px 0 0"><small>The soonest session shows on <a href="/stock-exchange#live-room" target="_blank" rel="noopener">/stock-exchange</a> and <a href="/live" target="_blank" rel="noopener">/live</a> with a countdown date. Past sessions drop off by themselves.</small></p></section>';
+        // settings
+        echo '<div>';
+    echo '<form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="live_settings"><h2>Room settings</h2>'
+       . '<label>Room type<select name="liveMode"><option value="show"' . ($mode === 'show' ? ' selected' : '') . '>Live show: you (and people you invite) on camera, everyone else watches and chats. Up to about 25 viewers</option><option value="meeting"' . ($mode === 'meeting' ? ' selected' : '') . '>Meeting: everyone on camera. Best for up to 6–8 people</option></select></label>'
+       . '<label>Most people allowed in the room<input type="number" name="liveCap" min="2" max="60" value="' . (int)$settings['liveCap'] . '"></label>'
+       . '<label>Room name<input name="liveRoom" value="' . h($settings['liveRoom']) . '" maxlength="60"></label>'
+       . '<label>Default session title<input name="liveTitle" value="' . h($settings['liveTitle']) . '" maxlength="120"></label>'
+       . '<input type="hidden" name="liveNext" value="' . h($settings['liveNext']) . '">'
+       . '<input type="hidden" name="liveOn" value="' . ($settings['liveOn'] ? '1' : '') . '">'
+       . '<details><summary><b>Optional: TURN relay</b> (for viewers on strict office or mobile networks)</summary>'
+       . '<p class="muted"><small>Most people connect directly. A few networks block direct video; a TURN relay fixes that. You can get one free or cheaply (e.g. Metered, Twilio, or Cloudflare Calls TURN) and paste its details here.</small></p>'
+       . '<label>TURN address<input name="turnUrl" value="' . h((string)$settings['turnUrl']) . '" placeholder="turn:turn.example.com:3478" maxlength="200" autocomplete="off"></label>'
+       . '<label>TURN username<input name="turnUser" value="' . h((string)$settings['turnUser']) . '" maxlength="120" autocomplete="off"></label>'
+       . '<label>TURN password ' . ((string)$settings['turnPass'] !== '' ? '<small>(saved — leave empty to keep it)</small>' : '') . '<input type="password" name="turnPass" maxlength="200" autocomplete="new-password"></label></details>'
+       . '<button class="btn btn--primary">Save live room</button></form>';
+        echo '</div></div>';
+
+        // history
+        echo '<section class="card"><div class="card__head"><h2>Past sessions</h2></div>';
+        $hist = array_values(array_filter($sessions, fn($x) => (int)$x['joins'] > 0));
+        if (!$hist) echo empty_state('No sessions yet. They appear here after your first live session.');
+        else {
+            echo '<div class="table"><table><thead><tr><th>Session</th><th>Length</th><th>People</th><th>Most at once</th><th>Chat</th><th></th></tr></thead><tbody>';
+            foreach (array_slice($hist, 0, 50) as $x) {
+                echo '<tr><td><a href="/admin/?tab=live&id=' . h($x['id']) . '"><b>' . h($x['title'] ?: 'Live session') . '</b></a><small>' . h($fmt($x['started'], 'D j M Y, H:i')) . '</small></td>'
+                   . '<td>' . ($x['ended'] ? h($dur($x['ended'] - $x['started'])) : (($room['session'] ?? '') === $x['id'] && $people ? '<span class="badge badge--green">Running</span>' : '—')) . '</td><td>' . count((array)$x['people']) . '</td><td>' . (int)$x['peak'] . '</td><td>' . count((array)$x['chat']) . '</td>'
+                   . '<td style="white-space:nowrap"><a class="linkbtn" href="/admin/?tab=live&id=' . h($x['id']) . '">Open</a> · <a class="linkbtn" href="/admin/?tab=live&id=' . h($x['id']) . '&export=chat">Chat</a></td></tr>';
+            }
+            echo '</tbody></table></div>';
+        }
+        echo '</section>';
+    }
 }
 
 // ===========================================================================

@@ -2,3 +2,6 @@
 *.log
 node_modules/
 .work/
+
+# Local preview data (python3 serve.py + PHP)
+.qa-local/

@@ -12,7 +12,23 @@ foreach (qa_read('orders') as $o) if (($o['ref'] ?? '') === $ref) { $order = $o;
 if (!$order) { header('Location: /'); exit; }
 $next = !empty($order['membership']) ? '/stock-exchange-join?ref=' . rawurlencode($ref) : '/thank-you?ref=' . rawurlencode($ref);
 
-if (($order['payment'] ?? '') !== 'paid' && $token !== '' && $token === ($order['paypalOrder'] ?? '')) {
+// Monthly club plans: PayPal returns ?subscription_id=… once the subscriber approves.
+$subId = preg_replace('/[^A-Z0-9-]/', '', strtoupper((string)($_GET['subscription_id'] ?? '')));
+if (($order['payment'] ?? '') !== 'paid' && !empty($order['paypalSubscription']) && $subId !== '' && $subId === $order['paypalSubscription']) {
+    $sub = null;
+    // The first payment can take a few seconds after approval.
+    for ($i = 0; $i < 3; $i++) {
+        try { $sub = qa_paypal('GET', '/v1/billing/subscriptions/' . $subId); } catch (Throwable $e) { $sub = null; }
+        if ($sub && in_array($sub['status'] ?? '', ['ACTIVE', 'CANCELLED', 'SUSPENDED', 'EXPIRED'], true)) break;
+        sleep(2);
+    }
+    if ($sub && ($sub['status'] ?? '') === 'ACTIVE' && ($sub['custom_id'] ?? '') === $ref) {
+        $last = $sub['billing_info']['last_payment']['amount']['value'] ?? null;
+        qa_mark_paid($ref, 'paypal-sub:' . $subId, $last !== null ? (int)round(((float)$last) * 100) : null);
+    } else {
+        qa_patch('orders', $order['id'], function (array $o) use ($sub) { $o['log'][] = ['at' => qa_now(), 'text' => 'PayPal subscription not active yet (' . ($sub['status'] ?? 'unknown') . ')']; return $o; });
+    }
+} elseif (($order['payment'] ?? '') !== 'paid' && $token !== '' && $token === ($order['paypalOrder'] ?? '')) {
     $done = null;
     try {
         $done = qa_paypal('POST', '/v2/checkout/orders/' . $token . '/capture');

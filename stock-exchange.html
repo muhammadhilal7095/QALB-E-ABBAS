@@ -28,9 +28,9 @@
   <link rel="preconnect" href="https://s3.tradingview.com" crossorigin>
   <link rel="preconnect" href="https://www.tradingview-widget.com" crossorigin>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/styles.min.css?v=bd0ea89f">
+  <link rel="stylesheet" href="assets/css/styles.min.css?v=df6ebfce">
   <script src="assets/js/site-config.min.js?v=14016700" defer></script>
-  <script src="assets/js/se-charts.min.js?v=ff908800" defer></script>
+  <script src="assets/js/se-charts.min.js?v=1ed14b83" defer></script>
   <script src="assets/js/site.min.js?v=50b00788" defer></script>
   <script src="assets/js/carousel.min.js?v=98429f60" defer></script>
   <script src="assets/js/reviews-data.min.js?v=b4f81111" defer></script>
@@ -256,8 +256,8 @@
     </div>
     <!-- LIVE MARKET ALERT BAR (TradingView ticker: today's moves, green = up, red = down) -->
     <section class="se-alert" aria-label="Live market update">
-      <div class="se-alert__label"><span class="se-alert__dot" aria-hidden="true"></span><b>Live markets</b><small>Today's move</small></div>
-      <div class="se-alert__tape se-tv" data-tv="alert"><p class="se-alert__wait">Loading live prices…</p></div>
+      <div class="se-alert__label" data-news-label><span class="se-alert__dot" aria-hidden="true"></span><b>Live markets</b><small>Today's move</small></div>
+      <div class="se-alert__tape se-tv" data-tv-later="alert" data-news-bar><p class="se-alert__wait">Loading…</p></div>
       <a class="se-alert__cal" href="#economic-calendar"><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg><span data-ffc-next>Today's news</span></a>
     </section>
     <!-- HERO -->
@@ -281,16 +281,29 @@
           <div class="se-pro__bar">
             <label class="se-pro__market"><span>Market</span>
               <select data-pro-symbol aria-label="Choose a market">
-                <optgroup label="Metals &amp; energy"><option value="OANDA:XAUUSD" selected>Gold (XAU/USD)</option><option value="OANDA:XAGUSD">Silver (XAG/USD)</option><option value="OANDA:XPTUSD">Platinum (XPT/USD)</option><option value="TVC:USOIL">Crude oil (WTI)</option><option value="TVC:UKOIL">Brent oil</option></optgroup>
-                <optgroup label="Crypto"><option value="COINBASE:BTCUSD">Bitcoin (BTC/USD)</option><option value="COINBASE:ETHUSD">Ethereum (ETH/USD)</option><option value="COINBASE:ETCUSD">Ethereum Classic (ETC/USD)</option><option value="COINBASE:LTCUSD">Litecoin (LTC/USD)</option></optgroup>
-                <optgroup label="Indices"><option value="FOREXCOM:SPXUSD">S&amp;P 500</option><option value="FOREXCOM:NSXUSD">Nasdaq 100</option><option value="FOREXCOM:DJI">Dow 30</option><option value="FOREXCOM:UKXGBP">FTSE 100</option></optgroup>
-                <optgroup label="Currencies"><option value="FX:EURUSD">EUR/USD</option><option value="FX:GBPUSD">GBP/USD</option><option value="FX:USDJPY">USD/JPY</option></optgroup>
-                <optgroup label="US shares"><option value="NASDAQ:AAPL">Apple</option><option value="NASDAQ:NVDA">Nvidia</option><option value="NASDAQ:MSFT">Microsoft</option><option value="NASDAQ:AMZN">Amazon</option><option value="NASDAQ:TSLA">Tesla</option></optgroup>
+                <option value="OANDA:XAUUSD" selected>Gold (XAU/USD)</option><option value="OANDA:XAGUSD">Silver (XAG/USD)</option><option value="TVC:USOIL">Crude oil (WTI)</option><option value="COINBASE:BTCUSD">Bitcoin (BTC/USD)</option><option value="COINBASE:ETHUSD">Ethereum (ETH/USD)</option>
               </select>
             </label>
             <div class="se-term__seg se-pro__tf" role="group" aria-label="Time frame"><button type="button" data-pro-tf="1" aria-pressed="false">1m</button><button type="button" data-pro-tf="15" aria-pressed="true">15m</button><button type="button" data-pro-tf="60" aria-pressed="false">1H</button></div>
           </div>
           <div class="se-tv se-tv--pro" data-tv="pro" data-symbol="OANDA:XAUUSD" data-interval="15"><p class="se-tv__wait">Loading live chart…</p></div>
+          <div class="se-acc" data-acc>
+            <p class="se-acc__txt" data-acc-txt><b>Free:</b> 5 markets. <span>Basic 10 · Advance 50 · Premium all markets.</span></p>
+            <form class="se-acc__any" data-acc-any hidden><input type="text" name="sym" placeholder="Any market, e.g. NYSE:KO or BINANCE:PEPEUSDT" aria-label="Open any market" maxlength="40" autocomplete="off" spellcheck="false"><button class="btn btn--sm btn--primary" type="submit">Open</button></form>
+            <div class="se-acc__btns" data-acc-btns><button type="button" class="btn btn--sm btn--glass" data-acc-in>Member sign in</button><a class="btn btn--sm btn--primary" href="#pricing">Unlock more markets</a></div>
+          </div>
+          <dialog class="se-accd" data-acc-dialog aria-labelledby="accd-title">
+            <form class="se-accd__box" data-acc-form>
+              <button type="button" class="se-accd__x" data-acc-close aria-label="Close">×</button>
+              <h3 id="accd-title">Member sign in</h3>
+              <p>Use the Member ID and email from your Stock Market Club welcome email.</p>
+              <label>Member ID<input name="memberId" required maxlength="30" placeholder="e.g. QAS-1A2B3C" autocomplete="off"></label>
+              <label>Email<input name="email" type="email" required maxlength="120" autocomplete="email"></label>
+              <p class="se-accd__err" data-acc-err hidden></p>
+              <button class="btn btn--primary" type="submit">Sign in</button>
+              <p class="se-accd__join">Not a member yet? <a href="#pricing" data-acc-close>See the plans</a></p>
+            </form>
+          </dialog>
         </div>
           <div class="se-mine" data-tv-mine hidden><a class="btn btn--glass btn--sm" href="#" target="_blank" rel="noopener" data-tv-mine-link>Open my live chart on TradingView<svg class="icon btn__arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a><a class="btn btn--accent btn--sm" href="/live">Watch me trade live</a></div>
           <p class="se-live__note"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg> Chart by TradingView. Some markets may be delayed. For information only, not investment advice.</p>
@@ -343,7 +356,7 @@
     <!-- ECONOMIC CALENDAR (light): api/calendar.php, with signs: blinking alert for upcoming high-impact news, countdown, "may move" markets -->
     <section class="section se-cal-sec se-light" id="economic-calendar" aria-labelledby="cal-title">
       <div class="container">
-        <header class="section-head"><p class="eyebrow">Market news</p><h2 id="cal-title" class="section-title">Upcoming news &amp; signs</h2><p class="section-sub">This week's market-moving news in your own time zone. Red <b>High alert</b> news can move prices sharply, so watch the markets it may move.</p></header>
+        <header class="section-head"><p class="eyebrow">Market news</p><h2 id="cal-title" class="section-title">Upcoming news</h2><p class="section-sub">This week's market-moving news in your own time zone. Red <b>High alert</b> news can move prices sharply, so watch the markets it may move.</p></header>
         <div class="ffc-next" data-ffc-countdown hidden>
           <span class="ffc-next__tag"><span class="ffc-next__dot" aria-hidden="true"></span>Next big news</span>
           <div class="ffc-next__body"><b data-ffc-cd-event></b><span data-ffc-cd-meta></span></div>

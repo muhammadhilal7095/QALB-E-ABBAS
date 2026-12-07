@@ -110,6 +110,7 @@ function qa_settings(): array {
         'hideSamples'    => false,
         'hiddenSampleKeys' => [],
         'clubWhatsapp'   => '',   // Stock Market Club WhatsApp group invite link (Admin → Members)
+        'newsLines'      => [],   // own headlines for the news bar on /stock-exchange: [{t, u}] (Admin → Members)
         'arrows'         => [],   // ▲/▼ set by hand in Admin → Members: symbol => 'up' | 'down'
         'arrowsDay'      => '',   // the day (Europe/London) they were set; they clear themselves after it
         'metalsKey'      => '',   // Twelve Data API key: arrows on gold, silver, platinum, oil (Admin → Members)

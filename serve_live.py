@@ -1,3 +1,4 @@
+import urllib.parse
 """Local preview only: an in-memory copy of api/room.php + api/live.php (same protocol), so /live
 works with `python3 serve.py` (no PHP on this computer). On the live site PHP handles these.
 Any ?host=… value makes you the host locally."""
@@ -71,3 +72,41 @@ def room_post(s):
                 return _j(s, 200, {"ok": True})
             if a == "leave": del R["peers"][p["id"]]; push(p["id"], "*", "left", None, p["name"]); return _j(s, 200, {"ok": True})
         return _j(s, 400, {"ok": False})
+
+
+# ---- /api/news.php for the local preview: latest Yahoo Finance headlines (title + link) from
+# Google News' public RSS feed, cached 15 minutes. Same output as api/news.php on the live site.
+import time as _t, urllib.request as _u, xml.etree.ElementTree as _ET, email.utils as _eu, re as _re
+_NEWS = {"at": 0, "items": []}
+def news(s):
+    if _t.time() - _NEWS["at"] > 900:
+        try:
+            req = _u.Request("https://news.google.com/rss/search?q=site:finance.yahoo.com+when:1d&hl=en-US&gl=US&ceid=US:en", headers={"User-Agent": "qalbeabbas-site/1.0"})
+            root = _ET.fromstring(_u.urlopen(req, timeout=8).read())
+            rows = []
+            for it in root.iter("item"):
+                t = _re.sub(r"\s+-\s+Yahoo!?(\s+Finance)?(\s+[A-Z][A-Za-z]+)?\s*$", "", (it.findtext("title") or "").strip())
+                u = it.findtext("link") or ""
+                try: at = _eu.parsedate_to_datetime(it.findtext("pubDate")).timestamp()
+                except Exception: at = 0
+                if t and u.startswith("https://") and at > _t.time() - 2 * 86400: rows.append((at, {"t": t[:160], "u": u, "s": ""}))
+            rows.sort(key=lambda r: -r[0])
+            if rows: _NEWS.update(at=_t.time(), items=[r[1] for r in rows[:15]])
+        except Exception: _NEWS["at"] = _t.time() - 780
+    return _j(s, 200, {"ok": bool(_NEWS["items"]), "items": _NEWS["items"]})
+
+
+# ---- /api/club-access.php for the local preview (no PHP): test members only.
+#   Member ID DEMO-BASIC, DEMO-ADVANCE or DEMO-PREMIUM with email demo@example.com
+def club_access_get(s):
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(s.path).query); t = (q.get("t") or [""])[0]
+    plan = t[5:] if t.startswith("demo.") else ""
+    if plan not in ("basic", "advance", "premium"): return _j(s, 200, {"ok": False})
+    return _j(s, 200, {"ok": True, "plan": plan, "planName": plan.title(), "name": "Demo", "memberId": "DEMO-" + plan.upper(), "token": t})
+def club_access_post(s):
+    b = json.loads(s.rfile.read(int(s.headers.get("Content-Length", 0))) or b"{}")
+    mid = str(b.get("memberId", "")).strip().upper(); em = str(b.get("email", "")).strip().lower()
+    plan = mid[5:].lower() if mid.startswith("DEMO-") else ""
+    if plan not in ("basic", "advance", "premium") or em != "demo@example.com":
+        return _j(s, 200, {"ok": False, "error": "Local preview: use Member ID DEMO-BASIC, DEMO-ADVANCE or DEMO-PREMIUM with demo@example.com."})
+    return _j(s, 200, {"ok": True, "plan": plan, "planName": plan.title(), "name": "Demo", "memberId": mid, "token": "demo." + plan})

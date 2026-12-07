@@ -272,7 +272,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             str_starts_with($do, 'enquiry_') => 'enquiries',
             str_starts_with($do, 'review_'), $do === 'samples_toggle' => 'reviews',
             str_starts_with($do, 'prices_') => 'prices',
-            str_starts_with($do, 'member_'), $do === 'club_settings', $do === 'arrows_set' => 'members',
+            str_starts_with($do, 'member_'), $do === 'club_settings', $do === 'arrows_set', $do === 'news_set' => 'members',
             str_starts_with($do, 'live_') => 'live',
             str_starts_with($do, 'assistant_') => 'assistant',
             str_starts_with($do, 'post_'), $do === 'blog_upload' => 'blog',
@@ -466,6 +466,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qa_update('settings', function (array $s) use ($link, $qk, $mk) { $s['clubWhatsapp'] = $link; $s['quotesKey'] = $qk; $s['metalsKey'] = $mk; return $s; });
             @unlink(qa_data_dir() . '/quotes-cache.json');
             flash('Saved. New members will receive the WhatsApp link automatically.'); go('tab=members');
+        case 'news_set':
+            $lines = [];
+            foreach (preg_split('/\R/', (string)($_POST['newsLines'] ?? '')) as $row) {
+                $parts = array_map('trim', explode('|', $row, 2));
+                $t = qa_text($parts[0] ?? '', 160);
+                if ($t === '') continue;
+                $u = $parts[1] ?? '';
+                if ($u !== '' && !preg_match('#^(https://|/)#i', $u)) $u = '';
+                $lines[] = ['t' => $t, 'u' => mb_substr($u, 0, 300)];
+                if (count($lines) >= 20) break;
+            }
+            qa_update('settings', function (array $s) use ($lines) { $s['newsLines'] = $lines; return $s; });
+            @unlink(qa_data_dir() . '/news-cache.json');
+            flash($lines ? count($lines) . ' headline(s) saved. They scroll in the news bar on the stock page within 2 minutes.' : 'Your headlines were removed.');
+            go('tab=members#news');
         case 'arrows_set':
             $set = [];
             if (empty($_POST['clear'])) foreach (qa_arrow_list() as $sym => $_) {
@@ -1426,6 +1441,11 @@ if ($tab === 'members') {
        . '<label>Arrows on gold, silver, platinum and oil: Twelve Data API key (optional)<input name="metalsKey" value="' . h((string)($settings['metalsKey'] ?? '')) . '" placeholder="Free key from twelvedata.com" maxlength="80" autocomplete="off"></label>'
        . '<p class="muted" style="margin:0"><small>With a key, the company cards on /stock-exchange show a blinking green ▲ or red ▼ for today\'s move. Without one, the arrows stay hidden.</small></p>'
        . '<button class="btn btn--primary">Save</button></form>';
+    echo '<form method="post" class="card stack narrow" id="news">' . csrf_field() . '<input type="hidden" name="do" value="news_set"><h2>News bar headlines</h2>'
+       . '<p class="muted" style="margin:0">These scroll in the bar under the red risk warning on /stock-exchange, first in line. One headline per line. To make one clickable, add <b>|</b> and a link, e.g. <code>Gold falls after US jobs data | https://…</code>. '
+       . 'The latest Yahoo Finance headlines follow automatically (no key needed). With no headlines at all, the bar shows live prices.</p>'
+       . '<label>Headlines (up to 20)<textarea name="newsLines" rows="6" maxlength="8000" placeholder="Gold falls after US jobs data | https://…">' . h(implode("\n", array_map(fn($n) => $n['t'] . ($n['u'] !== '' ? ' | ' . $n['u'] : ''), (array)$settings['newsLines']))) . '</textarea></label>'
+       . '<button class="btn btn--primary">Save headlines</button></form>';
     $arrowsNow = qa_arrows_now();
     echo '<form method="post" class="card stack narrow" id="arrows">' . csrf_field() . '<input type="hidden" name="do" value="arrows_set"><h2>Up / down arrows on the stock page</h2>'
        . '<p class="muted" style="margin:0">Pick ▲ Up or ▼ Down for each card on /stock-exchange, then Save. <b>They clear themselves at midnight (UK time)</b>, so set them again each trading day. '

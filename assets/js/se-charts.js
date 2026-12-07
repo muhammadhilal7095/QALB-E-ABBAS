@@ -240,6 +240,37 @@
     });
     setTimeout(go, 14000);
   }
+  // News bar under the risk warning: own headlines + market headlines from /api/news.php, scrolling.
+  // No headlines (or no PHP) → the live price ticker is shown instead, so the bar is never empty.
+  function initNewsBar() {
+    var bar = document.querySelector("[data-news-bar]"); if (!bar) return;
+    var prices = function () { bar.setAttribute("data-tv", bar.getAttribute("data-tv-later")); loadWidget(bar); };
+    if (!window.fetch) { prices(); return; }
+    var esc = function (t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; };
+    fetch("/api/news.php", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.ok || !j.items || !j.items.length) { prices(); return; }
+        var html = j.items.map(function (n) {
+          var src = n.s ? '<small>' + esc(n.s) + '</small>' : "";
+          var safe = /^(https:\/\/|\/)/i.test(n.u || "");
+          var body = '<span class="se-news__dot" aria-hidden="true"></span>' + src + esc(n.t);
+          return '<li>' + (safe ? '<a href="' + esc(n.u) + '"' + (/^https/i.test(n.u) ? ' target="_blank" rel="noopener nofollow"' : "") + '>' + body + '</a>' : '<span>' + body + '</span>') + '</li>';
+        }).join("");
+        bar.classList.add("se-news");
+        bar.innerHTML = '<ul class="se-news__track" data-news-track>' + html + '</ul>';
+        var track = bar.firstChild, copy = track.cloneNode(true);
+        copy.setAttribute("aria-hidden", "true"); copy.removeAttribute("data-news-track");
+        Array.prototype.forEach.call(copy.querySelectorAll("a"), function (x) { x.tabIndex = -1; });
+        var wrap = document.createElement("div"); wrap.className = "se-news__move";
+        wrap.appendChild(track); wrap.appendChild(copy); bar.appendChild(wrap);
+        // Same reading speed for any number of headlines (about 70 px a second).
+        requestAnimationFrame(function () { wrap.style.animationDuration = Math.max(20, track.scrollWidth / 70) + "s"; });
+        var label = document.querySelector("[data-news-label]");
+        if (label) { label.querySelector("b").textContent = "Market news"; label.querySelector("small").textContent = "Updated daily"; }
+      })
+      .catch(prices);
+  }
   function initWidgets() {
     var boxes = document.querySelectorAll("[data-tv]");
     if (!boxes.length) return;
@@ -282,6 +313,110 @@
   }
 
   // Market outlook: cards with one live meter + "View more" popup with all three meters.
+  // ---------------------------------------------------------------------------
+  // Hero chart markets by Stock Market Club plan.
+  //   Free (no account): 5 · Basic: 10 · Advance: 50 · Premium: 80 + any market.
+  //   Members sign in with their Member ID + email (/api/club-access.php); the plan is
+  //   checked again by the server on every visit.
+  // ---------------------------------------------------------------------------
+  var MK_CATS = ["Metals & energy", "Crypto", "Indices", "Currencies", "US shares"];
+  var MK_PLANS = [{ k: "free", n: "Free" }, { k: "basic", n: "Basic" }, { k: "advance", n: "Advance" }, { k: "premium", n: "Premium" }];
+  // [symbol, name, category index, plan level 0 free · 1 basic · 2 advance · 3 premium]
+  var MARKETS = [
+    ["OANDA:XAUUSD", "Gold (XAU/USD)", 0, 0], ["OANDA:XAGUSD", "Silver (XAG/USD)", 0, 0], ["TVC:USOIL", "Crude oil (WTI)", 0, 0],
+    ["COINBASE:BTCUSD", "Bitcoin (BTC/USD)", 1, 0], ["COINBASE:ETHUSD", "Ethereum (ETH/USD)", 1, 0],
+    // Basic: +5
+    ["COINBASE:XRPUSD", "XRP (XRP/USD)", 1, 1], ["FOREXCOM:SPXUSD", "S&P 500 (SPX)", 2, 1], ["NASDAQ:TSLA", "Tesla (TSLA)", 4, 1], ["NASDAQ:AAPL", "Apple (AAPL)", 4, 1], ["NASDAQ:ABNB", "Airbnb (ABNB)", 4, 1],
+    // Advance: +40
+    ["OANDA:XPTUSD", "Platinum (XPT/USD)", 0, 2], ["OANDA:XPDUSD", "Palladium (XPD/USD)", 0, 2], ["TVC:UKOIL", "Brent oil", 0, 2], ["PEPPERSTONE:NATGAS", "Natural gas", 0, 2], ["CAPITALCOM:COPPER", "Copper", 0, 2],
+    ["COINBASE:ETCUSD", "Ethereum Classic (ETC)", 1, 2], ["COINBASE:LTCUSD", "Litecoin (LTC)", 1, 2], ["COINBASE:SOLUSD", "Solana (SOL)", 1, 2], ["COINBASE:ADAUSD", "Cardano (ADA)", 1, 2], ["COINBASE:DOGEUSD", "Dogecoin (DOGE)", 1, 2],
+    ["COINBASE:DOTUSD", "Polkadot (DOT)", 1, 2], ["COINBASE:LINKUSD", "Chainlink (LINK)", 1, 2], ["COINBASE:AVAXUSD", "Avalanche (AVAX)", 1, 2], ["BINANCE:BNBUSDT", "BNB", 1, 2],
+    ["FOREXCOM:NSXUSD", "Nasdaq 100", 2, 2], ["FOREXCOM:DJI", "Dow 30", 2, 2], ["FOREXCOM:UKXGBP", "FTSE 100", 2, 2], ["XETR:DAX", "DAX 40 (Germany)", 2, 2], ["FOREXCOM:JPXJPY", "Nikkei 225 (Japan)", 2, 2],
+    ["FX:EURUSD", "EUR/USD", 3, 2], ["FX:GBPUSD", "GBP/USD", 3, 2], ["FX:USDJPY", "USD/JPY", 3, 2], ["FX:AUDUSD", "AUD/USD", 3, 2], ["FX:USDCAD", "USD/CAD", 3, 2],
+    ["FX:USDCHF", "USD/CHF", 3, 2], ["FX:NZDUSD", "NZD/USD", 3, 2], ["FX:EURGBP", "EUR/GBP", 3, 2], ["FX:GBPJPY", "GBP/JPY", 3, 2], ["FX_IDC:USDPKR", "USD/PKR", 3, 2],
+    ["NASDAQ:NVDA", "Nvidia (NVDA)", 4, 2], ["NASDAQ:MSFT", "Microsoft (MSFT)", 4, 2], ["NASDAQ:AMZN", "Amazon (AMZN)", 4, 2], ["NASDAQ:GOOGL", "Google (GOOGL)", 4, 2], ["NASDAQ:META", "Meta (META)", 4, 2],
+    ["NASDAQ:NFLX", "Netflix (NFLX)", 4, 2], ["NASDAQ:AMD", "AMD", 4, 2], ["NASDAQ:INTC", "Intel (INTC)", 4, 2], ["NASDAQ:COIN", "Coinbase (COIN)", 4, 2], ["NYSE:JPM", "JPMorgan (JPM)", 4, 2], ["NYSE:DIS", "Disney (DIS)", 4, 2],
+    // Premium: +30 (and any market in the box under the chart)
+    ["COINBASE:SHIBUSD", "Shiba Inu (SHIB)", 1, 3], ["COINBASE:UNIUSD", "Uniswap (UNI)", 1, 3], ["COINBASE:ATOMUSD", "Cosmos (ATOM)", 1, 3], ["COINBASE:BCHUSD", "Bitcoin Cash (BCH)", 1, 3], ["COINBASE:XLMUSD", "Stellar (XLM)", 1, 3],
+    ["FOREXCOM:HKXHKD", "Hang Seng (Hong Kong)", 2, 3], ["EURONEXT:PX1", "CAC 40 (France)", 2, 3], ["CAPITALCOM:VIX", "VIX (volatility)", 2, 3], ["FOREXCOM:AUXAUD", "ASX 200 (Australia)", 2, 3], ["CAPITALCOM:DXY", "US Dollar index (DXY)", 2, 3],
+    ["FX:EURJPY", "EUR/JPY", 3, 3], ["FX:AUDJPY", "AUD/JPY", 3, 3], ["FX:EURCHF", "EUR/CHF", 3, 3], ["FX_IDC:USDINR", "USD/INR", 3, 3], ["FX_IDC:USDAED", "USD/AED", 3, 3],
+    ["NYSE:V", "Visa (V)", 4, 3], ["NYSE:MA", "Mastercard (MA)", 4, 3], ["NASDAQ:WMT", "Walmart (WMT)", 4, 3], ["NYSE:KO", "Coca-Cola (KO)", 4, 3], ["NASDAQ:PYPL", "PayPal (PYPL)", 4, 3],
+    ["NYSE:BA", "Boeing (BA)", 4, 3], ["NASDAQ:PEP", "PepsiCo (PEP)", 4, 3], ["NASDAQ:COST", "Costco (COST)", 4, 3], ["NYSE:NKE", "Nike (NKE)", 4, 3], ["NYSE:XOM", "Exxon Mobil (XOM)", 4, 3],
+    ["NASDAQ:ADBE", "Adobe (ADBE)", 4, 3], ["NYSE:ORCL", "Oracle (ORCL)", 4, 3], ["NYSE:UBER", "Uber (UBER)", 4, 3], ["NASDAQ:EBAY", "eBay (EBAY)", 4, 3], ["NYSE:BABA", "Alibaba (BABA)", 4, 3]
+  ];
+  function initMarketAccess() {
+    var pro = document.querySelector("[data-pro]"), sel = pro && pro.querySelector("[data-pro-symbol]"), acc = document.querySelector("[data-acc]");
+    if (!sel || !acc) return;
+    var pbox = pro.querySelector('[data-tv="pro"]'), dlg = document.querySelector("[data-acc-dialog]"), form = document.querySelector("[data-acc-form]");
+    var txt = acc.querySelector("[data-acc-txt]"), btns = acc.querySelector("[data-acc-btns]"), any = acc.querySelector("[data-acc-any]");
+    var KEY = "qaClubAccess", esc = function (t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; };
+    var count = function (lvl) { return MARKETS.filter(function (m) { return m[3] <= lvl; }).length; };
+    var open = function (sym) { pbox.setAttribute("data-symbol", sym); if (pbox.classList.contains("is-loaded")) loadWidget(pbox); };
+
+    var render = function (lvl, who) {
+      var cur = sel.value || "OANDA:XAUUSD", html = "";
+      MK_CATS.forEach(function (c, ci) {
+        var rows = MARKETS.filter(function (m) { return m[2] === ci && m[3] <= lvl; });
+        if (rows.length) html += '<optgroup label="' + esc(c) + '">' + rows.map(function (m) { return '<option value="' + m[0] + '">' + esc(m[1]) + "</option>"; }).join("") + "</optgroup>";
+      });
+      // Markets of the higher plans: shown, locked, so visitors can see what they'd get.
+      for (var p = lvl + 1; p <= 3; p++) {
+        var more = MARKETS.filter(function (m) { return m[3] === p; });
+        html += '<optgroup label="🔒 ' + MK_PLANS[p].n + " plan: +" + more.length + ' markets">' + more.map(function (m) { return '<option value="' + m[0] + '" disabled>🔒 ' + esc(m[1]) + "</option>"; }).join("") + "</optgroup>";
+      }
+      sel.innerHTML = html;
+      var ok = MARKETS.some(function (m) { return m[0] === cur && m[3] <= lvl; });
+      sel.value = ok ? cur : "OANDA:XAUUSD";
+      if (!ok && pbox.getAttribute("data-symbol") !== "OANDA:XAUUSD") open("OANDA:XAUUSD");
+      any.hidden = lvl < 3;
+      if (who) {
+        txt.innerHTML = "<b>" + esc(who.planName) + " member</b> · " + (lvl >= 3 ? "all markets" : count(lvl) + " markets") + ' <span>· Signed in as ' + esc(who.name || who.memberId) + "</span>";
+        btns.innerHTML = (lvl < 3 ? '<a class="btn btn--sm btn--primary" href="#pricing">Upgrade for more</a>' : "") + '<button type="button" class="btn btn--sm btn--glass" data-acc-out>Sign out</button>';
+      } else {
+        txt.innerHTML = "<b>Free:</b> " + count(0) + " markets. <span>Basic " + count(1) + " · Advance " + count(2) + " · Premium all markets.</span>";
+        btns.innerHTML = '<button type="button" class="btn btn--sm btn--glass" data-acc-in>Member sign in</button><a class="btn btn--sm btn--primary" href="#pricing">Unlock more markets</a>';
+      }
+    };
+    var level = function (plan) { for (var i = 0; i < MK_PLANS.length; i++) if (MK_PLANS[i].k === plan) return i; return 0; };
+    var apply = function (j) { if (j && j.ok) { render(level(j.plan), j); return true; } render(0, null); return false; };
+
+    render(0, null);
+    var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+    if (saved && window.fetch) {
+      fetch("/api/club-access.php?t=" + encodeURIComponent(saved), { headers: { Accept: "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (!apply(j)) try { localStorage.removeItem(KEY); } catch (e) {} })
+        .catch(function () {});
+    }
+
+    acc.addEventListener("click", function (e) {
+      if (e.target.closest("[data-acc-in]")) { form.reset(); form.querySelector("[data-acc-err]").hidden = true; if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); form.memberId.focus(); }
+      if (e.target.closest("[data-acc-out]")) { try { localStorage.removeItem(KEY); } catch (x) {} render(0, null); }
+    });
+    dlg.addEventListener("click", function (e) { if (e.target === dlg || e.target.closest("[data-acc-close]")) dlg.close(); });
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var err = form.querySelector("[data-acc-err]"), b = form.querySelector('button[type="submit"]');
+      err.hidden = true; b.disabled = true; b.textContent = "Checking…";
+      fetch("/api/club-access.php", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ memberId: form.memberId.value, email: form.email.value }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j && j.ok) { try { localStorage.setItem(KEY, j.token); } catch (x) {} apply(j); dlg.close(); }
+          else { err.textContent = (j && j.error) || "Sign in failed. Please try again."; err.hidden = false; }
+        })
+        .catch(function () { err.textContent = "Sign in is not available right now. Please try again later."; err.hidden = false; })
+        .then(function () { b.disabled = false; b.textContent = "Sign in"; });
+    });
+    any.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var v = any.sym.value.trim().toUpperCase();
+      if (!/^[A-Z0-9_]{1,20}:[A-Z0-9_!.\-]{1,20}$|^[A-Z0-9.\-]{1,12}$/.test(v)) { any.sym.setCustomValidity("Type a market like NASDAQ:TSLA or BINANCE:PEPEUSDT"); any.sym.reportValidity(); return; }
+      any.sym.setCustomValidity("");
+      open(v);
+    });
+    any.sym.addEventListener("input", function () { any.sym.setCustomValidity(""); });
+  }
+
   function initForecast() {
     var grid = document.querySelector("[data-fc-grid]"), tf = document.querySelector("[data-fc-tf]"); if (!grid) return;
     var current = "15m";
@@ -585,6 +720,8 @@
     initPatternFilter();
     initClubPrice();
     initRun();
+    initNewsBar();
+    initMarketAccess();
     initWidgets();
     initForecast();
     initArrows();

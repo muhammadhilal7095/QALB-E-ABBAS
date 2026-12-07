@@ -175,13 +175,14 @@
     },
     // Big clean chart: no toolbars, indicators, legend or volume; market and time frame come from our own controls.
     pro: function (box) {
-      return ["advanced-chart", { autosize: true, symbol: box.getAttribute("data-symbol") || "OANDA:XAUUSD", interval: box.getAttribute("data-interval") || "D", timezone: "Etc/UTC", theme: "dark", style: "1", locale: "en",
+      return ["advanced-chart", { autosize: true, symbol: box.getAttribute("data-symbol") || "OANDA:XAUUSD", interval: box.getAttribute("data-interval") || "15", timezone: "Etc/UTC", theme: "dark", style: "1", locale: "en",
         backgroundColor: "rgba(9, 16, 30, 1)", gridColor: "rgba(255, 255, 255, 0.05)", hide_top_toolbar: true, hide_side_toolbar: true, hide_legend: true, hide_volume: true, allow_symbol_change: false,
         save_image: false, withdateranges: false, details: false, hotlist: false, calendar: false, studies: [], support_host: "https://www.tradingview.com" }];
     },
     // Weekly Buy/Sell gauge (technical rating).
     gauge: function (box) {
-      return ["technical-analysis", { interval: "1W", width: "100%", height: "100%", isTransparent: true, symbol: box.getAttribute("data-symbol"), showIntervalTabs: false, displayMode: "single", locale: "en", colorTheme: "dark" }];
+      // Live rating: one meter on the cards (data-mode="single"), all three in the popup (Oscillators · Summary · Moving averages).
+      return ["technical-analysis", { interval: box.getAttribute("data-interval") || "15m", width: "100%", height: "100%", isTransparent: true, symbol: box.getAttribute("data-symbol"), showIntervalTabs: false, displayMode: box.getAttribute("data-mode") || "multiple", locale: "en", colorTheme: "dark" }];
     },
     quote: function (box) {
       return ["single-quote", { symbol: box.getAttribute("data-symbol"), width: "100%", isTransparent: true, colorTheme: "dark", locale: "en", largeChartUrl: "" }];
@@ -209,14 +210,55 @@
     var tape = box.closest(".se-tape");
     if (tape) { var tries = 0, t = setInterval(function () { if (box.querySelector("iframe")) { tape.classList.add("is-live"); clearInterval(t); } else if (++tries > 40) clearInterval(t); }, 250); }
   }
+  // The strip stands still while its cards load (TradingView fails to draw cards that load
+  // while sliding off-screen), then starts scrolling once every card has loaded (8 s at most).
+  // TradingView stalls some charts when many start at the same moment, so page widgets
+  // start one after another (a short gap each) instead of all together.
+  var tvQueue = [], tvBusy = false;
+  function queueWidget(box) {
+    tvQueue.push(box);
+    if (tvBusy) return;
+    tvBusy = true;
+    (function next() {
+      var b = tvQueue.shift();
+      if (!b) { tvBusy = false; return; }
+      loadWidget(b);
+      setTimeout(next, 350);
+    })();
+  }
+  function loadRun(wrap) {
+    var boxes = wrap.querySelectorAll("[data-tv]"), left = boxes.length, done = false;
+    var go = function () { if (done) return; done = true; setTimeout(function () { wrap.classList.remove("se-run--hold"); }, 1200); };
+    wrap.classList.add("se-run--hold");
+    Array.prototype.forEach.call(boxes, function (b) {
+      queueWidget(b);
+      var tries = 0, t = setInterval(function () {
+        var f = b.querySelector("iframe");
+        if (f) { clearInterval(t); f.addEventListener("load", function () { if (--left <= 0) go(); }); }
+        else if (++tries > 150) { clearInterval(t); if (--left <= 0) go(); }
+      }, 100);
+    });
+    setTimeout(go, 14000);
+  }
   function initWidgets() {
     var boxes = document.querySelectorAll("[data-tv]");
     if (!boxes.length) return;
     if (!("IntersectionObserver" in window)) { Array.prototype.forEach.call(boxes, loadWidget); return; }
     var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); loadWidget(e.target); } });
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        io.unobserve(e.target);
+        // A scrolling price strip: its cards sit outside the strip's clipped box, so load them all
+        // together when the strip comes near the screen (otherwise they slide in empty).
+        if (e.target.hasAttribute("data-run-wrap")) loadRun(e.target);
+        else queueWidget(e.target);
+      });
     }, { rootMargin: "400px 0px" });
-    Array.prototype.forEach.call(boxes, function (b) { io.observe(b); });
+    Array.prototype.forEach.call(boxes, function (b) {
+      var run = b.closest("[data-run-track]");
+      if (!run) { io.observe(b); return; }
+      if (!run.parentNode.hasAttribute("data-run-wrap")) { run.parentNode.setAttribute("data-run-wrap", ""); io.observe(run.parentNode); }
+    });
     // Symbol buttons above the live chart
     document.addEventListener("click", function (e) {
       var b = e.target.closest("[data-tv-symbol]"); if (!b) return;
@@ -239,25 +281,45 @@
     }
   }
 
-  // Forecast cards: slide one card at a time, auto-play (paused on hover / reduced motion).
+  // Market outlook: cards with one live meter + "View more" popup with all three meters.
   function initForecast() {
-    var track = document.querySelector("[data-fc-track]"); if (!track) return;
-    var step = function (dir) {
-      var card = track.querySelector(".se-fc__card"); if (!card) return;
-      var w = card.getBoundingClientRect().width + 18, max = track.scrollWidth - track.clientWidth - 2;
-      if (dir > 0 && track.scrollLeft >= max) track.scrollTo({ left: 0, behavior: "smooth" });
-      else if (dir < 0 && track.scrollLeft <= 2) track.scrollTo({ left: max, behavior: "smooth" });
-      else track.scrollBy({ left: dir * w, behavior: "smooth" });
-    };
-    var prev = document.querySelector("[data-fc-prev]"), next = document.querySelector("[data-fc-next]");
-    if (prev) prev.addEventListener("click", function () { step(-1); });
-    if (next) next.addEventListener("click", function () { step(1); });
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    var hold = false, sec = track.closest("section");
-    sec.addEventListener("mouseenter", function () { hold = true; });
-    sec.addEventListener("mouseleave", function () { hold = false; });
-    sec.addEventListener("focusin", function () { hold = true; });
-    setInterval(function () { if (!hold && !document.hidden) step(1); }, 4500);
+    var grid = document.querySelector("[data-fc-grid]"), tf = document.querySelector("[data-fc-tf]"); if (!grid) return;
+    var current = "15m";
+    var press = function (wrap, attr, val) { Array.prototype.forEach.call(wrap.querySelectorAll("[" + attr + "]"), function (x) { x.setAttribute("aria-pressed", x.getAttribute(attr) === val ? "true" : "false"); }); };
+    if (tf) tf.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-fc-int]"); if (!b) return;
+      current = b.getAttribute("data-fc-int"); press(tf, "data-fc-int", current);
+      Array.prototype.forEach.call(grid.querySelectorAll('[data-tv="gauge"]'), function (box) {
+        box.setAttribute("data-interval", current);
+        if (box.classList.contains("is-loaded")) loadWidget(box);
+      });
+    });
+    var dlg = document.querySelector("[data-fc-modal]"); if (!dlg || typeof dlg.showModal !== "function") return;
+    var box = dlg.querySelector("[data-fcm-box]"), mtf = dlg.querySelector("[data-fcm-tf]"), opener = null;
+    var draw = function () { box.setAttribute("data-tv", "gauge"); box.setAttribute("data-mode", "multiple"); loadWidget(box); };
+    grid.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-fc-more]"); if (!b) return;
+      opener = b;
+      dlg.querySelector("[data-fcm-name]").textContent = b.getAttribute("data-name");
+      dlg.querySelector("[data-fcm-desc]").textContent = b.getAttribute("data-desc");
+      box.setAttribute("data-symbol", b.getAttribute("data-symbol"));
+      box.setAttribute("data-interval", current); press(mtf, "data-fcm-int", current);
+      box.innerHTML = '<p class="se-tv__wait">Loading live rating…</p>';
+      dlg.showModal(); document.documentElement.classList.add("se-noscroll");
+      draw();
+    });
+    mtf.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-fcm-int]"); if (!b) return;
+      press(mtf, "data-fcm-int", b.getAttribute("data-fcm-int"));
+      box.setAttribute("data-interval", b.getAttribute("data-fcm-int")); draw();
+    });
+    var close = function () { dlg.close(); };
+    dlg.querySelector("[data-fcm-close]").addEventListener("click", close);
+    dlg.addEventListener("click", function (e) { if (e.target === dlg) close(); });   // click outside the box
+    dlg.addEventListener("close", function () {
+      box.innerHTML = ""; box.classList.remove("is-loaded"); document.documentElement.classList.remove("se-noscroll");
+      if (opener) opener.focus();
+    });
   }
 
   // Price cards moving right to left: the set is doubled so the loop is seamless.
@@ -267,23 +329,47 @@
     track.style.setProperty("--run-n", track.children.length / 2);
   }
 
-  // Blinking ▲ / ▼ on the company cards: today's % change from /api/quotes.php (hidden if not set up).
+  // Blinking ▲ / ▼ arrows.
+  //  • Crypto price cards: straight from Coinbase's public market data (no key, works everywhere):
+  //    today's change = latest price vs today's daily open (UTC), the same basis as the COINBASE:… cards.
+  //  • Company cards: /api/quotes.php (Finnhub, only when a key is saved in the admin).
   function initArrows() {
     var marks = document.querySelectorAll("[data-q-sym]"); if (!marks.length || !window.fetch) return;
-    var load = function () {
+    // up: true/false; dp: today's % or null when the arrow was set by hand in the admin.
+    var show = function (sym, up, dp) {
+      Array.prototype.forEach.call(marks, function (m) {
+        if (m.getAttribute("data-q-sym") !== sym) return;
+        var run = m.getAttribute("data-q-mode") === "arrow", hasPct = dp !== null && dp !== undefined;
+        m.className = "se-arrow" + (run ? " se-arrow--run" : "") + (up ? " is-up" : " is-down");
+        m.textContent = run || !hasPct ? (up ? "▲ Up today" : "▼ Down today") : (up ? "▲ +" : "▼ ") + Number(dp).toFixed(2) + "%";
+        m.setAttribute("title", hasPct ? (up ? "Up " : "Down ") + Math.abs(Number(dp)).toFixed(2) + "% today" : (up ? "Up today" : "Down today"));
+        m.hidden = false;
+      });
+    };
+    var crypto = {}, others = false;
+    Array.prototype.forEach.call(marks, function (m) {
+      var sym = m.getAttribute("data-q-sym"), x = /^COINBASE:([A-Z]+)USD$/.exec(sym);
+      if (x) crypto[sym] = x[1] + "-USD"; else others = true;
+    });
+    var loadCrypto = function () {
+      Object.keys(crypto).forEach(function (sym) {
+        fetch("https://api.exchange.coinbase.com/products/" + crypto[sym] + "/candles?granularity=86400", { headers: { Accept: "application/json" } })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) { var c = d && d[0]; if (c && c[3] > 0) { var dp = (c[4] - c[3]) / c[3] * 100; show(sym, dp >= 0, dp); } })   // [time, low, high, open, close, volume]
+          .catch(function () {});
+      });
+    };
+    var loadOthers = function () {
       fetch("/api/quotes.php", { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
         if (!j || !j.ok || !j.quotes) return;
-        Array.prototype.forEach.call(marks, function (m) {
-          var q = j.quotes[m.getAttribute("data-q-sym")]; if (!q) return;
-          var up = q.dp >= 0;
-          m.className = "se-arrow " + (up ? "is-up" : "is-down");
-          m.textContent = (up ? "▲ +" : "▼ ") + Number(q.dp).toFixed(2) + "%";
-          m.setAttribute("title", up ? "Up today" : "Down today");
-          m.hidden = false;
+        Object.keys(j.quotes).forEach(function (sym) {
+          var q = j.quotes[sym]; if (crypto[sym]) return;
+          if (q.m) show(sym, q.dir === "up", null); else show(sym, q.dp >= 0, q.dp);
         });
       }).catch(function () {});
     };
-    load(); setInterval(function () { if (!document.hidden) load(); }, 120000);
+    var load = function () { if (Object.keys(crypto).length) loadCrypto(); if (others) loadOthers(); };
+    load(); setInterval(function () { if (!document.hidden) load(); }, 60000);
   }
 
   // Economic calendar table (Forex Factory-style): /api/calendar.php → grouped by day in the visitor's time zone.
@@ -456,9 +542,24 @@
   function initLiveRoom() {
     var root = document.querySelector("[data-live-card]"); if (!root || !window.fetch) return;
     var state = root.querySelector("[data-lv-state]"), when = root.querySelector("[data-lv-when]");
+    var onair = document.querySelector("[data-hero-live]"), mine = document.querySelector("[data-tv-mine]");
+    function hero(j) {
+      // Red "LIVE now" bar on the hero chart while the host is in the room (or the admin switched "live" on).
+      if (onair) {
+        onair.hidden = !j.live;
+        if (j.live) onair.querySelector("[data-hero-live-text]").textContent = (j.title || "Watch my chart and trades live") + (j.inRoom ? " · " + j.inRoom + " watching" : "");
+      }
+      // "Open my live chart on TradingView": the shared chart link from Admin → Live room.
+      if (mine) {
+        var ok = typeof j.tvUrl === "string" && /^https:\/\/(www\.)?tradingview\.com\//.test(j.tvUrl);
+        mine.hidden = !ok;
+        if (ok) mine.querySelector("[data-tv-mine-link]").href = j.tvUrl;
+      }
+    }
     function load() {
       fetch("/api/live.php", { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
         if (!j) return;
+        hero(j);
         root.classList.toggle("is-live", !!j.live);
         if (j.live) { state.textContent = "We're live now"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; }
         else if (j.next) { var d = new Date(j.next * 1000); state.textContent = "Next live session"; when.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); }

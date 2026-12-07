@@ -272,7 +272,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             str_starts_with($do, 'enquiry_') => 'enquiries',
             str_starts_with($do, 'review_'), $do === 'samples_toggle' => 'reviews',
             str_starts_with($do, 'prices_') => 'prices',
-            str_starts_with($do, 'member_'), $do === 'club_settings' => 'members',
+            str_starts_with($do, 'member_'), $do === 'club_settings', $do === 'arrows_set' => 'members',
             str_starts_with($do, 'live_') => 'live',
             str_starts_with($do, 'assistant_') => 'assistant',
             str_starts_with($do, 'post_'), $do === 'blog_upload' => 'blog',
@@ -462,9 +462,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $link = qa_text($_POST['clubWhatsapp'] ?? '', 300);
             if ($link !== '' && !preg_match('#^https://(chat\.whatsapp\.com|wa\.me|whatsapp\.com)/#i', $link)) { flash('Please paste a WhatsApp invite link (it starts with https://chat.whatsapp.com/).', 'err'); go('tab=members'); }
             $qk = preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['quotesKey'] ?? ''));
-            qa_update('settings', function (array $s) use ($link, $qk) { $s['clubWhatsapp'] = $link; $s['quotesKey'] = $qk; return $s; });
+            $mk = preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['metalsKey'] ?? ''));
+            qa_update('settings', function (array $s) use ($link, $qk, $mk) { $s['clubWhatsapp'] = $link; $s['quotesKey'] = $qk; $s['metalsKey'] = $mk; return $s; });
             @unlink(qa_data_dir() . '/quotes-cache.json');
             flash('Saved. New members will receive the WhatsApp link automatically.'); go('tab=members');
+        case 'arrows_set':
+            $set = [];
+            if (empty($_POST['clear'])) foreach (qa_arrow_list() as $sym => $_) {
+                $v = (string)($_POST['arrow'][$sym] ?? '');
+                if ($v === 'up' || $v === 'down') $set[$sym] = $v;
+            }
+            qa_update('settings', function (array $s) use ($set) { $s['arrows'] = $set; $s['arrowsDay'] = $set ? qa_arrow_today() : ''; return $s; });
+            flash($set ? 'Arrows saved. They show on the stock page within a minute and clear themselves at midnight (UK time).' : 'All hand-set arrows removed.');
+            go('tab=members#arrows');
         case 'live_settings':
             $room = preg_replace('/[^a-z0-9-]/', '', strtolower((string)($_POST['liveRoom'] ?? ''))) ?: 'trading-room';
             $title = qa_text($_POST['liveTitle'] ?? '', 120) ?: 'Live trading session';
@@ -485,6 +495,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 return $st;
             });
             flash('Live room saved.'); go('tab=live');
+        case 'live_tv':
+            $url = trim((string)($_POST['tvChartUrl'] ?? ''));
+            if ($url !== '' && !preg_match('#^https://(www\.|[a-z]{2}\.)?tradingview\.com/(chart|u|x|ideas|script)/[A-Za-z0-9_./\-]+/?(\?[A-Za-z0-9_=&.\-]*)?$#', $url)) {
+                flash('Please paste a TradingView link, e.g. https://www.tradingview.com/chart/AbC123xy/ (your shared layout) or https://www.tradingview.com/u/YourName/ (your profile). Never paste your password.', 'err'); go('tab=live');
+            }
+            qa_update('settings', function (array $st) use ($url) { $st['tvChartUrl'] = $url; return $st; });
+            flash($url !== '' ? 'Saved. The “Open my live chart on TradingView” button now shows under the chart on /stock-exchange.' : 'TradingView link removed.'); go('tab=live');
         case 'live_status':
             $on = ($_POST['on'] ?? '') === '1';
             qa_update('settings', function (array $st) use ($on) { $st['liveOn'] = $on; return $st; });
@@ -1406,8 +1423,21 @@ if ($tab === 'members') {
        . '<p class="muted" style="margin:0">In WhatsApp: open the group → group name → <b>Invite via link</b> → <b>Copy link</b>, and paste it here. Members see it straight after paying and also get it by email.</p>'
        . '<label>Invite link<input name="clubWhatsapp" value="' . h($link) . '" placeholder="https://chat.whatsapp.com/…" maxlength="300"></label>'
        . '<label>Live up/down arrows on the stock page: Finnhub API key (optional)<input name="quotesKey" value="' . h((string)$settings['quotesKey']) . '" placeholder="Free key from finnhub.io" maxlength="80" autocomplete="off"></label>'
+       . '<label>Arrows on gold, silver, platinum and oil: Twelve Data API key (optional)<input name="metalsKey" value="' . h((string)($settings['metalsKey'] ?? '')) . '" placeholder="Free key from twelvedata.com" maxlength="80" autocomplete="off"></label>'
        . '<p class="muted" style="margin:0"><small>With a key, the company cards on /stock-exchange show a blinking green ▲ or red ▼ for today\'s move. Without one, the arrows stay hidden.</small></p>'
        . '<button class="btn btn--primary">Save</button></form>';
+    $arrowsNow = qa_arrows_now();
+    echo '<form method="post" class="card stack narrow" id="arrows">' . csrf_field() . '<input type="hidden" name="do" value="arrows_set"><h2>Up / down arrows on the stock page</h2>'
+       . '<p class="muted" style="margin:0">Pick ▲ Up or ▼ Down for each card on /stock-exchange, then Save. <b>They clear themselves at midnight (UK time)</b>, so set them again each trading day. '
+       . 'Crypto arrows are automatic. If a Finnhub or Twelve Data key is saved above, live numbers are used instead for those cards.</p>'
+       . '<div class="table"><table><thead><tr><th>Card</th><th>▲ Up</th><th>▼ Down</th><th>No arrow</th></tr></thead><tbody>';
+    foreach (qa_arrow_list() as $sym => $label) {
+        $cur = $arrowsNow[$sym] ?? '';
+        $r = function (string $v) use ($sym, $cur) { return '<td><input type="radio" name="arrow[' . h($sym) . ']" value="' . $v . '" aria-label="' . h($v ?: 'none') . '"' . ($cur === $v ? ' checked' : '') . '></td>'; };
+        echo '<tr><td><b>' . h($label) . '</b> <small class="muted">' . h(preg_replace('/^[A-Z]+:/', '', $sym)) . '</small></td>' . $r('up') . $r('down') . $r('') . '</tr>';
+    }
+    echo '</tbody></table></div><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn--primary">Save arrows</button>'
+       . '<button class="btn btn--ghost" name="clear" value="1">Remove all</button></div></form>';
     echo '<p class="muted" style="margin:0 0 16px"><small>Live sessions, the people in the room and the room settings are in <a href="/admin/?tab=live">Live room</a>.</small></p>';
     $f = in_array($filter, ['active', 'pending', 'toadd'], true) ? $filter : '';
     $rows = array_values(array_filter($members, function ($m) use ($f, $q) {
@@ -1570,6 +1600,13 @@ if ($tab === 'live') {
            . '<p class="muted" style="margin:10px 0 0"><small>The soonest session shows on <a href="/stock-exchange#live-room" target="_blank" rel="noopener">/stock-exchange</a> and <a href="/live" target="_blank" rel="noopener">/live</a> with a countdown date. Past sessions drop off by themselves.</small></p></section>';
         // settings
         echo '<div>';
+        echo '<form method="post" class="card stack" style="margin-bottom:20px">' . csrf_field() . '<input type="hidden" name="do" value="live_tv"><h2>Your TradingView chart</h2>'
+           . '<p class="muted" style="margin:0">Shows an <b>“Open my live chart on TradingView”</b> button under the big chart on <a href="/stock-exchange" target="_blank" rel="noopener">/stock-exchange</a>. Visitors see your chart, indicators and drawings with live prices, read-only. Your trades, orders and balance stay private.</p>'
+           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>In TradingView, open your chart and click the <b>layout name</b> at the top right.</li><li>Turn on <b>Sharing</b>, then click <b>Copy link</b>.</li><li>Paste it below. (Or paste your profile link: tradingview.com/u/YourName/)</li></ol>'
+           . '<label>Chart or profile link<input type="url" name="tvChartUrl" value="' . h((string)$settings['tvChartUrl']) . '" placeholder="https://www.tradingview.com/chart/AbC123xy/" maxlength="300" autocomplete="off"></label>'
+           . '<p class="muted" style="margin:0"><small>Only the link. Never put your TradingView email or password anywhere on the website.</small></p>'
+           . '<button class="btn btn--primary">' . ((string)$settings['tvChartUrl'] !== '' ? 'Save link' : 'Add link') . '</button>'
+           . ((string)$settings['tvChartUrl'] !== '' ? ' <a href="' . h((string)$settings['tvChartUrl']) . '" target="_blank" rel="noopener">Test the link</a>' : '') . '</form>';
     echo '<form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="live_settings"><h2>Room settings</h2>'
        . '<label>Room type<select name="liveMode"><option value="show"' . ($mode === 'show' ? ' selected' : '') . '>Live show: you (and people you invite) on camera, everyone else watches and chats. Up to about 25 viewers</option><option value="meeting"' . ($mode === 'meeting' ? ' selected' : '') . '>Meeting: everyone on camera. Best for up to 6–8 people</option></select></label>'
        . '<label>Most people allowed in the room<input type="number" name="liveCap" min="2" max="60" value="' . (int)$settings['liveCap'] . '"></label>'

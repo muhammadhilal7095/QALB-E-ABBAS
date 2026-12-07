@@ -78,7 +78,7 @@ p { text-wrap: pretty; }
   padding-right: max(var(--gutter), env(safe-area-inset-right));
 }
 .sr-only {
-  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  position: absolute !important; width: 1px !important; height: 1px !important; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 .skip-link {
@@ -1263,7 +1263,7 @@ html.modal-open { overflow: hidden; }
 
 /* Tables scroll inside their own box on small screens — never the page */
 .table-wrap {
-  margin: 0 0 24px; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  position: relative; margin: 0 0 24px; overflow-x: auto; -webkit-overflow-scrolling: touch;
   background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-sm);
 }
 .data-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: .9375rem; }
@@ -2756,7 +2756,8 @@ html.modal-open { overflow: hidden; }
 .formation-points strong { display: block; color: #fff; font-size: .98rem; }
 .formation-points span { display: block; margin-top: 2px; font-size: .86rem; line-height: 1.5; color: rgba(255,255,255,.75); }
 .formation-band .feat { border-color: color-mix(in srgb, var(--brand) 55%, #fff) !important; }
-.formation-more { display: grid; gap: 20px; margin-top: clamp(28px, 4vw, 44px); }
+.formation-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: clamp(28px, 4vw, 44px); }
+.formation-steps, .formation-faq { min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 960px) { .formation-more { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .formation-steps, .formation-faq { padding: clamp(20px, 2.6vw, 28px); border-radius: 20px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); }
 .formation-more h3 { margin: 0 0 16px; color: #fff; font-size: 1.15rem; }
@@ -4096,7 +4097,8 @@ main > :is(.section, .svc-sec, .svc-cat):last-child { padding-bottom: var(--sect
 .rv-card .avatar--default svg { width: 100%; height: 100%; transform: translateY(4px); }
 /* "Leave a Review" button under every review row */
 .rv-marquee__controls { align-items: center; gap: 12px; flex-wrap: wrap; }
-.rv-leave { gap: 8px; min-height: 44px; font-size: .92rem; }
+.rv-leave { gap: 8px; min-height: 44px; font-size: .92rem; max-width: 100%; white-space: normal; text-align: center; }
+@media (max-width: 400px) { .rv-leave { padding: 6px 1rem; font-size: .86rem; } }
 .rv-leave .icon { width: 17px; height: 17px; color: #F5A623; }
 /* Illustrated avatars on sample reviews */
 .rv-card .avatar--drawn { padding: 0; overflow: hidden; background: transparent !important; box-shadow: 0 0 0 2px #fff, 0 0 0 3px color-mix(in srgb, var(--brand) 22%, #fff); }
@@ -6979,6 +6981,7 @@ html.mfg-lock { overflow: hidden; }
 .se-run { overflow: hidden; padding: 4px 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
 .se-run__track { display: flex; gap: 16px; width: max-content; margin: 0; padding: 0; list-style: none; animation: seRun calc(var(--run-n, 9) * 6s) linear infinite; }
 .se-run:hover .se-run__track { animation-play-state: paused; }
+.se-run--hold .se-run__track { animation-play-state: paused; }
 .se-run__card { flex: none; width: 280px; height: 128px; border-radius: 14px; background: linear-gradient(180deg, #101B2E, #0B1424); border: 1px solid rgba(255, 255, 255, .09); overflow: hidden; }
 .se-tv--quote { height: 100%; padding: 4px 6px; }
 @media (prefers-reduced-motion: reduce) { .se-run__track { animation: none; flex-wrap: wrap; width: auto; justify-content: center; } .se-run__card[aria-hidden] { display: none; } }
@@ -7287,3 +7290,98 @@ body.lv-incall { overflow: hidden; }
 .lv-done h2 { color: #fff; margin: 0 0 10px; }
 .lv-done p { color: #C9D3E3; margin: 0 0 24px; }
 .lv-done__btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+/* Stock exchange page: every box has fine market-colour edges, red (down) on the left and green (up) on the right,
+   with a soft, low glow and a gentle lift on hover. */
+.se-dark :is(.se-hero-chart, .se-lv, .se-fc__card, .ffc, .se-run__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review, .faq details) {
+  border-left-color: rgba(239, 68, 68, .42) !important;
+  border-right-color: rgba(34, 197, 94, .42) !important;
+  box-shadow: -6px 0 18px -14px rgba(239, 68, 68, .55), 6px 0 18px -14px rgba(34, 197, 94, .55), 0 14px 32px -22px rgba(0, 0, 0, .7);
+  transition: box-shadow .25s ease, border-color .25s ease, transform .25s ease;
+}
+.se-dark :is(.se-hero-chart, .se-lv, .se-fc__card, .ffc, .se-run__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review, .faq details):hover {
+  border-left-color: rgba(239, 68, 68, .7) !important;
+  border-right-color: rgba(34, 197, 94, .7) !important;
+  box-shadow: -8px 0 24px -14px rgba(239, 68, 68, .75), 8px 0 24px -14px rgba(34, 197, 94, .75), 0 20px 40px -22px rgba(0, 0, 0, .8);
+}
+.se-dark :is(.se-fc__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review):hover { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .se-dark :is(.se-hero-chart, .se-lv, .se-fc__card, .ffc, .se-run__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review, .faq details) { transition: none; } .se-dark :is(.se-hero-chart, .se-lv, .se-fc__card, .ffc, .se-run__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review, .faq details):hover { transform: none; } }
+/* Auto animation: the edges blink, red (down) then green (up); neighbours run out of step. */
+@keyframes seEdgePulse {
+  0%, 100% { border-left-color: rgba(239, 68, 68, .2); border-right-color: rgba(34, 197, 94, .2);
+    box-shadow: 0 14px 32px -22px rgba(0, 0, 0, .7); }
+  10%, 25% { border-left-color: rgba(239, 68, 68, 1); border-right-color: rgba(34, 197, 94, .2);
+    box-shadow: -10px 0 26px -10px rgba(239, 68, 68, .95), 0 14px 32px -22px rgba(0, 0, 0, .7); }
+  38% { border-left-color: rgba(239, 68, 68, .2); border-right-color: rgba(34, 197, 94, .2);
+    box-shadow: 0 14px 32px -22px rgba(0, 0, 0, .7); }
+  60%, 75% { border-left-color: rgba(239, 68, 68, .2); border-right-color: rgba(34, 197, 94, 1);
+    box-shadow: 10px 0 26px -10px rgba(34, 197, 94, .95), 0 14px 32px -22px rgba(0, 0, 0, .7); }
+  88% { border-left-color: rgba(239, 68, 68, .2); border-right-color: rgba(34, 197, 94, .2);
+    box-shadow: 0 14px 32px -22px rgba(0, 0, 0, .7); }
+}
+.se-dark :is(.se-hero-chart, .se-lv, .se-fc__card, .ffc, .se-run__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review, .faq details) { animation: seEdgePulse 2s ease-in-out infinite; }
+.se-dark :is(.se-hero-chart, .se-lv, .se-fc__card, .ffc, .se-run__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review, .faq details):nth-child(3n+2) { animation-delay: -.66s; }
+.se-dark :is(.se-hero-chart, .se-lv, .se-fc__card, .ffc, .se-run__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review, .faq details):nth-child(3n) { animation-delay: -1.33s; }
+.se-dark :is(.se-hero-chart, .se-lv, .se-fc__card, .ffc, .se-run__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review, .faq details):hover { animation: none; }
+@media (prefers-reduced-motion: reduce) { .se-dark :is(.se-hero-chart, .se-lv, .se-fc__card, .ffc, .se-run__card, .se-co__card, .se-step, .se-svc, .se-learn__card, .se-plan2, .review, .faq details) { animation: none; } }
+/* room for the glow in sliding rows */
+.se-dark .se-run__track { padding-left: 8px; padding-right: 8px; }
+
+/* Hero chart: "LIVE now" bar (while the host is live in /live) and "Open my live chart on TradingView" */
+.se-onair { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 10px 14px; border-radius: 12px; background: linear-gradient(90deg, rgba(220, 38, 38, .22), rgba(220, 38, 38, .08)); border: 1px solid rgba(239, 68, 68, .55); color: #FEE2E2; text-decoration: none; font-size: .92rem; }
+.se-onair[hidden] { display: none; }
+.se-onair b { color: #fff; letter-spacing: .04em; }
+.se-onair span:not(.se-onair__dot):not(.se-onair__go) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se-onair__dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: #EF4444; animation: lvPulse 1.6s infinite; }
+.se-onair__go { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: #DC2626; color: #fff; font-weight: 700; }
+.se-onair__go .icon { width: 14px; height: 14px; }
+.se-onair:hover .se-onair__go { background: #B91C1C; }
+.se-mine { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.se-mine[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .se-onair__dot { animation: none; } }
+
+/* Market outlook: grid of cards (one live meter each) + "View more" popup with all three meters */
+.se-fc.se-fc--grid { display: grid; grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-columns: auto; gap: 16px; overflow: visible; scroll-snap-type: none; padding: 0; }
+.se-fc--grid .se-fc__card { display: flex; flex-direction: column; padding: 12px 12px 14px; }
+/* Compact cards: the widget's own "Technical Analysis for …" line is hidden (the card already names the market). */
+.se-fc--grid .se-tv--gauge { height: 270px; overflow: hidden; }
+.se-fc--grid .se-tv--gauge .tradingview-widget-container { height: 316px !important; margin-top: -46px; }
+/* small cover for the corner logo only, so the market name next to it is not hidden */
+.se-fc--grid .se-tv--gauge.is-loaded::after, .se-fcm .se-tv--gauge.is-loaded::after { top: 0; right: 0; width: 30px; height: 32px; background: #101B2E; }
+.se-fc__more { position: relative; z-index: 4; align-self: center; display: inline-flex; align-items: center; gap: 8px; margin-top: 2px; padding: 7px 16px; border-radius: 999px; border: 1px solid rgba(125, 179, 255, .35); background: rgba(31, 85, 224, .16); color: #DCE7FF; font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; transition: background .2s, border-color .2s; }
+.se-fc__more .icon { width: 15px; height: 15px; }
+.se-fc__more:hover, .se-fc__more:focus-visible { background: var(--accent); border-color: var(--accent); color: #fff; }
+.se-fc__tf { display: flex; align-items: center; justify-content: center; gap: 12px; margin: -8px 0 22px; color: #9AA8BD; font-size: .88rem; font-weight: 600; }
+@media (max-width: 1023px) { .se-fc.se-fc--grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 639px) { .se-fc.se-fc--grid { grid-template-columns: 1fr; } }
+
+.se-fcm { width: min(1040px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid rgba(255, 255, 255, .12); border-left-color: rgba(239, 68, 68, .5); border-right-color: rgba(34, 197, 94, .5); border-radius: 20px; background: linear-gradient(180deg, #101B2E, #0A1222); color: #fff; box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .9); overflow: auto; }
+.se-fcm::backdrop { background: rgba(3, 7, 15, .72); backdrop-filter: blur(4px); }
+.se-fcm[open] { animation: seFcmIn .22s ease-out; }
+@keyframes seFcmIn { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+.se-fcm__head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 16px 18px; background: #0F1A2D; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.se-fcm__name { flex: 1; min-width: 0; }
+.se-fcm__name h3 { margin: 0; font-size: 1.2rem; color: #fff; }
+.se-fcm__name small { color: #9AA8BD; font-weight: 600; letter-spacing: .04em; }
+.se-fcm__x { width: 40px; height: 40px; flex: none; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.se-fcm__x:hover { background: rgba(255, 255, 255, .16); }
+.se-fcm__body { position: relative; padding: 8px 12px 0; }
+.se-fcm__gauge { height: 440px; }
+.se-fcm__note { margin: 0; padding: 4px 18px 16px; color: #8C9AB0; font-size: .8rem; text-align: center; }
+html.se-noscroll { overflow: hidden; }
+@media (max-width: 759px) {
+  .se-fcm { width: calc(100vw - 16px); max-height: calc(100vh - 16px); border-radius: 16px; }
+  .se-fcm__head { flex-wrap: wrap; padding: 12px 14px; }
+  .se-fcm__head .se-term__seg { order: 3; width: 100%; justify-content: space-between; }
+  .se-fcm__gauge { height: 1010px; }
+}
+@media (prefers-reduced-motion: reduce) { .se-fcm[open] { animation: none; } }
+
+/* Live price cards: compact (no empty space), wider so names fit, ▲ / ▼ badge at the bottom */
+.se-run__card { width: 320px; height: 116px; }
+.se-run__card .se-tv--quote { height: 84px; }
+.se-arrow--run { position: absolute; left: 14px; bottom: 10px; z-index: 4; margin: 0; font-size: .74rem; }
+@media (max-width: 639px) { .se-run__card { width: 300px; height: 112px; } .se-run__track { gap: 12px; } }
+
+/* Small phones: long button labels wrap instead of pushing the page sideways */
+@media (max-width: 480px) { .btn { max-width: 100%; white-space: normal; text-align: center; line-height: 1.3; padding-top: 8px; padding-bottom: 8px; } }

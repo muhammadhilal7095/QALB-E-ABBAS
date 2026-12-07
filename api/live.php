@@ -19,4 +19,5 @@ qa_json(200, [
     'title' => ($next && !$s['liveOn'] && !$hostIn && $next['title'] !== '') ? $next['title'] : (string)$s['liveTitle'],
     'next' => $next['at'] ?? null, 'nextTitle' => $next['title'] ?? '', 'upcoming' => $up,
     'inRoom' => $inRoom, 'mode' => lr_mode(), 'locked' => !empty($room['locked']),
+    'tvUrl' => (string)$s['tvChartUrl'],
 ]);

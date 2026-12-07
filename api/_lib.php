@@ -110,12 +110,16 @@ function qa_settings(): array {
         'hideSamples'    => false,
         'hiddenSampleKeys' => [],
         'clubWhatsapp'   => '',   // Stock Market Club WhatsApp group invite link (Admin → Members)
+        'arrows'         => [],   // ▲/▼ set by hand in Admin → Members: symbol => 'up' | 'down'
+        'arrowsDay'      => '',   // the day (Europe/London) they were set; they clear themselves after it
+        'metalsKey'      => '',   // Twelve Data API key: arrows on gold, silver, platinum, oil (Admin → Members)
         'quotesKey'      => '',   // Finnhub API key for the up/down arrows on the stock page (Admin → Members)
         // Live room (own WebRTC app at /live) — Admin → Members → Live room
         'liveRoom'       => 'trading-room',
         'liveTitle'      => 'Live trading session',
         'liveNext'       => '',   // next session, Europe/London "Y-m-d\TH:i"
         'liveOn'         => false, // "We're live now" badge
+        'tvChartUrl'     => '',    // shared TradingView chart layout or profile link (read-only), shown under the hero chart
         'liveSchedule'   => [],    // upcoming sessions: [{id, at "Y-m-d\TH:i" UK time, title, note}]
         'liveSecret'     => '',   // signs the host link (created automatically)
         'liveMode'       => 'show',  // 'show' = host + invited speakers on camera; 'meeting' = everyone on camera
@@ -757,4 +761,18 @@ function qa_system_check(): array {
         ['Card payments (cURL)', function_exists('curl_init'), ''],
         ['PHP version', version_compare(PHP_VERSION, '8.0', '>='), PHP_VERSION],
     ];
+}
+
+/** Cards on /stock-exchange whose ▲/▼ can be set by hand in Admin → Members (crypto arrows are automatic). */
+function qa_arrow_list(): array {
+    return ['OANDA:XAUUSD' => 'Gold', 'OANDA:XAGUSD' => 'Silver', 'TVC:USOIL' => 'Crude oil', 'OANDA:XPTUSD' => 'Platinum', 'PEPPERSTONE:NATGAS' => 'Natural gas',
+        'AMZN' => 'Amazon', 'EBAY' => 'eBay', 'ETSY' => 'Etsy', 'GOOGL' => 'Google', 'AAPL' => 'Apple', 'MSFT' => 'Microsoft', 'META' => 'Facebook (Meta)',
+        'COIN' => 'Coinbase', 'NFLX' => 'Netflix', 'ABNB' => 'Airbnb', 'NVDA' => 'Nvidia', 'QQQ' => 'Nasdaq 100'];
+}
+function qa_arrow_today(): string { return (new DateTimeImmutable('now', new DateTimeZone('Europe/London')))->format('Y-m-d'); }
+/** Hand-set arrows, only on the day they were set (so an old arrow never stays up on later days). */
+function qa_arrows_now(): array {
+    $s = qa_settings();
+    if ((string)$s['arrowsDay'] !== qa_arrow_today()) return [];
+    return array_filter((array)$s['arrows'], fn($v, $k) => ($v === 'up' || $v === 'down') && isset(qa_arrow_list()[$k]), ARRAY_FILTER_USE_BOTH);
 }

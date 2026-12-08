@@ -24,7 +24,7 @@ LINK="__LINK__"
 export DEBIAN_FRONTEND=noninteractive
 echo "== 1/5 Installing the virtual screen and remote view…"
 apt-get update -q
-apt-get install -y -q xvfb x11vnc openbox novnc websockify dbus-x11 curl ca-certificates fonts-noto fonts-noto-color-emoji >/dev/null
+apt-get install -y -q xvfb x11vnc openbox novnc websockify dbus-x11 curl ca-certificates openssl fonts-noto fonts-noto-color-emoji >/dev/null
 echo "== 2/5 Installing the browser…"
 ARCH=$(dpkg --print-architecture)
 if [ "$ARCH" = amd64 ]; then
@@ -36,9 +36,13 @@ fi
 echo "== 3/5 Creating the screen user…"
 id -u qascreen >/dev/null 2>&1 || useradd -m -s /bin/bash qascreen
 H=/home/qascreen
-VNCPASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 8)
+mkdir -p /etc/qa-screen && chmod 700 /etc/qa-screen
+[ -s /etc/qa-screen/vncpass ] || openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | cut -c1-8 > /etc/qa-screen/vncpass
+VNCPASS=$(cat /etc/qa-screen/vncpass)
 sudo -u qascreen mkdir -p $H/.vnc $H/screen-profile
 sudo -u qascreen x11vnc -storepasswd "$VNCPASS" $H/.vnc/passwd >/dev/null
+# Certificate for the encrypted (https) remote view
+[ -s /etc/qa-screen/cert.pem ] || openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=qa-screen" -keyout /etc/qa-screen/key.pem -out /etc/qa-screen/cert.pem >/dev/null 2>&1
 cat > /usr/local/bin/qa-screen-browser <<EOS
 #!/bin/bash
 # Opens the live-screen page, then TradingView in front of it. Restarted by systemd if it closes.
@@ -123,22 +127,34 @@ EOS
 NOVNC_PAGE=vnc.html
 for f in vnc.html vnc_lite.html vnc_auto.html; do [ -f /usr/share/novnc/$f ] && { NOVNC_PAGE=$f; break; }; done
 ln -sf /usr/share/novnc/$NOVNC_PAGE /usr/share/novnc/index.html
+# qa-screen-view: opens the remote view on the internet for 30 minutes (https + password), then closes it by itself.
+cat > /usr/local/bin/qa-screen-view <<'EOS'
+#!/bin/bash
+MIN=${1:-30}
+IP=$(curl -fsS https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+pkill -f "websockify.*0.0.0.0:6443" 2>/dev/null || true
+command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q active && ufw allow 6443/tcp >/dev/null
+nohup timeout "${MIN}m" websockify --cert /etc/qa-screen/cert.pem --key /etc/qa-screen/key.pem --ssl-only --web /usr/share/novnc 0.0.0.0:6443 127.0.0.1:5900 >/dev/null 2>&1 &
+echo
+echo "  Open in any browser:  https://$IP:6443/"
+echo "  (The browser warns about the certificate: press Advanced → Proceed / Visit this website.)"
+echo "  Press Connect. Password:  $(cat /etc/qa-screen/vncpass)"
+echo "  This link closes by itself in $MIN minutes. Run  qa-screen-view  again any time."
+echo
+EOS
+chmod 755 /usr/local/bin/qa-screen-view
 # Restart the browser every night at 04:30 (server time) to keep it fresh.
 echo "30 4 * * * root systemctl restart qa-browser" > /etc/cron.d/qa-screen
 systemctl daemon-reload
-systemctl enable --now qa-xvfb qa-desktop qa-vnc qa-novnc >/dev/null 2>&1
-systemctl enable --now qa-browser >/dev/null 2>&1
-IP=$(curl -fsS https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+systemctl enable qa-xvfb qa-desktop qa-vnc qa-novnc qa-browser >/dev/null 2>&1
+systemctl restart qa-xvfb; sleep 2; systemctl restart qa-desktop qa-vnc qa-novnc; sleep 3; systemctl restart qa-browser
 echo "== 5/5 Done. The live screen is starting."
 echo
-echo "LAST STEP (once): log in to TradingView on this server"
-echo "  1) On your own computer, open Terminal and run:"
-echo "       ssh -L 6080:localhost:6080 $(logname 2>/dev/null || echo root)@$IP"
-echo "  2) In your browser open:  http://localhost:6080/  → Connect"
-echo "     Password:  $VNCPASS"
-echo "  3) You see this server's screen. In the TradingView window, log in with your account."
-echo "  4) Close the browser tab and the Terminal. It keeps running 24/7."
-echo
-echo "Admin → Live room → Broadcast control shows when it is live."
+echo "LAST STEP (once): log in to TradingView on this server."
+echo "  1) Open the link below, press Connect and enter the password."
+echo "  2) You see this server's screen. In the TradingView window press Sign in and log in with your account."
+echo "  3) Close the browser tab. It keeps running 24/7 (Admin → Live room → Broadcast control shows Live)."
+sleep 8
+/usr/local/bin/qa-screen-view 30
 BASH;
 echo str_replace('__LINK__', $link, $script);

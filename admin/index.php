@@ -531,7 +531,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash($url !== '' ? 'Saved. The “Open my live chart on TradingView” button now shows under the chart on /stock-exchange.' : 'TradingView link removed.'); go('tab=live');
         case 'live_screen_ctl':
             $op = (string)($_POST['op'] ?? '');
-            $msgs = ['start' => 'Broadcasting is on. The screen computer starts sharing within about 20 seconds (it must be switched on with the launcher or link open).',
+            $msgs = ['start' => 'Broadcasting is on. The screen computer starts sharing within about 20 seconds (it must be switched on with the screen-computer link open).',
                 'stop' => 'Broadcasting stopped. Members see the normal chart. The screen computer waits until you press Start.',
                 'pause' => 'Paused: members see “Paused for a moment”.', 'resume' => 'Resumed: members see your screen again.',
                 'restart' => 'Restarting: everyone reconnects within a few seconds.'];
@@ -552,6 +552,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $kind = ($_POST['kind'] ?? '') === 'site' ? 'site' : 'page';
             $where = trim((string)($_POST['where'] ?? ''));
             $access = ($_POST['access'] ?? '') === 'everyone' ? 'everyone' : 'members';
+            $chart = strtoupper(trim((string)($_POST['chart'] ?? '')));
+            if (!preg_match('/^[A-Z0-9_]{1,20}:[A-Z0-9_.!-]{1,20}$/', $chart)) $chart = 'OANDA:XAUUSD';
             if (mb_strlen($name) < 2) { flash('Please give the destination a name, e.g. “Blog sidebar” or “My second website”.', 'err'); go('tab=live#broadcast'); }
             if ($kind === 'site') {
                 $host = strtolower((string)parse_url($where, PHP_URL_HOST));
@@ -561,9 +563,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $where = '/' . trim((string)preg_replace('#^https?://[^/]+#i', '', $where), '/');
                 if (!preg_match('#^/[a-z0-9/_-]*$#', $where)) { flash('Please enter the page of this website, e.g. /blog or /live.', 'err'); go('tab=live#broadcast'); }
             }
-            qa_update('settings', function (array $st) use ($name, $kind, $where, $access) {
+            qa_update('settings', function (array $st) use ($name, $kind, $where, $access, $chart) {
                 $l = (array)($st['screenDests'] ?? []);
-                $l[] = ['id' => bin2hex(random_bytes(4)), 'name' => $name, 'kind' => $kind, 'where' => $where, 'access' => $access, 'on' => true, 'added' => time()];
+                $l[] = ['id' => bin2hex(random_bytes(4)), 'name' => $name, 'kind' => $kind, 'where' => $where, 'access' => $access, 'chart' => $chart, 'on' => true, 'added' => time()];
                 $st['screenDests'] = array_slice($l, 0, 30);
                 return $st;
             });
@@ -583,7 +585,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'live_screen_revoke':
             qa_update('settings', function (array $st) { $st['screenKeyVer'] = (int)($st['screenKeyVer'] ?? 1) + 1; return $st; });
             qa_update('myscreen', fn(array $r) => ['peers' => [], 'msgs' => [], 'seq' => 0, 'ended' => true, 'started' => time()]);
-            flash('All screen-computer launchers are cancelled and the live screen is stopped. Download a new launcher to start again.'); go('tab=live');
+            flash('All screen-computer links and setup commands are cancelled and the live screen is stopped. Copy a new link to start again.'); go('tab=live');
         case 'live_status':
             $on = ($_POST['on'] ?? '') === '1';
             qa_update('settings', function (array $st) use ($on) { $st['liveOn'] = $on; return $st; });
@@ -1027,49 +1029,6 @@ if (!logged_in()) {
 
 // ---- Logged in: layout -----------------------------------------------------
 $tab = (string)($_GET['tab'] ?? 'dashboard');
-// Launcher for the always-on screen computer: opens Chrome (own profile), the share page and TradingView,
-// and starts sharing the whole screen by itself. Contains a key for that computer only, never a password.
-if ($tab === 'live' && in_array($_GET['screenkit'] ?? '', ['mac', 'win'], true) && can('live')) {
-    $url = QA_SITE . '/admin/screen-host.html#key=' . qa_screen_key(365);
-    $flags = '--auto-select-desktop-capture-source="Entire screen" --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --no-first-run --no-default-browser-check';
-    if ($_GET['screenkit'] === 'mac') {
-        $sh = "#!/bin/bash\n# Qalb-E-Abbas: show my TradingView screen live on the website (always-on computer).\n"
-           . "# Double-click to start. To start by itself after a restart: System Settings > General > Login Items > + > choose this file.\n"
-           . "CH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\"\nPROFILE=\"\$HOME/QalbEAbbas-Screen-Chrome\"\n"
-           . "pkill -f \"user-data-dir=\$PROFILE\" 2>/dev/null; sleep 2\n"
-           . "pkill -f \"caffeinate -dimsu\" 2>/dev/null; nohup caffeinate -dimsu >/dev/null 2>&1 &   # keep the computer and the screen awake\n"
-           . "nohup \"\$CH\" --user-data-dir=\"\$PROFILE\" $flags --new-window \"$url\" >/dev/null 2>&1 &\n"
-           . "sleep 6\nnohup \"\$CH\" --user-data-dir=\"\$PROFILE\" --new-window --start-maximized \"https://www.tradingview.com/chart/\" >/dev/null 2>&1 &\n"
-           . "echo \"Started. Keep the TradingView window in front. You can close this window.\"\n";
-        // Inside a zip so the file stays runnable (double-click) after downloading.
-        $tmp = tempnam(sys_get_temp_dir(), 'qakit');
-        if (class_exists('ZipArchive') && ($zip = new ZipArchive())->open($tmp, ZipArchive::OVERWRITE) === true) {
-            $zip->addFromString('QalbEAbbas-Live-Screen.command', $sh);
-            $zip->setExternalAttributesName('QalbEAbbas-Live-Screen.command', ZipArchive::OPSYS_UNIX, (0100755 << 16));
-            $zip->close();
-            header('Content-Type: application/zip');
-            header('Content-Disposition: attachment; filename="QalbEAbbas-Live-Screen-Mac.zip"');
-            readfile($tmp); @unlink($tmp);
-        } else {
-            header('Content-Type: application/octet-stream');
-            header('Content-Disposition: attachment; filename="QalbEAbbas-Live-Screen.command"');
-            echo $sh;
-        }
-    } else {
-        header('Content-Type: application/octet-stream');
-        header('Content-Disposition: attachment; filename="QalbEAbbas-Live-Screen.bat"');
-        $bat = "@echo off\r\nREM Qalb-E-Abbas: show my TradingView screen live on the website (always-on computer).\r\n"
-             . "REM Double-click to start. To start by itself after a restart: press Win+R, type shell:startup, put this file in that folder.\r\n"
-             . "set \"CH=%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe\"\r\nif not exist \"%CH%\" set \"CH=%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe\"\r\n"
-             . "if not exist \"%CH%\" set \"CH=%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe\"\r\n"
-             . "set \"PROFILE=%USERPROFILE%\\QalbEAbbas-Screen-Chrome\"\r\n"
-             . "REM keep the computer and the screen awake while plugged in\r\npowercfg /change standby-timeout-ac 0\r\npowercfg /change monitor-timeout-ac 0\r\n"
-             . "start \"\" \"%CH%\" --user-data-dir=\"%PROFILE%\" $flags --new-window \"$url\"\r\n"
-             . "timeout /t 6 /nobreak >nul\r\nstart \"\" \"%CH%\" --user-data-dir=\"%PROFILE%\" --new-window --start-maximized \"https://www.tradingview.com/chart/\"\r\n";
-        echo $bat;
-    }
-    exit;
-}
 if ($tab === 'live' && isset($_GET['export']) && can('live')) {
     $sid = preg_replace('/[^a-f0-9]/', '', (string)($_GET['id'] ?? ''));
     $sess = null; foreach (qa_read('live-sessions') as $x) if (($x['id'] ?? '') === $sid) { $sess = $x; break; }
@@ -1735,22 +1694,26 @@ if ($tab === 'live') {
         echo '<section class="card stack ss" data-ss data-ss-token="' . h(qa_live_host_token(12)) . '" style="margin-bottom:20px">'
            . '<div class="card__head"><h2>Show my TradingView on the website</h2><span class="badge" data-ss-badge>Off</span></div>'
            . '<p class="muted" style="margin:0">Your own TradingView Pro screen, live on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a> for signed-in Stock Market Club members (any plan). Visitors stay on your website. Free visitors see a “members only” notice. Your TradingView password is never entered here: you log in on TradingView itself and the website shows a live picture of that window.</p>'
-           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Press <b>Open TradingView</b> and log in there with your Pro account (only the first time; TradingView remembers you).</li><li>Come back here and press <b>Start showing my screen</b>. In the box that opens choose <b>Window</b> → the TradingView window → <b>Share</b>.</li><li>Keep this admin page open. Members watch live until you press <b>Stop</b> or close this page.</li></ol>'
-           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn--ghost" data-ss-tv>Open TradingView</button><button type="button" class="btn btn--primary" data-ss-start>' . icon('video') . 'Start showing my screen</button><button type="button" class="btn btn--ghost" data-ss-stop hidden>Stop</button></div>'
+           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Press <b>1. Log in to TradingView</b>. TradingView’s own sign-in window opens: enter your TradingView email and password (and code) there. Only needed the first time; TradingView remembers you.</li><li>Press <b>2. Start showing my screen</b>. In the box that opens choose <b>Window</b> → the TradingView window → <b>Share</b>.</li><li>Done: it is live on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a>. Keep this admin page open; press <b>Stop</b> to end.</li></ol>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn--ghost" data-ss-tv>1. Log in to TradingView</button><button type="button" class="btn btn--primary" data-ss-start>' . icon('video') . '2. Start showing my screen</button><a class="btn btn--ghost" href="/stock-exchange#live-chart" target="_blank" rel="noopener" data-ss-view hidden>See it on the website</a><button type="button" class="btn btn--ghost" data-ss-stop hidden>Stop</button></div>'
            . '<p class="muted" style="margin:0" data-ss-status>Works in Chrome or Edge on a computer. Up to 25 members can watch at once.</p>'
            . '<video data-ss-video muted playsinline autoplay hidden style="width:100%;max-height:340px;background:#0b1220;border-radius:10px"></video>'
-           . '<div class="stack" style="border-top:1px solid #e5e7eb;padding-top:14px"><h3 style="margin:0">Automatic: keep it live all day</h3>'
-           . '<p class="muted" style="margin:0">Use a computer that stays on (a spare laptop, mini PC or a cloud Windows computer). The launcher opens Chrome, opens TradingView and starts sharing by itself: no clicks, reconnects by itself, and you get an email if it stops. You can close this admin page and your own laptop.</p>'
-           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>On that computer, download the launcher below and double-click it. (Mac: open the downloaded zip, then right-click the file → Open the first time, and allow Chrome under System Settings → Privacy &amp; Security → Screen Recording.)</li><li>In the TradingView window that opens, log in once with your account. TradingView keeps you logged in.</li><li>Keep TradingView in front, full screen. Members see exactly that screen.</li><li>To start by itself after a restart: Mac → Login Items, Windows → the <b>shell:startup</b> folder.</li></ol>'
-           . '<div class="notice" style="margin:0"><div><b>Without the launcher:</b> on that computer, open this link in Chrome, log in to TradingView in another Chrome window, then press <b>Start sharing</b> once and choose <b>Entire screen</b> → <b>Share</b>. After that it keeps going by itself (reconnects after internet breaks). Only after the computer or Chrome restarts you press Start sharing once again.'
-           . '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input readonly value="' . h($screenLink = QA_SITE . '/admin/screen-host#key=' . qa_screen_key(365)) . '" style="flex:1;min-width:240px" onclick="this.select()" aria-label="Screen computer link">'
+           . '<div class="stack" style="border-top:1px solid #e5e7eb;padding-top:14px"><h3 style="margin:0">Keep it live all day from another computer</h3>'
+           . '<p class="muted" style="margin:0">On a computer that stays on, open this link in Chrome, log in to TradingView in another Chrome window, then press <b>Start sharing</b> once and choose the TradingView window (or Entire screen) → <b>Share</b>. After that it keeps going by itself and reconnects after internet breaks; you get an email if it stops. Only after that computer or Chrome restarts you press Start sharing once again.</p>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><input readonly value="' . h(QA_SITE . '/admin/screen-host#key=' . qa_screen_key(365)) . '" style="flex:1;min-width:240px" onclick="this.select()" aria-label="Screen computer link">'
            . '<button type="button" class="btn btn--primary btn--sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'Link copied\'})">Copy link</button></div>'
-           . '<small class="muted">Private link: anyone with it can show their screen on your website. Don\'t share it; if it leaks, press “Cancel all launchers and links” below.</small></div></div>'
-           . '<p class="muted" style="margin:0"><b>Fully automatic (no click at all):</b> use the launcher instead.</p>'
-           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/admin/?tab=live&screenkit=mac">Download launcher (Mac)</a><a class="btn btn--ghost" href="/admin/?tab=live&screenkit=win">Download launcher (Windows)</a></div>'
-           . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_revoke"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Cancel every launcher and link and stop the live screen?\')">Cancel all launchers and links (if one was lost or shared)</button></form>'
-           . '<p class="muted" style="margin:0"><small>The launcher holds a private key for showing the screen only (no passwords). It works for 1 year. Keep it on that computer.</small></p></div>'
-           . '</section><script src="/admin/screen-share.js?v=4" defer></script>';
+           . '<small class="muted">Private link (works 1 year, no passwords in it): anyone with it can show their screen on your website. Don\'t share it.</small>'
+           . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_revoke"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Cancel every screen-computer link and setup command, and stop the live screen?\')">Cancel all links (if one was lost or shared)</button></form></div>'
+           . '<div class="stack" style="border-top:1px solid #e5e7eb;padding-top:14px"><h3 style="margin:0">Your own cloud screen server: 24/7, your computer can be off</h3>'
+           . '<p class="muted" style="margin:0">Your own virtual computer in the cloud: a virtual screen with Chrome and TradingView that shares itself to your website day and night, and starts again by itself after any restart. It needs a small cloud server: <b>Oracle Cloud “Always Free”</b> (free) or e.g. <b>Hetzner CX22</b> (about €4 a month). Choose <b>Ubuntu 24.04</b>, at least 2 GB memory.</p>'
+           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Create the server and open its console (Hetzner: “Console” button; Oracle: Cloud Shell or SSH).</li>'
+           . '<li>Paste this command and press Enter. It installs everything in about 3 minutes:</li></ol>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><input readonly value="' . h('curl -fsSL "' . QA_SITE . '/api/screen-setup.php?k=' . qa_screen_key(365) . '" | sudo bash') . '" style="flex:1;min-width:240px;font-family:monospace;font-size:12px" onclick="this.select()" aria-label="Setup command">'
+           . '<button type="button" class="btn btn--primary btn--sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'Command copied\'})">Copy command</button></div>'
+           . '<ol class="muted" start="3" style="margin:0;padding-left:18px;line-height:1.7"><li>At the end it shows how to see the server’s screen once (a Terminal command, a link and a password). Open it and <b>log in to TradingView</b> in the window there. TradingView keeps you logged in.</li>'
+           . '<li>Done. Close everything and switch off your computer: <b>Broadcast control</b> above shows it live. Start / Stop / Pause work from here.</li></ol>'
+           . '<p class="muted" style="margin:0"><small>The command holds a private key for showing the screen only (no passwords), valid 1 year; “Cancel all links” cancels it too. Your TradingView login stays on that server. If some viewers can’t connect, add a TURN server under Room settings.</small></p></div>'
+           . '</section><script src="/admin/screen-share.js?v=5" defer></script>';
 
         // ---- Broadcast control: status, Start/Stop/Pause/Resume/Restart, destinations, history, log ----
         $scRoom = qa_read(SC_STORE);
@@ -1762,7 +1725,7 @@ if ($tab === 'live') {
         $dayStart = (new DateTimeImmutable('today', $tz))->getTimestamp(); $liveToday = 0;
         foreach ($scSess as $x) { $e = $x['end'] ?: time(); if ($e > $dayStart) $liveToday += $e - max($dayStart, (int)$x['start']); }
         $scState = $settings['screenOff'] ? ['Stopped', 'red', 'Stopped in the admin. Press Start to go live again.']
-            : (!$scHost ? ['Not running', 'amber', 'No sharing computer is connected. Open the launcher or the screen-computer link on it (or press “Start showing my screen” above).']
+            : (!$scHost ? ['Not running', 'amber', 'No sharing computer is connected. Open the screen-computer link on it (or press “Start showing my screen” above).']
             : ($settings['screenPaused'] ? ['Paused', 'amber', 'Members see “Paused for a moment”.'] : ['Live', 'green', 'Members can watch now.']));
         $ctl = function (string $op, string $label, string $cls = 'btn btn--ghost btn--sm', string $confirm = '') {
             return '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_ctl"><input type="hidden" name="op" value="' . h($op) . '"><button class="' . h($cls) . '"' . ($confirm ? ' onclick="return confirm(\'' . h($confirm) . '\')"' : '') . '>' . h($label) . '</button></form>';
@@ -1786,7 +1749,7 @@ if ($tab === 'live') {
         echo '<tr><td><b>Stock exchange page</b><small class="muted" style="display:block"><a href="/stock-exchange" target="_blank" rel="noopener">/stock-exchange</a> · built in</small></td><td>Members</td><td>' . (int)($scCount['stock'] ?? 0) . '</td><td>' . (!empty($scRoom['dseen']['stock']) ? h($fmt((int)$scRoom['dseen']['stock'])) : '—') . '</td><td><span class="badge badge--green">On</span></td><td></td></tr>';
         foreach ($scDests as $d) {
             $btn = fn($do, $label, $cls = 'linkbtn', $cf = '') => '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="dest" value="' . h($d['id']) . '"><button class="' . $cls . '"' . ($cf ? ' onclick="return confirm(\'' . h($cf) . '\')"' : '') . '>' . h($label) . '</button></form>';
-            echo '<tr><td><b>' . h($d['name']) . '</b><small class="muted" style="display:block">' . ($d['kind'] === 'site' ? 'Other website: ' . h($d['where']) : 'Page: ' . h($d['where'])) . '</small>'
+            echo '<tr><td><b>' . h($d['name']) . '</b><small class="muted" style="display:block">' . ($d['kind'] === 'site' ? 'Other website: ' . h($d['where']) : 'Page: ' . h($d['where'])) . ' · when off: ' . h($d['chart'] ?? 'OANDA:XAUUSD') . ' chart</small>'
                . '<details style="margin-top:4px"><summary class="muted" style="cursor:pointer"><small>Embed code &amp; link</small></summary><textarea readonly rows="3" style="width:100%;font-size:12px" onclick="this.select()">' . h($embed($d['id'])) . '</textarea>'
                . '<small class="muted">Paste this into ' . ($d['kind'] === 'site' ? 'a page on ' . h($d['where']) : 'the page ' . h($d['where']) . ' (Admin → Blog/SEO page HTML, or ask your developer)') . '. Direct link: <a href="/live-screen?d=' . h($d['id']) . '" target="_blank" rel="noopener">/live-screen?d=' . h($d['id']) . '</a></small></details></td>'
                . '<td>' . ($d['access'] === 'everyone' ? 'Everyone' : 'Members') . '</td><td>' . (int)($scCount[$d['id']] ?? 0) . '</td><td>' . (!empty($scRoom['dseen'][$d['id']]) ? h($fmt((int)$scRoom['dseen'][$d['id']])) : '—') . '</td>'
@@ -1799,7 +1762,8 @@ if ($tab === 'live') {
            . '<label>Name<input name="name" maxlength="80" required placeholder="e.g. Blog sidebar, My second website"></label>'
            . '<label>Type<select name="kind"><option value="page">A page on this website</option><option value="site">Another website of mine</option></select></label>'
            . '<label>Page or website<input name="where" maxlength="200" required placeholder="/blog  or  https://www.my-other-site.com"></label>'
-           . '<label>Who can watch<select name="access"><option value="members">Club members only (sign in)</option><option value="everyone">Everyone (no sign in)</option></select></label></div>'
+           . '<label>Who can watch<select name="access"><option value="members">Club members only (sign in)</option><option value="everyone">Everyone (no sign in)</option></select></label>'
+           . '<label>Chart shown when the live screen is off<select name="chart"><option value="OANDA:XAUUSD">Gold (XAU/USD)</option><option value="OANDA:XAGUSD">Silver</option><option value="TVC:USOIL">Crude oil</option><option value="COINBASE:BTCUSD">Bitcoin</option><option value="COINBASE:ETHUSD">Ethereum</option><option value="FX:EURUSD">EUR/USD</option><option value="FX:GBPUSD">GBP/USD</option><option value="SP:SPX">S&amp;P 500</option><option value="NASDAQ:TSLA">Tesla</option><option value="NASDAQ:AAPL">Apple</option></select></label></div>'
            . '<div><button class="btn btn--primary btn--sm">Add destination</button></div>'
            . '<small class="muted">Other websites: only the website you enter here can show the live screen inside its pages. “Everyone” shows your TradingView screen to any visitor of that page.</small></form>';
 

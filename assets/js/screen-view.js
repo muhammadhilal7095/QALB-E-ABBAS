@@ -18,6 +18,20 @@
   function token() { try { return localStorage.getItem(KEY) || S.memberToken || ""; } catch (e) { return S.memberToken || ""; } }
   function live(on) { bar.classList.toggle("live", on); state.textContent = on ? "LIVE" : "OFFLINE"; }
   function setPaused(p) { paused.hidden = !p; }
+  // Screen off: show TradingView's official live chart (public widget) so the page is never empty.
+  var fb = q("[data-sv-fallback]"), CHART = box.getAttribute("data-chart") || "OANDA:XAUUSD";
+  function fallback(on) {
+    if (!on) { if (!fb.hidden) { fb.hidden = true; q("[data-sv-chart]").innerHTML = ""; } return; }
+    if (!fb.hidden) return;
+    fb.hidden = false; say(""); form.hidden = true;
+    var c = q("[data-sv-chart]");
+    c.innerHTML = '<div class="tradingview-widget-container"><div class="tradingview-widget-container__widget"></div></div>';
+    var sc = document.createElement("script");
+    sc.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js"; sc.async = true;
+    sc.textContent = JSON.stringify({ autosize: true, symbol: CHART, interval: "15", timezone: "Etc/UTC", theme: "dark", style: "1", locale: "en", backgroundColor: "rgba(5, 8, 15, 1)",
+      hide_side_toolbar: true, allow_symbol_change: true, save_image: false, calendar: false, support_host: "https://www.tradingview.com" });
+    c.firstChild.appendChild(sc);
+  }
   function closePc() { if (S.pc) { try { S.pc.close(); } catch (e) { /* closed */ } } S.pc = null; S.pend = []; }
   if (!DEST) return;
 
@@ -28,13 +42,13 @@
       if (S.id) return;
       live(!!(j && j.live));
       if (j && j.live) return join();
-      say("The live screen is off right now. It appears here by itself when it starts.");
+      fallback(true);
       setTimeout(check, 20000);
     });
   }
   function join() {
     form.hidden = true;
-    if (!OPEN && !token()) { say(""); form.hidden = false; return; }
+    if (!OPEN && !token()) { fallback(false); say(""); form.hidden = false; return; }
     if (!window.RTCPeerConnection) return say("Your browser can't show live video. Please use the latest Chrome, Edge, Safari or Firefox.");
     say("Connecting to the live screen…");
     post({ action: "join", dest: DEST, club: token() }).then(function (j) {
@@ -42,13 +56,13 @@
         if (j.signin) { try { localStorage.removeItem(KEY); } catch (e) { /* private mode */ } say(""); form.hidden = false; return; }
         say(j.error || "The live screen isn't on right now."); setTimeout(check, 20000); return;
       }
-      S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.host = j.hostId; setPaused(!!j.paused); live(true);
+      S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.host = j.hostId; setPaused(!!j.paused); live(true); fallback(false);
       poll();
     }).catch(function () { say("Couldn't connect. Trying again…"); setTimeout(check, 10000); });
   }
   function gone() {
     S.id = null; closePc(); video.hidden = true; setPaused(false);
-    if (S.tries++ < 8) { say("Reconnecting…"); setTimeout(check, 3000); } else { S.tries = 0; live(false); say("The live screen has ended. It appears here again by itself when it restarts."); setTimeout(check, 20000); }
+    if (S.tries++ < 8) { say("Reconnecting…"); setTimeout(check, 3000); } else { S.tries = 0; live(false); fallback(true); setTimeout(check, 20000); }
   }
   function poll() {
     var me = S.id; if (!me) return;

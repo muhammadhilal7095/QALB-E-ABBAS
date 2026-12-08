@@ -28,13 +28,18 @@
   function say(t) { status.textContent = t; }
   function show() {
     var n = Object.keys(S.pcs).length, names = Object.keys(S.pcs).map(function (id) { return S.names[id]; }).filter(Boolean);
-    badge.textContent = !S.on ? "Off" : S.paused ? "Paused" : "Live"; badge.className = "badge" + (S.on ? " badge--green" : "");
+    badge.textContent = !S.on ? "Off" : S.paused ? "Paused" : "Live";
+    var view = $("[data-ss-view]"); if (view) view.hidden = !S.on; badge.className = "badge" + (S.on ? " badge--green" : "");
     if (S.on) say((n ? n + (n === 1 ? " person is" : " people are") + " watching" + (names.length ? ": " + names.slice(0, 8).join(", ") + (names.length > 8 ? " …" : "") : "") : "You're live. Waiting for viewers…") + " Keep this page open.");
   }
 
   var tv = $("[data-ss-tv]");
   if (tv) tv.addEventListener("click", function () {
-    window.open("https://www.tradingview.com/chart/", "qa-tradingview", "noopener,popup,width=1400,height=900");
+    // TradingView's own sign-in page in its own window (TradingView can't open inside other websites).
+    // The email and password are typed there, on tradingview.com; this portal never sees them.
+    var w = Math.min(1400, screen.availWidth), h = Math.min(900, screen.availHeight);
+    window.open("https://www.tradingview.com/accounts/signin/", "qa-tradingview", "noopener,popup,width=" + w + ",height=" + h + ",left=0,top=0");
+    say("Log in in the TradingView window (email, password, code). Then open your chart there and come back here to press 2. Start showing my screen.");
   });
 
   function later(ms, why) {
@@ -49,10 +54,10 @@
   function start() {
     retry = null;
     if (S.on) return;
-    if (!TOKEN) { say("This link has no key. Download the launcher again from Admin → Live room."); return; }
+    if (!TOKEN) { say("This link has no key. Copy the link again from Admin → Live room."); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || !window.RTCPeerConnection) { say("This browser can't share the screen. Please use Chrome or Edge on a computer."); return; }
     startBtn.disabled = true;
-    navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 20 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "include" })
+    navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: AUTO ? "monitor" : "window", frameRate: { ideal: 15, max: 20 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "include" })
       .then(function (stream) {
         var track = stream.getVideoTracks()[0];
         if ("contentHint" in track) track.contentHint = "detail";   // sharp text and candles
@@ -69,7 +74,7 @@
       .catch(function (e) {
         if (S.stream) S.stream.getTracks().forEach(function (t) { t.stop(); });
         S.stream = null; video.hidden = true; S.on = false;
-        // Opened without the launcher: Chrome needs one click on Start sharing (then it keeps going by itself).
+        // Normal Chrome needs one click on Start sharing (then it keeps going by itself).
         if (e && e.name === "InvalidStateError") { say("Press “Start sharing” once and choose Entire screen → Share. After that it keeps going by itself."); return; }
         var msg = e && e.name === "NotAllowedError" ? "Sharing was cancelled or not allowed." + (AUTO ? " On a Mac, allow Chrome in System Settings → Privacy & Security → Screen Recording." : " Press Start again and choose the TradingView window.") : (e && e.message) || "Couldn't start sharing.";
         if (AUTO) { if (!e.off) report(msg); later(e.off ? 20000 : 30000, msg); } else say(msg);

@@ -15,7 +15,7 @@ foreach ((array)$s['screenDests'] as $d) if (!empty($d['on']) && ($d['kind'] ?? 
 header('Content-Type: text/html; charset=utf-8');
 header('Cache-Control: no-cache');
 header('X-Robots-Tag: noindex');
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' blob:; frame-ancestors " . implode(' ', array_unique($allow)));
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' https://s3.tradingview.com; frame-src https://www.tradingview-widget.com https://s.tradingview.com https://www.tradingview.com; media-src 'self' blob:; frame-ancestors " . implode(' ', array_unique($allow)));
 $h = fn($t) => htmlspecialchars((string)$t, ENT_QUOTES, 'UTF-8');
 $js = '/assets/js/screen-view.min.js?v=' . @filemtime(dirname(__DIR__) . '/assets/js/screen-view.min.js');
 $on = $dest && !empty($dest['on']);
@@ -48,12 +48,17 @@ $on = $dest && !empty($dest['on']);
   input { padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0F172A; color: #fff; font: inherit; }
   .err { color: #FCA5A5; }
   a { color: #93C5FD; }
+  .fb { position: absolute; inset: 0; display: flex; flex-direction: column; }
+  .fb__note { margin: 0; padding: 6px 12px; font-size: .82rem; color: #CBD5E1; background: #0B1220; border-bottom: 1px solid #1E293B; }
+  .fb__chart { flex: 1; min-height: 0; }
+  .fb__chart .tradingview-widget-container, .fb__chart .tradingview-widget-container__widget { height: 100%; }
   .foot { padding: 6px 12px; font-size: .78rem; color: #94A3B8; border-top: 1px solid #1E293B; }
 </style>
 </head>
 <body>
 <div class="bar" data-sv-bar><span class="dot"></span><b data-sv-state>LIVE</b><span class="t"><?= $h($dest['name'] ?? 'Live TradingView screen') ?></span><button type="button" data-sv-full>Full screen</button></div>
-<main class="stage" data-sv data-dest="<?= $h($on ? $dest['id'] : '') ?>" data-access="<?= $h($dest['access'] ?? 'members') ?>">
+<main class="stage" data-sv data-dest="<?= $h($on ? $dest['id'] : '') ?>" data-access="<?= $h($dest['access'] ?? 'members') ?>" data-chart="<?= $h($dest['chart'] ?? 'OANDA:XAUUSD') ?>">
+  <div class="fb" data-sv-fallback hidden><p class="fb__note">My live screen is off right now, so here is the live market chart. My TradingView screen appears here by itself when I go live.</p><div class="fb__chart" data-sv-chart></div></div>
   <video data-sv-video playsinline autoplay muted hidden></video>
   <p class="msg" data-sv-msg><?= $on ? 'Checking if the live screen is on…' : 'This live screen is switched off.' ?></p>
   <div class="paused" data-sv-paused hidden>Paused for a moment. Back shortly…</div>

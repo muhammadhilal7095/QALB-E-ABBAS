@@ -39,7 +39,7 @@ function sc_check_lost(array $room): void {
     if (!empty($room['auto']) && !qa_settings()['screenOff']) qa_notify('Your live TradingView screen has stopped', "The screen computer stopped sharing your TradingView screen at about "
         . (new DateTimeImmutable('@' . $at))->setTimezone(new DateTimeZone('Europe/London'))->format('H:i, j M') . " (UK time).\n\n"
         . "Please check that computer: it should be switched on, connected to the internet, and Chrome should be open. "
-        . "Double-click the launcher (or open the screen-computer link) on it to start again.\n\n" . QA_SITE . "/admin/?tab=live\n");
+        . "Open the screen-computer link on it again (or run the cloud setup again) to start.\n\n" . QA_SITE . "/admin/?tab=live\n");
 }
 
 $s = qa_settings();

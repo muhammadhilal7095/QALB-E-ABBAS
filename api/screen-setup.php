@@ -119,6 +119,10 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOS
+# The remote-view page has a different name on some Ubuntu versions: open it at http://localhost:6080/ on every version.
+NOVNC_PAGE=vnc.html
+for f in vnc.html vnc_lite.html vnc_auto.html; do [ -f /usr/share/novnc/$f ] && { NOVNC_PAGE=$f; break; }; done
+ln -sf /usr/share/novnc/$NOVNC_PAGE /usr/share/novnc/index.html
 # Restart the browser every night at 04:30 (server time) to keep it fresh.
 echo "30 4 * * * root systemctl restart qa-browser" > /etc/cron.d/qa-screen
 systemctl daemon-reload
@@ -130,7 +134,7 @@ echo
 echo "LAST STEP (once): log in to TradingView on this server"
 echo "  1) On your own computer, open Terminal and run:"
 echo "       ssh -L 6080:localhost:6080 $(logname 2>/dev/null || echo root)@$IP"
-echo "  2) In your browser open:  http://localhost:6080/vnc.html  → Connect"
+echo "  2) In your browser open:  http://localhost:6080/  → Connect"
 echo "     Password:  $VNCPASS"
 echo "  3) You see this server's screen. In the TradingView window, log in with your account."
 echo "  4) Close the browser tab and the Terminal. It keeps running 24/7."

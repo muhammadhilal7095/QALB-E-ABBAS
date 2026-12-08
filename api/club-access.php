@@ -15,11 +15,8 @@ function ca_plan(array $m): string {
     foreach (QA_CLUB_PLANS as $key => $p) if (strcasecmp((string)($m['plan'] ?? ''), $p['name']) === 0) return $key;
     return 'basic';
 }
-function ca_sign(string $payload): string { return substr(hash_hmac('sha256', 'club-access|' . $payload, qa_live_secret()), 0, 40); }
-function ca_member(string $memberId): ?array {
-    foreach (qa_read('members') as $m) if (strcasecmp((string)($m['memberId'] ?? ''), $memberId) === 0) return $m;
-    return null;
-}
+function ca_sign(string $payload): string { return qa_club_sign($payload); }
+function ca_member(string $memberId): ?array { return qa_club_member($memberId); }
 function ca_answer(array $m, string $token): void {
     $plan = ca_plan($m);
     qa_json(200, ['ok' => true, 'plan' => $plan, 'planName' => QA_CLUB_PLANS[$plan]['name'],

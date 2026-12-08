@@ -28,9 +28,9 @@
   <link rel="preconnect" href="https://s3.tradingview.com" crossorigin>
   <link rel="preconnect" href="https://www.tradingview-widget.com" crossorigin>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/styles.min.css?v=5b53b6f2">
+  <link rel="stylesheet" href="assets/css/styles.min.css?v=0fd77832">
   <script src="assets/js/site-config.min.js?v=14016700" defer></script>
-  <script src="assets/js/se-charts.min.js?v=0b3da364" defer></script>
+  <script src="assets/js/se-charts.min.js?v=b44a9222" defer></script>
   <script src="assets/js/site.min.js?v=50b00788" defer></script>
   <script src="assets/js/carousel.min.js?v=98429f60" defer></script>
   <script src="assets/js/reviews-data.min.js?v=b4f81111" defer></script>
@@ -277,6 +277,19 @@
         </div>
         <div class="se-hero-chart" id="live-chart">
           <a class="se-onair" href="/live" data-hero-live hidden><span class="se-onair__dot" aria-hidden="true"></span><b>LIVE now</b><span data-hero-live-text>Watch my chart and trades live</span><span class="se-onair__go">Join<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></span></a>
+          <button type="button" class="se-onair se-onair--btn" data-ms-open hidden><span class="se-onair__dot" aria-hidden="true"></span><b>LIVE now</b><span data-ms-cta>My TradingView screen, live for members</span><span class="se-onair__go">Watch<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></span></button>
+          <div class="se-ms" data-ms hidden>
+            <div class="se-ms__bar"><span class="se-onair__dot" aria-hidden="true"></span><b>LIVE</b><span class="se-ms__t">My TradingView screen</span><button type="button" class="se-ms__btn" data-ms-full>Full screen</button><button type="button" class="se-ms__btn" data-ms-close>Back to chart</button></div>
+            <div class="se-ms__stage" data-ms-stage>
+              <video data-ms-video playsinline autoplay muted hidden></video>
+              <p class="se-ms__msg" data-ms-msg>Connecting to the live screen…</p>
+              <div class="se-ms__lock" data-ms-lock hidden>
+                <b>Members only</b>
+                <p data-ms-lock-txt>My live TradingView screen is for Stock Market Club members (any plan). Sign in with your Member ID to watch.</p>
+                <div class="se-ms__lockbtns"><button type="button" class="btn btn--sm btn--primary" data-ms-signin>Member sign in</button><a class="btn btn--sm btn--glass" href="#pricing">See the plans</a></div>
+              </div>
+            </div>
+          </div>
           <div class="se-pro" data-pro>
           <div class="se-pro__bar">
             <label class="se-pro__market"><span>Market</span>

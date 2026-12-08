@@ -1632,6 +1632,16 @@ if ($tab === 'live') {
         if (!empty($room['locked']) && $people) $tips[] = 'The room is <b>locked</b>: new viewers can\'t join.';
         if ($tips) echo '<div class="notice">' . icon('warn') . '<ul><li>' . implode('</li><li>', $tips) . '</li></ul></div>';
 
+        // "Show my TradingView": screen share of the admin's own TradingView window to signed-in club members on /stock-exchange.
+        echo '<section class="card stack ss" data-ss data-ss-token="' . h(qa_live_host_token(12)) . '" style="margin-bottom:20px">'
+           . '<div class="card__head"><h2>Show my TradingView on the website</h2><span class="badge" data-ss-badge>Off</span></div>'
+           . '<p class="muted" style="margin:0">Your own TradingView Pro screen, live on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a> for signed-in Stock Market Club members (any plan). Visitors stay on your website. Free visitors see a “members only” notice. Your TradingView password is never entered here: you log in on TradingView itself and the website shows a live picture of that window.</p>'
+           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Press <b>Open TradingView</b> and log in there with your Pro account (only the first time; TradingView remembers you).</li><li>Come back here and press <b>Start showing my screen</b>. In the box that opens choose <b>Window</b> → the TradingView window → <b>Share</b>.</li><li>Keep this admin page open. Members watch live until you press <b>Stop</b> or close this page.</li></ol>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn--ghost" data-ss-tv>Open TradingView</button><button type="button" class="btn btn--primary" data-ss-start>' . icon('video') . 'Start showing my screen</button><button type="button" class="btn btn--ghost" data-ss-stop hidden>Stop</button></div>'
+           . '<p class="muted" style="margin:0" data-ss-status>Works in Chrome or Edge on a computer. Up to 25 members can watch at once.</p>'
+           . '<video data-ss-video muted playsinline autoplay hidden style="width:100%;max-height:340px;background:#0b1220;border-radius:10px"></video>'
+           . '</section><script src="/admin/screen-share.js?v=1" defer></script>';
+
         echo '<div class="grid2">';
         // go live
         echo '<section class="card stack"><div class="card__head"><h2>Go live</h2></div>'

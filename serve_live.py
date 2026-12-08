@@ -121,3 +121,51 @@ def forecast(s):
         {"k": "oil", "name": "Crude oil", "pair": "OIL / USD", "dir": "side", "low": "", "high": "", "target": "SAMPLE", "note": ""},
     ]
     return _j(s, 200, {"ok": True, "updated": "", "items": items})
+
+
+# ---- /api/screen.php for the local preview: "Show my TradingView" (admin screen share → members).
+# Same protocol as api/screen.php. Any host value is the host locally; club token "demo.<plan>" is a member.
+SC = {"peers": {}, "msgs": [], "seq": 0}
+def _sc_push(frm, to, typ, data=None):
+    SC["seq"] += 1; SC["msgs"].append({"seq": SC["seq"], "from": frm, "to": to, "type": typ, "data": data, "name": "", "at": int(time.time())})
+    SC["msgs"] = [m for m in SC["msgs"] if m["at"] >= time.time() - 60][-400:]
+def _sc_sweep():
+    for i, p in list(SC["peers"].items()):
+        if p["seen"] < time.time() - 20: del SC["peers"][i]; _sc_push(i, "*", "left")
+def _sc_host(): return next((i for i, p in SC["peers"].items() if p["host"]), None)
+def screen_get(s):
+    with L: _sc_sweep(); h = _sc_host(); n = sum(1 for p in SC["peers"].values() if not p["host"])
+    return _j(s, 200, {"ok": True, "live": bool(h), "viewers": n})
+def screen_post(s):
+    global SC
+    b = json.loads(s.rfile.read(int(s.headers.get("Content-Length", 0))) or b"{}"); a = b.get("action")
+    with L:
+        _sc_sweep()
+        if a == "join":
+            isHost = bool(b.get("host")); club = str(b.get("club", ""))
+            if not isHost and not (club.startswith("demo.") and club[5:] in ("basic", "advance", "premium")):
+                return _j(s, 403, {"ok": False, "signin": True, "error": "Please sign in with your Stock Market Club Member ID to watch."})
+            if isHost: SC = {"peers": {}, "msgs": [], "seq": 0}
+            elif not _sc_host(): return _j(s, 423, {"ok": False, "error": "The live screen is off right now."})
+            sec = secrets.token_hex(16); i = secrets.token_hex(6)
+            SC["peers"][i] = {"id": i, "secret": hashlib.sha256(sec.encode()).hexdigest(), "name": "Host" if isHost else "Demo · " + club[5:].upper(), "host": isHost, "seen": time.time()}
+            since = SC["seq"] + 1; _sc_push(i, "*", "joined")
+            return _j(s, 200, {"ok": True, "id": i, "secret": sec, "host": isHost, "hostId": _sc_host(), "since": since, "ice": [{"urls": ["stun:stun.l.google.com:19302"]}]})
+        p = SC["peers"].get(str(b.get("id", "")))
+        if not p or p["secret"] != hashlib.sha256(str(b.get("secret", "")).encode()).hexdigest(): return _j(s, 410, {"ok": False, "gone": True})
+        p["seen"] = time.time()
+        if a == "poll":
+            since = int(b.get("since", 0))
+            msgs = [m for m in SC["msgs"] if m["seq"] >= since and m["from"] != p["id"] and m["to"] in ("*", p["id"])]
+            out = {"ok": True, "next": SC["seq"] + 1, "msgs": msgs, "hostId": _sc_host()}
+            if p["host"]: out["viewers"] = [{"id": x["id"], "name": x["name"]} for x in SC["peers"].values() if not x["host"]]
+            return _j(s, 200, out)
+        if a == "send":
+            to = str(b.get("to", ""))
+            if b.get("type") not in ("offer", "answer", "ice", "restart") or to not in SC["peers"] or (not p["host"] and to != _sc_host()): return _j(s, 410, {"ok": False})
+            _sc_push(p["id"], to, b.get("type"), b.get("data")); return _j(s, 200, {"ok": True})
+        if a in ("leave", "stop"):
+            if p["host"]: SC = {"peers": {}, "msgs": [], "seq": 0}
+            else: del SC["peers"][p["id"]]; _sc_push(p["id"], "*", "left")
+            return _j(s, 200, {"ok": True})
+    return _j(s, 400, {"ok": False})

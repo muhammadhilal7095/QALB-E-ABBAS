@@ -741,8 +741,132 @@
     load(); setInterval(load, 60000);
   }
 
+  // "Show my TradingView": the admin shares their own TradingView window from Admin → Live room;
+  // signed-in club members (any plan) watch it here. Video comes straight from the admin's
+  // browser (WebRTC); /api/screen.php only passes the connection messages.
+  function initMyScreen() {
+    var box = document.querySelector("[data-ms]"), cta = document.querySelector("[data-ms-open]");
+    if (!box || !cta || !window.fetch) return;
+    var API = "/api/screen.php", KEY = "qaClubAccess", noop = function () {};
+    var q = function (s) { return box.querySelector(s); };
+    var video = q("[data-ms-video]"), msg = q("[data-ms-msg]"), lock = q("[data-ms-lock]"), stage = q("[data-ms-stage]");
+    var pro = document.querySelector("[data-pro]"), dlg = document.querySelector("[data-acc-dialog]");
+    var S = { open: false, id: null, secret: null, since: 0, ice: [], host: null, pc: null, pend: [], tries: 0 };
+    var post = function (o) {
+      return fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(o) })
+        .then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
+    };
+    var auth = function (o) { o.id = S.id; o.secret = S.secret; return o; };
+    var send = function (type, data) { return post(auth({ action: "send", to: S.host, type: type, data: data })); };
+    var say = function (t) { msg.textContent = t || ""; msg.hidden = !t; };
+    var token = function () { try { return localStorage.getItem(KEY) || ""; } catch (e) { return ""; } };
+
+    function status() {
+      if (document.hidden) return;
+      fetch(API, { headers: { Accept: "application/json" }, cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        var live = !!(j && j.live);
+        cta.hidden = !live || S.open;
+        if (live) cta.querySelector("[data-ms-cta]").textContent = "My TradingView screen, live for members" + (j.viewers ? " · " + j.viewers + " watching" : "");
+      }).catch(noop);
+    }
+    function closePc() { if (S.pc) { try { S.pc.close(); } catch (e) { /* closed */ } } S.pc = null; S.pend = []; }
+    function leave() {
+      if (!S.id) return;
+      var body = JSON.stringify(auth({ action: "leave" }));
+      if (navigator.sendBeacon) navigator.sendBeacon(API, new Blob([body], { type: "application/json" })); else post(JSON.parse(body)).catch(noop);
+      S.id = null; closePc(); video.srcObject = null; video.hidden = true;
+    }
+    function showLock(t) {
+      say(""); video.hidden = true; lock.hidden = false;
+      if (t) q("[data-ms-lock-txt]").textContent = t;
+      if (pro) pro.hidden = false;
+    }
+    function join() {
+      lock.hidden = true;
+      var t = token();
+      if (!t) return showLock();
+      if (!window.RTCPeerConnection) return say("Your browser can't show live video. Please use the latest Chrome, Edge, Safari or Firefox.");
+      say("Connecting to the live screen…");
+      post({ action: "join", club: t }).then(function (j) {
+        if (!S.open) { if (j.ok) { S.id = j.id; S.secret = j.secret; leave(); } return; }
+        if (!j.ok) return j.signin ? showLock(j.error) : say(j.error || "The live screen isn't on right now.");
+        S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.host = j.hostId;
+        if (pro) pro.hidden = true;
+        poll();
+      }).catch(function () { say("Couldn't connect. Please check your internet and try again."); });
+    }
+    function gone() {
+      S.id = null; closePc(); video.hidden = true;
+      fetch(API, { headers: { Accept: "application/json" }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!S.open) return;
+        if (j && j.live && S.tries++ < 5) { say("Reconnecting…"); setTimeout(function () { if (S.open && !S.id) join(); }, 1500); }
+        else { say("The live screen has ended. Back to the chart in a moment."); setTimeout(function () { if (S.open && !S.id) closePanel(); }, 4000); }
+      }).catch(function () { say("Connection lost. Press Back to chart, then Watch again."); });
+    }
+    function poll() {
+      var me = S.id; if (!me) return;
+      post(auth({ action: "poll", since: S.since })).then(function (j) {
+        if (S.id !== me) return;
+        if (!j.ok) { if (j.gone) gone(); return; }
+        S.since = j.next;
+        if (!j.hostId) return gone();
+        if (j.hostId !== S.host) { S.host = j.hostId; closePc(); }
+        (j.msgs || []).forEach(handle);
+      }).catch(noop).then(function () {
+        if (S.id === me) setTimeout(poll, S.pc && S.pc.connectionState === "connected" ? 2500 : 900);
+      });
+    }
+    function handle(m) {
+      if (m.from !== S.host) return;
+      if (m.type === "offer") {
+        closePc();
+        var pc = new RTCPeerConnection({ iceServers: S.ice });
+        S.pc = pc;
+        pc.onicecandidate = function (e) { if (e.candidate) send("ice", e.candidate.toJSON()); };
+        pc.ontrack = function (e) {
+          video.srcObject = e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
+          video.hidden = false; say("");
+          var p = video.play(); if (p && p.catch) p.catch(noop);
+        };
+        pc.onconnectionstatechange = function () {
+          if (S.pc !== pc) return;
+          if (pc.connectionState === "connected") { S.tries = 0; say(""); }
+          if (pc.connectionState === "failed") { say("Reconnecting…"); send("restart", null); }
+        };
+        pc.setRemoteDescription(m.data).then(function () { return pc.createAnswer(); })
+          .then(function (a) { return pc.setLocalDescription(a); })
+          .then(function () {
+            send("answer", { type: "answer", sdp: pc.localDescription.sdp });
+            S.pend.splice(0).forEach(function (c) { pc.addIceCandidate(c).catch(noop); });
+          }).catch(noop);
+      } else if (m.type === "ice") {
+        if (S.pc && S.pc.remoteDescription) S.pc.addIceCandidate(m.data).catch(noop); else S.pend.push(m.data);
+      }
+    }
+    function closePanel() {
+      leave(); S.open = false; box.hidden = true; lock.hidden = true;
+      if (pro) pro.hidden = false;
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(noop);
+      status();
+    }
+
+    cta.addEventListener("click", function () { S.open = true; S.tries = 0; box.hidden = false; cta.hidden = true; join(); });
+    q("[data-ms-close]").addEventListener("click", closePanel);
+    q("[data-ms-full]").addEventListener("click", function () {
+      if (stage.requestFullscreen) stage.requestFullscreen().catch(noop);
+      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+    });
+    q("[data-ms-signin]").addEventListener("click", function () { var b = document.querySelector("[data-acc-in]"); if (b) b.click(); });
+    // After signing in from the "Members only" box, start watching straight away.
+    if (dlg) dlg.addEventListener("close", function () { if (S.open && !S.id && token()) join(); });
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) status(); });
+    status(); setInterval(status, 20000);
+  }
+
   function init() {
     initLiveRoom();
+    initMyScreen();
     initPatternFilter();
     initClubPrice();
     initRun();

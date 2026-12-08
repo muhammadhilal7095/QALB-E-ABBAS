@@ -643,6 +643,22 @@ function qa_live_secret(): string {
     return (string)(qa_read('settings')['liveSecret'] ?? $sec);
 }
 
+/** Stock Market Club sign-in (api/club-access.php): the token is base64url(json{m, exp}) + '.' + signature. */
+function qa_club_sign(string $payload): string { return substr(hash_hmac('sha256', 'club-access|' . $payload, qa_live_secret()), 0, 40); }
+function qa_club_member(string $memberId): ?array {
+    foreach (qa_read('members') as $m) if (strcasecmp((string)($m['memberId'] ?? ''), $memberId) === 0) return $m;
+    return null;
+}
+/** The active member a club sign-in token belongs to, or null (bad, expired or membership not active). */
+function qa_club_token_member(string $t): ?array {
+    [$payload, $mac] = array_pad(explode('.', $t, 2), 2, '');
+    if ($payload === '' || !hash_equals(qa_club_sign($payload), $mac)) return null;
+    $d = json_decode((string)base64_decode(strtr($payload, '-_', '+/'), true), true);
+    if (!is_array($d) || (int)($d['exp'] ?? 0) < time()) return null;
+    $m = qa_club_member((string)($d['m'] ?? ''));
+    return $m && ($m['status'] ?? '') === 'active' ? $m : null;
+}
+
 /** Host link token, valid for $hours (made in the admin). */
 function qa_live_host_token(int $hours = 12): string {
     $exp = (string)(time() + $hours * 3600);

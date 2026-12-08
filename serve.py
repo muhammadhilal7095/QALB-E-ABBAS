@@ -27,6 +27,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path == "/api/news.php": return serve_live.news(self)
         if path == "/api/forecast.php": return serve_live.forecast(self)
         if path == "/api/club-access.php": return serve_live.club_access_get(self)
+        if path == "/api/screen.php": return serve_live.screen_get(self)
         if path.rstrip("/") == "/admin" or path.endswith(".php"):
             # The admin and the other PHP pages need PHP, which only runs on the live site (Hostinger).
             body = ("<!doctype html><meta charset=utf-8><title>Admin: live site only</title>"
@@ -78,6 +79,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if PHP and (path.endswith(".php") or path.rstrip("/") == "/admin" or path.startswith("/admin/")): return self.to_php()
         if path == "/api/room.php": return serve_live.room_post(self)
         if path == "/api/club-access.php": return serve_live.club_access_post(self)
+        if path == "/api/screen.php": return serve_live.screen_post(self)
         self.send_error(501, "Local preview has no PHP")
 
 # Threaded, so one slow or stuck browser connection can't block every other request.

@@ -25,6 +25,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.to_php()
         if path == "/api/live.php": return serve_live.live_status(self)
         if path == "/api/news.php": return serve_live.news(self)
+        if path == "/api/forecast.php": return serve_live.forecast(self)
         if path == "/api/club-access.php": return serve_live.club_access_get(self)
         if path.rstrip("/") == "/admin" or path.endswith(".php"):
             # The admin and the other PHP pages need PHP, which only runs on the live site (Hostinger).

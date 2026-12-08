@@ -28,9 +28,9 @@
   <link rel="preconnect" href="https://s3.tradingview.com" crossorigin>
   <link rel="preconnect" href="https://www.tradingview-widget.com" crossorigin>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/styles.min.css?v=df6ebfce">
+  <link rel="stylesheet" href="assets/css/styles.min.css?v=5b53b6f2">
   <script src="assets/js/site-config.min.js?v=14016700" defer></script>
-  <script src="assets/js/se-charts.min.js?v=1ed14b83" defer></script>
+  <script src="assets/js/se-charts.min.js?v=0b3da364" defer></script>
   <script src="assets/js/site.min.js?v=50b00788" defer></script>
   <script src="assets/js/carousel.min.js?v=98429f60" defer></script>
   <script src="assets/js/reviews-data.min.js?v=b4f81111" defer></script>
@@ -484,6 +484,18 @@
             <div class="btn-row"><a class="btn btn--accent" href="/book-consultation?topic=stock-exchange">Book Consultation<svg class="icon btn__arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a><a class="btn btn--glass" href="/contact">Contact Us</a></div>
           </div>
         </div>
+      </div>
+    </section>
+    <!-- LONG-TERM FORECAST: the team's own forecast (Admin → Members → Long-term forecast, /api/forecast.php) -->
+    <section class="section se-lf-sec" id="long-forecast" aria-labelledby="lf-title" data-lf hidden>
+      <div class="container">
+        <div class="se-lf__head">
+          <div><p class="eyebrow">Our analysis</p><h2 id="lf-title" class="section-title">Long-term forecast</h2>
+            <p class="se-lf__lead">Long forecast expected according to our analysis. We try our best efforts to reach more accurate data.</p></div>
+          <p class="se-lf__risk"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg> You are responsible for your trades: profit, loss and risk management. This is not personal investment advice.</p>
+        </div>
+        <ul class="se-lf" data-lf-list></ul>
+        <p class="se-lf__date" data-lf-date></p>
       </div>
     </section>
   </main>

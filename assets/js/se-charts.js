@@ -417,6 +417,32 @@
     any.sym.addEventListener("input", function () { any.sym.setCustomValidity(""); });
   }
 
+  // Long-term forecast cards (the team's own forecast from the admin). Hidden when nothing is entered.
+  function initLongForecast() {
+    var sec = document.querySelector("[data-lf]"); if (!sec || !window.fetch) return;
+    var esc = function (t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; };
+    var DIR = { up: ["▲", "Up", "is-up"], down: ["▼", "Down", "is-down"], side: ["◆", "Sideways", "is-side"] };
+    fetch("/api/forecast.php", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.ok || !j.items || !j.items.length) return;
+        sec.querySelector("[data-lf-list]").innerHTML = j.items.map(function (f) {
+          var d = DIR[f.dir], rows = "";
+          if (f.low || f.high) rows += "<div><dt>Next month</dt><dd>" + esc(f.low || "…") + " – " + esc(f.high || "…") + "</dd></div>";
+          if (f.target) rows += "<div><dt>3-month target</dt><dd>" + esc(f.target) + "</dd></div>";
+          return '<li class="se-lf__card' + (d ? " " + d[2] : "") + '"><div class="se-lf__top"><b>' + esc(f.name) + "</b><small>" + esc(f.pair) + "</small></div>"
+            + (d ? '<p class="se-lf__dir">' + d[0] + " " + d[1] + "</p>" : "")
+            + (rows ? '<dl class="se-lf__nums">' + rows + "</dl>" : "")
+            + (f.note ? '<p class="se-lf__note">' + esc(f.note) + "</p>" : "") + "</li>";
+        }).join("");
+        if (j.updated) {
+          var dt = new Date(j.updated + "T12:00:00");
+          sec.querySelector("[data-lf-date]").textContent = "Last updated " + (isNaN(dt) ? j.updated : dt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })) + ".";
+        }
+        sec.hidden = false;
+      }).catch(function () {});
+  }
+
   function initForecast() {
     var grid = document.querySelector("[data-fc-grid]"), tf = document.querySelector("[data-fc-tf]"); if (!grid) return;
     var current = "15m";
@@ -722,6 +748,7 @@
     initRun();
     initNewsBar();
     initMarketAccess();
+    initLongForecast();
     initWidgets();
     initForecast();
     initArrows();

@@ -110,3 +110,14 @@ def club_access_post(s):
     if plan not in ("basic", "advance", "premium") or em != "demo@example.com":
         return _j(s, 200, {"ok": False, "error": "Local preview: use Member ID DEMO-BASIC, DEMO-ADVANCE or DEMO-PREMIUM with demo@example.com."})
     return _j(s, 200, {"ok": True, "plan": plan, "planName": plan.title(), "name": "Demo", "memberId": mid, "token": "demo." + plan})
+
+
+# ---- /api/forecast.php for the local preview (no PHP): sample cards so the layout can be checked.
+# On the live site the team enters the real forecast in Admin → Members → Long-term forecast.
+def forecast(s):
+    items = [
+        {"k": "gold", "name": "Gold", "pair": "XAU / USD", "dir": "up", "low": "SAMPLE", "high": "SAMPLE", "target": "SAMPLE", "note": "Local preview sample. Enter the real forecast in the admin on the live site."},
+        {"k": "btc", "name": "Bitcoin", "pair": "BTC / USD", "dir": "down", "low": "SAMPLE", "high": "SAMPLE", "target": "", "note": "Local preview sample."},
+        {"k": "oil", "name": "Crude oil", "pair": "OIL / USD", "dir": "side", "low": "", "high": "", "target": "SAMPLE", "note": ""},
+    ]
+    return _j(s, 200, {"ok": True, "updated": "", "items": items})

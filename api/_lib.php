@@ -111,6 +111,8 @@ function qa_settings(): array {
         'hiddenSampleKeys' => [],
         'clubWhatsapp'   => '',   // Stock Market Club WhatsApp group invite link (Admin → Members)
         'newsLines'      => [],   // own headlines for the news bar on /stock-exchange: [{t, u}] (Admin → Members)
+        'forecasts'      => [],   // own long-term forecast on /stock-exchange: key => {dir, low, high, target, note} (Admin → Members)
+        'forecastsAt'    => '',   // when it was last saved (Y-m-d)
         'arrows'         => [],   // ▲/▼ set by hand in Admin → Members: symbol => 'up' | 'down'
         'arrowsDay'      => '',   // the day (Europe/London) they were set; they clear themselves after it
         'metalsKey'      => '',   // Twelve Data API key: arrows on gold, silver, platinum, oil (Admin → Members)
@@ -776,4 +778,10 @@ function qa_arrows_now(): array {
     $s = qa_settings();
     if ((string)$s['arrowsDay'] !== qa_arrow_today()) return [];
     return array_filter((array)$s['arrows'], fn($v, $k) => ($v === 'up' || $v === 'down') && isset(qa_arrow_list()[$k]), ARRAY_FILTER_USE_BOTH);
+}
+
+/** Markets in the long-term forecast section on /stock-exchange: key => [name, pair]. */
+function qa_forecast_list(): array {
+    return ['gold' => ['Gold', 'XAU / USD'], 'silver' => ['Silver', 'XAG / USD'], 'oil' => ['Crude oil', 'OIL / USD'],
+        'btc' => ['Bitcoin', 'BTC / USD'], 'eth' => ['Ethereum', 'ETH / USD'], 'etc' => ['Ethereum Classic', 'ETC / USD']];
 }

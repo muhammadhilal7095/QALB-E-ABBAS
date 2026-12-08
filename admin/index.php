@@ -272,7 +272,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             str_starts_with($do, 'enquiry_') => 'enquiries',
             str_starts_with($do, 'review_'), $do === 'samples_toggle' => 'reviews',
             str_starts_with($do, 'prices_') => 'prices',
-            str_starts_with($do, 'member_'), $do === 'club_settings', $do === 'arrows_set', $do === 'news_set' => 'members',
+            str_starts_with($do, 'member_'), $do === 'club_settings', $do === 'arrows_set', $do === 'news_set', $do === 'forecast_set' => 'members',
             str_starts_with($do, 'live_') => 'live',
             str_starts_with($do, 'assistant_') => 'assistant',
             str_starts_with($do, 'post_'), $do === 'blog_upload' => 'blog',
@@ -466,6 +466,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qa_update('settings', function (array $s) use ($link, $qk, $mk) { $s['clubWhatsapp'] = $link; $s['quotesKey'] = $qk; $s['metalsKey'] = $mk; return $s; });
             @unlink(qa_data_dir() . '/quotes-cache.json');
             flash('Saved. New members will receive the WhatsApp link automatically.'); go('tab=members');
+        case 'forecast_set':
+            $all = [];
+            foreach (qa_forecast_list() as $k => $_) {
+                $in = (array)($_POST['fc'][$k] ?? []);
+                $dir = in_array($in['dir'] ?? '', ['up', 'down', 'side'], true) ? $in['dir'] : '';
+                $num = fn($v) => mb_substr(trim(preg_replace('/[^0-9.,\-\s$kKmM]/u', '', (string)$v)), 0, 20);
+                $all[$k] = ['dir' => $dir, 'low' => $num($in['low'] ?? ''), 'high' => $num($in['high'] ?? ''), 'target' => $num($in['target'] ?? ''), 'note' => qa_text($in['note'] ?? '', 220)];
+            }
+            qa_update('settings', function (array $s) use ($all) { $s['forecasts'] = $all; $s['forecastsAt'] = date('Y-m-d'); return $s; });
+            flash('Forecast saved. It shows at the end of the stock page within 5 minutes.');
+            go('tab=members#forecast');
         case 'news_set':
             $lines = [];
             foreach (preg_split('/\R/', (string)($_POST['newsLines'] ?? '')) as $row) {
@@ -575,6 +586,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 return $m;
             });
             flash('Member updated.'); go('tab=members');
+        case 'member_add':
+            $name = qa_text($_POST['name'] ?? '', 80);
+            $email = strtolower(trim((string)($_POST['email'] ?? '')));
+            $planKey = isset(QA_CLUB_PLANS[$_POST['plan'] ?? '']) ? (string)$_POST['plan'] : 'basic';
+            if (mb_strlen($name) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL)) { flash('Please enter a name and a valid email.', 'err'); go('tab=members#add-member'); }
+            foreach (qa_read('members') as $x) if (strtolower((string)$x['email']) === $email && ($x['status'] ?? '') === 'active') { flash('This email already has an active membership (' . $x['memberId'] . '). Change its plan in the list below.', 'err'); go('tab=members'); }
+            $plan = QA_CLUB_PLANS[$planKey]; $memberId = qa_member_id();
+            qa_insert('members', ['id' => qa_id(), 'memberId' => $memberId, 'ref' => 'MANUAL-' . $memberId, 'createdAt' => qa_now(), 'status' => 'active', 'activatedAt' => qa_now(),
+                'name' => $name, 'email' => $email, 'whatsapp' => qa_text($_POST['whatsapp'] ?? '', 30), 'country' => '', 'city' => '', 'experience' => '', 'markets' => [], 'goal' => '',
+                'plan' => $plan['name'], 'planKey' => $planKey, 'signals' => $plan['signals'], 'gateway' => 'manual', 'addedBy' => 'admin']);
+            if (!empty($_POST['send'])) {
+                qa_mail($email, "Your Qalb-E-Abbas Stock Market Club login ($memberId)",
+                    "Hi " . explode(' ', $name)[0] . ",\n\nYour Stock Market Club membership is active ({$plan['name']} plan).\n\n"
+                    . "To open your markets on the live chart, go to " . QA_SITE . "/stock-exchange, press \"Member sign in\" under the chart and enter:\n\n"
+                    . "Member ID: $memberId\nEmail: $email\n\nQalb-E-Abbas\n" . QA_SITE . "\n", qa_settings()['notifyEmail'] ?: QA_ADMIN_EMAIL);
+            }
+            flash("Member added: $memberId ({$plan['name']}). They sign in on the stock page with this Member ID and $email." . (!empty($_POST['send']) ? ' Login details emailed.' : ''));
+            go('tab=members');
+        case 'member_plan':
+            $planKey = isset(QA_CLUB_PLANS[$_POST['plan'] ?? '']) ? (string)$_POST['plan'] : '';
+            if ($planKey === '') go('tab=members');
+            qa_patch('members', $id, function (array $m) use ($planKey) { $p = QA_CLUB_PLANS[$planKey]; $m['planKey'] = $planKey; $m['plan'] = $p['name']; $m['signals'] = $p['signals']; return $m; });
+            flash('Plan changed to ' . QA_CLUB_PLANS[$planKey]['name'] . '. The member sees the new markets next time they open the stock page.'); go('tab=members');
         case 'member_resend':
             $m = qa_find('members', $id);
             $link = trim((string)qa_settings()['clubWhatsapp']);
@@ -1446,6 +1480,22 @@ if ($tab === 'members') {
        . 'The latest Yahoo Finance headlines follow automatically (no key needed). With no headlines at all, the bar shows live prices.</p>'
        . '<label>Headlines (up to 20)<textarea name="newsLines" rows="6" maxlength="8000" placeholder="Gold falls after US jobs data | https://…">' . h(implode("\n", array_map(fn($n) => $n['t'] . ($n['u'] !== '' ? ' | ' . $n['u'] : ''), (array)$settings['newsLines']))) . '</textarea></label>'
        . '<button class="btn btn--primary">Save headlines</button></form>';
+    $fcs = (array)$settings['forecasts'];
+    echo '<form method="post" class="card stack" id="forecast">' . csrf_field() . '<input type="hidden" name="do" value="forecast_set"><h2>Long-term forecast (end of the stock page)</h2>'
+       . '<p class="muted" style="margin:0">Your team\'s own forecast for each market. Fill in what you want to show; a market left empty is hidden. Prices like <code>3,650</code>. '
+       . 'Last saved: <b>' . h((string)($settings['forecastsAt'] ?: 'never')) . '</b>. Visitors see the date, so update it regularly.</p>'
+       . '<div class="table"><table><thead><tr><th>Market</th><th>Direction</th><th>Next month: low</th><th>Next month: high</th><th>3-month target</th><th>Short note</th></tr></thead><tbody>';
+    foreach (qa_forecast_list() as $k => $lab) {
+        $f = (array)($fcs[$k] ?? []); $d = (string)($f['dir'] ?? '');
+        $o = fn($v, $t) => '<option value="' . $v . '"' . ($d === $v ? ' selected' : '') . '>' . $t . '</option>';
+        echo '<tr><td><b>' . h($lab[0]) . '</b><br><small class="muted">' . h($lab[1]) . '</small></td>'
+           . '<td><select name="fc[' . $k . '][dir]">' . $o('', '—') . $o('up', '▲ Up') . $o('down', '▼ Down') . $o('side', '◆ Sideways') . '</select></td>'
+           . '<td><input name="fc[' . $k . '][low]" value="' . h((string)($f['low'] ?? '')) . '" maxlength="20" style="width:7em"></td>'
+           . '<td><input name="fc[' . $k . '][high]" value="' . h((string)($f['high'] ?? '')) . '" maxlength="20" style="width:7em"></td>'
+           . '<td><input name="fc[' . $k . '][target]" value="' . h((string)($f['target'] ?? '')) . '" maxlength="20" style="width:7em"></td>'
+           . '<td><input name="fc[' . $k . '][note]" value="' . h((string)($f['note'] ?? '')) . '" maxlength="220" placeholder="e.g. Support near 3,600; watch US rates"></td></tr>';
+    }
+    echo '</tbody></table></div><button class="btn btn--primary">Save forecast</button></form>';
     $arrowsNow = qa_arrows_now();
     echo '<form method="post" class="card stack narrow" id="arrows">' . csrf_field() . '<input type="hidden" name="do" value="arrows_set"><h2>Up / down arrows on the stock page</h2>'
        . '<p class="muted" style="margin:0">Pick ▲ Up or ▼ Down for each card on /stock-exchange, then Save. <b>They clear themselves at midnight (UK time)</b>, so set them again each trading day. '
@@ -1466,6 +1516,16 @@ if ($tab === 'members') {
         if ($f === 'toadd' && !(($m['status'] ?? '') === 'active' && empty($m['joinedGroup']))) return false;
         return matches($m, $q, ['name', 'email', 'whatsapp', 'memberId', 'country']);
     }));
+    $planOpts = fn(string $cur = 'basic') => implode('', array_map(fn($k) => '<option value="' . $k . '"' . ($k === $cur ? ' selected' : '') . '>' . h(QA_CLUB_PLANS[$k]['name']) . '</option>', array_keys(QA_CLUB_PLANS)));
+    echo '<form method="post" class="card stack narrow" id="add-member">' . csrf_field() . '<input type="hidden" name="do" value="member_add"><h2>Add a member (chart login)</h2>'
+       . '<p class="muted" style="margin:0">For someone who paid another way, or a free account you want to give. They get a Member ID and sign in on /stock-exchange with that ID + their email. '
+       . 'Markets: Basic 10 · Advance 50 · Premium all.</p>'
+       . '<label>Name<input name="name" required maxlength="80"></label>'
+       . '<label>Email<input name="email" type="email" required maxlength="120"></label>'
+       . '<label>WhatsApp (optional)<input name="whatsapp" maxlength="30"></label>'
+       . '<label>Plan<select name="plan">' . $planOpts() . '</select></label>'
+       . '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="send" value="1" checked> Email them their Member ID and how to sign in</label>'
+       . '<button class="btn btn--primary">Add member</button></form>';
     echo '<section class="card"><div class="card__head"><h2>Members</h2></div>';
     echo toolbar('members', ['' => 'All', 'active' => 'Active', 'toadd' => 'Not in group yet', 'pending' => 'Payment not finished'], $f, $q, 'Search name, email, WhatsApp…');
     if (!$rows) echo empty_state('No members yet.');
@@ -1479,11 +1539,16 @@ if ($tab === 'members') {
                . '<td><small>' . h(implode(' · ', array_filter([$m['country'], $m['city'] ?? '', $m['experience'] ?? '', implode(', ', $m['markets'] ?? [])]))) . '</small>' . (!empty($m['goal']) ? '<small>“' . h(mb_strimwidth($m['goal'], 0, 90, '…')) . '”</small>' : '') . '</td>'
                . '<td>' . $st . (($m['status'] ?? '') === 'active' ? '<small>' . (!empty($m['joinedGroup']) ? 'In the WhatsApp group' : 'Not marked in group') . '</small>' : '') . '</td><td style="white-space:nowrap">';
             if (($m['status'] ?? '') === 'active') {
+                $curPlan = isset(QA_CLUB_PLANS[$m['planKey'] ?? '']) ? $m['planKey'] : 'basic';
+                echo '<form method="post" style="display:inline-flex;gap:6px;align-items:center;margin-right:8px">' . csrf_field() . '<input type="hidden" name="do" value="member_plan"><input type="hidden" name="id" value="' . h($m['id']) . '">'
+                   . '<select name="plan" aria-label="Plan" onchange="this.form.submit()">' . $planOpts($curPlan) . '</select></form>'
+                   . '<form method="post" style="display:inline" onsubmit="return confirm(\'Remove access for this member?\')">' . csrf_field() . '<input type="hidden" name="do" value="member_update"><input type="hidden" name="id" value="' . h($m['id']) . '"><input type="hidden" name="status" value="cancelled"><button class="linkbtn">Remove access</button></form> · ';
                 echo '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="member_update"><input type="hidden" name="id" value="' . h($m['id']) . '"><input type="hidden" name="joined" value="' . (empty($m['joinedGroup']) ? '1' : '0') . '"><button class="linkbtn">' . (empty($m['joinedGroup']) ? 'Mark as in group' : 'Undo') . '</button></form> · '
                    . '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="member_resend"><input type="hidden" name="id" value="' . h($m['id']) . '"><button class="linkbtn">Email link again</button></form>';
             } else {
                 $ord = null; foreach ($orders as $o) if (($o['ref'] ?? '') === ($m['ref'] ?? '')) { $ord = $o; break; }
                 echo $ord ? '<a class="linkbtn" href="/admin/?tab=orders&id=' . h($ord['id']) . '">Open payment</a>' : '';
+                if (($m['status'] ?? '') === 'cancelled') echo ($ord ? ' · ' : '') . '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="member_update"><input type="hidden" name="id" value="' . h($m['id']) . '"><input type="hidden" name="status" value="active"><button class="linkbtn">Give access again</button></form>';
             }
             echo '</td></tr>';
         }

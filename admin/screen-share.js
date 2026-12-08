@@ -6,7 +6,11 @@
 (function () {
   "use strict";
   var box = document.querySelector("[data-ss]"); if (!box) return;
-  var API = "/api/screen.php", TOKEN = box.getAttribute("data-ss-token");
+  var API = "/api/screen.php";
+  // Admin page: short host token in the page. Screen computer (admin/screen-host.html): key in the link after #key=
+  var TOKEN = box.getAttribute("data-ss-token") || (location.hash.match(/key=([A-Za-z0-9.]+)/) || [])[1] || "";
+  var AUTO = box.hasAttribute("data-ss-auto");   // start by itself, and start again after any problem
+  var retry = null, lock = null;
   var $ = function (s) { return box.querySelector(s); };
   var startBtn = $("[data-ss-start]"), stopBtn = $("[data-ss-stop]"), video = $("[data-ss-video]"), status = $("[data-ss-status]"), badge = $("[data-ss-badge]");
   var S = { id: null, secret: null, since: 0, ice: [], stream: null, pcs: {}, on: false, names: {} };
@@ -24,11 +28,23 @@
     if (S.on) say((n ? n + (n === 1 ? " member is" : " members are") + " watching" + (names.length ? ": " + names.slice(0, 8).join(", ") + (names.length > 8 ? " …" : "") : "") : "You're live. Waiting for members to open /stock-exchange…") + " Keep this page open.");
   }
 
-  $("[data-ss-tv]").addEventListener("click", function () {
+  var tv = $("[data-ss-tv]");
+  if (tv) tv.addEventListener("click", function () {
     window.open("https://www.tradingview.com/chart/", "qa-tradingview", "noopener,popup,width=1400,height=900");
   });
 
-  startBtn.addEventListener("click", function () {
+  function later(ms, why) {
+    if (!AUTO) return;
+    clearTimeout(retry);
+    say(why + " Trying again in " + Math.round(ms / 1000) + " seconds…");
+    retry = setTimeout(start, ms);
+  }
+  function awake() { try { if (navigator.wakeLock && !lock) navigator.wakeLock.request("screen").then(function (l) { lock = l; l.addEventListener("release", function () { lock = null; }); }).catch(function () {}); } catch (e) { /* not supported */ } }
+  startBtn.addEventListener("click", start);
+  function start() {
+    clearTimeout(retry);
+    if (S.on) return;
+    if (!TOKEN) { say("This link has no key. Download the launcher again from Admin → Live room."); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || !window.RTCPeerConnection) { say("This browser can't share the screen. Please use Chrome or Edge on a computer."); return; }
     startBtn.disabled = true;
     navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 20 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false, selfBrowserSurface: "exclude", surfaceSwitching: "include" })
@@ -41,20 +57,27 @@
         return post({ action: "join", host: TOKEN }).then(function (j) {
           if (!j.ok) throw new Error(j.error || "Couldn't start. Please reload this page and try again.");
           S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.on = true;
-          startBtn.hidden = true; stopBtn.hidden = false; show(); poll();
+          startBtn.hidden = true; stopBtn.hidden = false; show(); poll(); awake();
           window.addEventListener("pagehide", beacon);
         });
       })
       .catch(function (e) {
         if (S.stream) S.stream.getTracks().forEach(function (t) { t.stop(); });
-        S.stream = null; video.hidden = true;
-        say(e && e.name === "NotAllowedError" ? "Sharing was cancelled. Press Start again and choose the TradingView window." : (e && e.message) || "Couldn't start sharing.");
+        S.stream = null; video.hidden = true; S.on = false;
+        var msg = e && e.name === "NotAllowedError" ? "Sharing was cancelled or not allowed." + (AUTO ? " On a Mac, allow Chrome in System Settings → Privacy & Security → Screen Recording." : " Press Start again and choose the TradingView window.") : (e && e.message) || "Couldn't start sharing.";
+        if (AUTO) later(30000, msg); else say(msg);
       })
       .then(function () { startBtn.disabled = false; });
-  });
-  stopBtn.addEventListener("click", stop);
+  }
+  stopBtn.addEventListener("click", function () { AUTO = false; clearTimeout(retry); stop(); });
+  // Screen computer: start as soon as the page opens; if the screen sharing ends by itself, start it again.
+  if (AUTO) {
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) awake(); });
+    setTimeout(start, 1500);
+  }
 
-  function beacon() { if (S.on && navigator.sendBeacon) navigator.sendBeacon(API, new Blob([JSON.stringify(auth({ action: "stop" }))], { type: "application/json" })); }
+  // Screen computer: say nothing when the window closes, so the team gets the "stopped" email.
+  function beacon() { if (S.on && !AUTO && navigator.sendBeacon) navigator.sendBeacon(API, new Blob([JSON.stringify(auth({ action: "stop" }))], { type: "application/json" })); }
   function stop() {
     if (!S.on) return;
     post(auth({ action: "stop" })).catch(function () {});
@@ -65,13 +88,21 @@
     startBtn.hidden = false; stopBtn.hidden = true;
     window.removeEventListener("pagehide", beacon);
     show(); say("Stopped. Members now see the normal chart again.");
+    if (AUTO) later(8000, "Sharing stopped.");
   }
 
   function poll() {
     if (!S.on) return;
     post(auth({ action: "poll", since: S.since })).then(function (j) {
       if (!S.on) return;
-      if (!j.ok) { if (j.gone) { say("Another admin page took over the live screen, or the connection dropped. Press Start again."); S.on = true; stop(); } return; }
+      if (!j.ok) {
+        if (j.gone) {
+          // Dropped (internet break) or another page took over. The screen computer rejoins; the admin page stops.
+          if (AUTO) { S.on = false; Object.keys(S.pcs).forEach(closePc); S.id = null; rejoin(); }
+          else { S.on = true; stop(); say("Another page took over the live screen (for example the screen computer), or the connection dropped. Press Start again if needed."); }
+        }
+        return;
+      }
       S.since = j.next;
       var want = {};
       (j.viewers || []).forEach(function (v) { want[v.id] = 1; S.names[v.id] = v.name; if (!S.pcs[v.id]) connect(v.id); });
@@ -79,6 +110,15 @@
       (j.msgs || []).forEach(handle);
       show();
     }).catch(function () {}).then(function () { if (S.on) setTimeout(poll, 1200); });
+  }
+  // Screen computer: join again with the same screen share (no new picker needed).
+  function rejoin() {
+    if (!S.stream || !S.stream.active) { S.stream = null; return later(5000, "Connection dropped."); }
+    say("Reconnecting…");
+    post({ action: "join", host: TOKEN }).then(function (j) {
+      if (!j.ok) return later(15000, j.error || "Couldn't reconnect.");
+      S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.on = true; show(); poll();
+    }).catch(function () { setTimeout(rejoin, 10000); say("No internet. Trying again in 10 seconds…"); });
   }
   function handle(m) {
     var p = S.pcs[m.from];

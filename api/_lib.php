@@ -125,6 +125,7 @@ function qa_settings(): array {
         'tvChartUrl'     => '',    // shared TradingView chart layout or profile link (read-only), shown under the hero chart
         'liveSchedule'   => [],    // upcoming sessions: [{id, at "Y-m-d\TH:i" UK time, title, note}]
         'liveSecret'     => '',   // signs the host link (created automatically)
+        'screenKeyVer'   => 1,    // "Show my TradingView" screen-computer keys: raising it cancels all old keys
         'liveMode'       => 'show',  // 'show' = host + invited speakers on camera; 'meeting' = everyone on camera
         'liveCap'        => 30,      // most people in the room at once
         'turnUrl'        => '',      // optional relay for strict networks, e.g. turn:relay.example.com:443
@@ -657,6 +658,17 @@ function qa_club_token_member(string $t): ?array {
     if (!is_array($d) || (int)($d['exp'] ?? 0) < time()) return null;
     $m = qa_club_member((string)($d['m'] ?? ''));
     return $m && ($m['status'] ?? '') === 'active' ? $m : null;
+}
+
+/** Key for the always-on screen computer (Admin → Live room → Automatic screen computer). Valid $days; cancelled by raising screenKeyVer. */
+function qa_screen_key(int $days = 365): string {
+    $v = (int)qa_settings()['screenKeyVer']; $exp = (string)(time() + $days * 86400);
+    return 'S' . $v . '.' . $exp . '.' . substr(hash_hmac('sha256', 'screen-host|' . $v . '|' . $exp, qa_live_secret()), 0, 40);
+}
+function qa_screen_key_ok(string $k): bool {
+    if (!preg_match('/^S(\d+)\.(\d+)\.([a-f0-9]{40})$/', $k, $m)) return false;
+    if ((int)$m[1] !== (int)qa_settings()['screenKeyVer'] || (int)$m[2] < time()) return false;
+    return hash_equals(substr(hash_hmac('sha256', 'screen-host|' . $m[1] . '|' . $m[2], qa_live_secret()), 0, 40), $m[3]);
 }
 
 /** Host link token, valid for $hours (made in the admin). */

@@ -528,6 +528,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             qa_update('settings', function (array $st) use ($url) { $st['tvChartUrl'] = $url; return $st; });
             flash($url !== '' ? 'Saved. The “Open my live chart on TradingView” button now shows under the chart on /stock-exchange.' : 'TradingView link removed.'); go('tab=live');
+        case 'live_screen_revoke':
+            qa_update('settings', function (array $st) { $st['screenKeyVer'] = (int)($st['screenKeyVer'] ?? 1) + 1; return $st; });
+            qa_update('myscreen', fn(array $r) => ['peers' => [], 'msgs' => [], 'seq' => 0, 'ended' => true, 'started' => time()]);
+            flash('All screen-computer launchers are cancelled and the live screen is stopped. Download a new launcher to start again.'); go('tab=live');
         case 'live_status':
             $on = ($_POST['on'] ?? '') === '1';
             qa_update('settings', function (array $st) use ($on) { $st['liveOn'] = $on; return $st; });
@@ -971,6 +975,49 @@ if (!logged_in()) {
 
 // ---- Logged in: layout -----------------------------------------------------
 $tab = (string)($_GET['tab'] ?? 'dashboard');
+// Launcher for the always-on screen computer: opens Chrome (own profile), the share page and TradingView,
+// and starts sharing the whole screen by itself. Contains a key for that computer only, never a password.
+if ($tab === 'live' && in_array($_GET['screenkit'] ?? '', ['mac', 'win'], true) && can('live')) {
+    $url = QA_SITE . '/admin/screen-host.html#key=' . qa_screen_key(365);
+    $flags = '--auto-select-desktop-capture-source="Entire screen" --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --no-first-run --no-default-browser-check';
+    if ($_GET['screenkit'] === 'mac') {
+        $sh = "#!/bin/bash\n# Qalb-E-Abbas: show my TradingView screen live on the website (always-on computer).\n"
+           . "# Double-click to start. To start by itself after a restart: System Settings > General > Login Items > + > choose this file.\n"
+           . "CH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\"\nPROFILE=\"\$HOME/QalbEAbbas-Screen-Chrome\"\n"
+           . "pkill -f \"user-data-dir=\$PROFILE\" 2>/dev/null; sleep 2\n"
+           . "pkill -f \"caffeinate -dimsu\" 2>/dev/null; nohup caffeinate -dimsu >/dev/null 2>&1 &   # keep the computer and the screen awake\n"
+           . "nohup \"\$CH\" --user-data-dir=\"\$PROFILE\" $flags --new-window \"$url\" >/dev/null 2>&1 &\n"
+           . "sleep 6\nnohup \"\$CH\" --user-data-dir=\"\$PROFILE\" --new-window --start-maximized \"https://www.tradingview.com/chart/\" >/dev/null 2>&1 &\n"
+           . "echo \"Started. Keep the TradingView window in front. You can close this window.\"\n";
+        // Inside a zip so the file stays runnable (double-click) after downloading.
+        $tmp = tempnam(sys_get_temp_dir(), 'qakit');
+        if (class_exists('ZipArchive') && ($zip = new ZipArchive())->open($tmp, ZipArchive::OVERWRITE) === true) {
+            $zip->addFromString('QalbEAbbas-Live-Screen.command', $sh);
+            $zip->setExternalAttributesName('QalbEAbbas-Live-Screen.command', ZipArchive::OPSYS_UNIX, (0100755 << 16));
+            $zip->close();
+            header('Content-Type: application/zip');
+            header('Content-Disposition: attachment; filename="QalbEAbbas-Live-Screen-Mac.zip"');
+            readfile($tmp); @unlink($tmp);
+        } else {
+            header('Content-Type: application/octet-stream');
+            header('Content-Disposition: attachment; filename="QalbEAbbas-Live-Screen.command"');
+            echo $sh;
+        }
+    } else {
+        header('Content-Type: application/octet-stream');
+        header('Content-Disposition: attachment; filename="QalbEAbbas-Live-Screen.bat"');
+        $bat = "@echo off\r\nREM Qalb-E-Abbas: show my TradingView screen live on the website (always-on computer).\r\n"
+             . "REM Double-click to start. To start by itself after a restart: press Win+R, type shell:startup, put this file in that folder.\r\n"
+             . "set \"CH=%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe\"\r\nif not exist \"%CH%\" set \"CH=%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe\"\r\n"
+             . "if not exist \"%CH%\" set \"CH=%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe\"\r\n"
+             . "set \"PROFILE=%USERPROFILE%\\QalbEAbbas-Screen-Chrome\"\r\n"
+             . "REM keep the computer and the screen awake while plugged in\r\npowercfg /change standby-timeout-ac 0\r\npowercfg /change monitor-timeout-ac 0\r\n"
+             . "start \"\" \"%CH%\" --user-data-dir=\"%PROFILE%\" $flags --new-window \"$url\"\r\n"
+             . "timeout /t 6 /nobreak >nul\r\nstart \"\" \"%CH%\" --user-data-dir=\"%PROFILE%\" --new-window --start-maximized \"https://www.tradingview.com/chart/\"\r\n";
+        echo $bat;
+    }
+    exit;
+}
 if ($tab === 'live' && isset($_GET['export']) && can('live')) {
     $sid = preg_replace('/[^a-f0-9]/', '', (string)($_GET['id'] ?? ''));
     $sess = null; foreach (qa_read('live-sessions') as $x) if (($x['id'] ?? '') === $sid) { $sess = $x; break; }
@@ -1640,7 +1687,13 @@ if ($tab === 'live') {
            . '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn--ghost" data-ss-tv>Open TradingView</button><button type="button" class="btn btn--primary" data-ss-start>' . icon('video') . 'Start showing my screen</button><button type="button" class="btn btn--ghost" data-ss-stop hidden>Stop</button></div>'
            . '<p class="muted" style="margin:0" data-ss-status>Works in Chrome or Edge on a computer. Up to 25 members can watch at once.</p>'
            . '<video data-ss-video muted playsinline autoplay hidden style="width:100%;max-height:340px;background:#0b1220;border-radius:10px"></video>'
-           . '</section><script src="/admin/screen-share.js?v=1" defer></script>';
+           . '<div class="stack" style="border-top:1px solid #e5e7eb;padding-top:14px"><h3 style="margin:0">Automatic: keep it live all day</h3>'
+           . '<p class="muted" style="margin:0">Use a computer that stays on (a spare laptop, mini PC or a cloud Windows computer). The launcher opens Chrome, opens TradingView and starts sharing by itself: no clicks, reconnects by itself, and you get an email if it stops. You can close this admin page and your own laptop.</p>'
+           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>On that computer, download the launcher below and double-click it. (Mac: open the downloaded zip, then right-click the file → Open the first time, and allow Chrome under System Settings → Privacy &amp; Security → Screen Recording.)</li><li>In the TradingView window that opens, log in once with your account. TradingView keeps you logged in.</li><li>Keep TradingView in front, full screen. Members see exactly that screen.</li><li>To start by itself after a restart: Mac → Login Items, Windows → the <b>shell:startup</b> folder.</li></ol>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/admin/?tab=live&screenkit=mac">Download launcher (Mac)</a><a class="btn btn--ghost" href="/admin/?tab=live&screenkit=win">Download launcher (Windows)</a></div>'
+           . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_revoke"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Cancel every launcher you downloaded and stop the live screen?\')">Cancel all launchers (if a file was lost or shared)</button></form>'
+           . '<p class="muted" style="margin:0"><small>The launcher holds a private key for showing the screen only (no passwords). It works for 1 year. Keep it on that computer.</small></p></div>'
+           . '</section><script src="/admin/screen-share.js?v=2" defer></script>';
 
         echo '<div class="grid2">';
         // go live

@@ -789,19 +789,22 @@
       say("Connecting to the live screen…");
       post({ action: "join", club: t }).then(function (j) {
         if (!S.open) { if (j.ok) { S.id = j.id; S.secret = j.secret; leave(); } return; }
-        if (!j.ok) return j.signin ? showLock(j.error) : say(j.error || "The live screen isn't on right now.");
+        if (!j.ok) { if (j.signin) return showLock(j.error); if (S.tries) return gone(10000); return say(j.error || "The live screen isn't on right now."); }
         S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.host = j.hostId;
         if (pro) pro.hidden = true;
         poll();
       }).catch(function () { say("Couldn't connect. Please check your internet and try again."); });
     }
-    function gone() {
-      S.id = null; closePc(); video.hidden = true;
-      fetch(API, { headers: { Accept: "application/json" }, cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
-        if (!S.open) return;
-        if (j && j.live && S.tries++ < 5) { say("Reconnecting…"); setTimeout(function () { if (S.open && !S.id) join(); }, 1500); }
+    // Lost the connection: join again when the screen is back (it may pause for a minute after an internet break).
+    function gone(waited) {
+      waited = waited || 0;
+      if (!waited) { S.id = null; closePc(); video.hidden = true; }
+      fetch(API, { headers: { Accept: "application/json" }, cache: "no-store" }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (j) {
+        if (!S.open || S.id) return;
+        if (j && j.live && S.tries++ < 8) { say("Reconnecting…"); setTimeout(function () { if (S.open && !S.id) join(); }, 1500); }
+        else if (waited < 120000) { say("The live screen paused. Waiting for it to come back…"); setTimeout(function () { gone(waited + 10000); }, 10000); }
         else { say("The live screen has ended. Back to the chart in a moment."); setTimeout(function () { if (S.open && !S.id) closePanel(); }, 4000); }
-      }).catch(function () { say("Connection lost. Press Back to chart, then Watch again."); });
+      });
     }
     function poll() {
       var me = S.id; if (!me) return;

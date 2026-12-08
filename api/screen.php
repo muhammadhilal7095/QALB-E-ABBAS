@@ -35,6 +35,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         if ((int)($p['seen'] ?? 0) < time() - LR_GONE) continue;
         if (!empty($p['host'])) $live = true; else $n++;
     }
+    // The automatic screen computer stopped without pressing Stop (power cut, internet, Chrome closed): email the team once.
+    if (!$live && !empty($room['auto']) && empty($room['alerted']) && (int)($room['hostSeen'] ?? 0) < time() - 90) {
+        $send = false;
+        qa_update(SC_STORE, function (array $r) use (&$send) { if (!empty($r['auto']) && empty($r['alerted'])) { $r['alerted'] = true; $send = true; } return $r; });
+        if ($send) qa_notify('Your live TradingView screen has stopped', "The automatic screen computer stopped sharing your TradingView screen to /stock-exchange at about "
+            . (new DateTimeImmutable('@' . (int)($room['hostSeen'] ?? time())))->setTimezone(new DateTimeZone('Europe/London'))->format('H:i, j M') . " (UK time).\n\n"
+            . "Please check that computer: it should be switched on, connected to the internet, and Chrome should be open. "
+            . "Double-click the Qalb-E-Abbas screen launcher on it to start again.\n\n" . QA_SITE . "/admin/?tab=live\n");
+    }
     qa_json(200, ['ok' => true, 'live' => $live, 'viewers' => $n]);
 }
 
@@ -45,17 +54,19 @@ $action = (string)($b['action'] ?? '');
 
 if ($action === 'join') {
     qa_rate_limit('screen-join', 30, 600);
-    $isHost = qa_live_host_ok((string)($b['host'] ?? ''));
+    $isAuto = qa_screen_key_ok((string)($b['host'] ?? ''));
+    $isHost = $isAuto || qa_live_host_ok((string)($b['host'] ?? ''));
     $member = $isHost ? null : qa_club_token_member((string)($b['club'] ?? ''));
     if (!$isHost && !$member) qa_json(403, ['ok' => false, 'signin' => true, 'error' => 'Please sign in with your Stock Market Club Member ID to watch.']);
     $secret = bin2hex(random_bytes(16)); $id = bin2hex(random_bytes(6));
     $err = null; $hostId = null; $since = 0;
-    qa_update(SC_STORE, function (array $room) use (&$err, &$hostId, &$since, $isHost, $member, $secret, $id) {
+    qa_update(SC_STORE, function (array $room) use (&$err, &$hostId, &$since, $isHost, $isAuto, $member, $secret, $id) {
         if (!isset($room['peers'])) $room = sc_fresh();
         lr_sweep($room);
         if ($isHost) {
             // One host at a time: a new admin tab takes over and everyone reconnects to it.
             $room = sc_fresh();
+            $room['auto'] = $isAuto; $room['hostSeen'] = time();
         } else {
             if (!sc_host($room)) { $err = 'The live screen is off right now.'; return $room; }
             if (count($room['peers']) > SC_CAP) { $err = 'The live screen is full right now. Please try again in a few minutes.'; return $room; }
@@ -77,7 +88,7 @@ if ($action === 'poll') {
     $me = sc_me($room, $b);
     if ((int)$me['seen'] < time() - 4) {
         $room = qa_update(SC_STORE, function (array $r) use ($me) {
-            if (isset($r['peers'][$me['id']])) $r['peers'][$me['id']]['seen'] = time();
+            if (isset($r['peers'][$me['id']])) { $r['peers'][$me['id']]['seen'] = time(); if (!empty($me['host'])) $r['hostSeen'] = time(); }
             lr_sweep($r);
             return $r;
         });

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Live screen computer | Qalb-E-Abbas</title>
+  <style>
+    body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: #0b1220; color: #e2e8f0; }
+    main { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; color: #fff; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #334155; color: #fff; font-size: .8rem; font-weight: 700; vertical-align: middle; }
+    .badge--green { background: #16a34a; }
+    p { margin: 0 0 14px; color: #cbd5e1; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+    button { padding: 10px 18px; border-radius: 10px; border: 1px solid #475569; background: #1e293b; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button.primary { background: #2563eb; border-color: #2563eb; }
+    [hidden] { display: none !important; }
+    video { width: 100%; max-height: 300px; background: #000; border-radius: 10px; }
+    .status { padding: 12px 14px; border-radius: 10px; background: #111c33; border: 1px solid #1e3a8a; color: #fff; }
+    small { color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <main>
+    <section data-ss data-ss-auto>
+      <h1>Live screen computer <span class="badge" data-ss-badge>Off</span></h1>
+      <p>This window shares this computer's screen to members on qalbeabbas.com/stock-exchange. Keep the <b>TradingView</b> window in front, full screen. Members see exactly what is on this screen.</p>
+      <p class="status" data-ss-status>Starting…</p>
+      <div class="row"><button type="button" class="primary" data-ss-start>Start sharing</button><button type="button" data-ss-stop hidden>Stop</button></div>
+      <video data-ss-video muted playsinline autoplay hidden></video>
+      <p><small>It starts again by itself after an internet break, and the team gets an email if it stops. Don't close this window. To stop for the day, press Stop.</small></p>
+    </section>
+  </main>
+  <script src="/admin/screen-share.js?v=2"></script>
+</body>
+</html>

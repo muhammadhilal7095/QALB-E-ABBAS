@@ -11,6 +11,10 @@
   var TOKEN = box.getAttribute("data-ss-token") || (location.hash.match(/key=([A-Za-z0-9.]+)/) || [])[1] || "";
   var AUTO = box.hasAttribute("data-ss-auto");   // start by itself, and start again after any problem
   var retry = null, lock = null;
+  // Timers from a worker: they keep running when this page is hidden behind the TradingView window.
+  var tickW = null, tickN = 0, ticks = {};
+  try { tickW = new Worker("/admin/screen-tick.js"); tickW.onmessage = function (e) { var f = ticks[e.data.id]; delete ticks[e.data.id]; if (f) f(); }; } catch (e) { tickW = null; }
+  function wait(fn, ms) { if (!tickW) return setTimeout(fn, ms); var id = ++tickN; ticks[id] = fn; tickW.postMessage({ id: id, ms: ms }); return id; }
   var $ = function (s) { return box.querySelector(s); };
   var startBtn = $("[data-ss-start]"), stopBtn = $("[data-ss-stop]"), video = $("[data-ss-video]"), status = $("[data-ss-status]"), badge = $("[data-ss-badge]");
   var S = { id: null, secret: null, since: 0, ice: [], stream: null, pcs: {}, on: false, names: {} };
@@ -35,14 +39,14 @@
 
   function later(ms, why) {
     if (!AUTO) return;
-    clearTimeout(retry);
     say(why + " Trying again in " + Math.round(ms / 1000) + " seconds…");
-    retry = setTimeout(start, ms);
+    var mine = retry = {};
+    wait(function () { if (retry === mine) start(); }, ms);
   }
   function awake() { try { if (navigator.wakeLock && !lock) navigator.wakeLock.request("screen").then(function (l) { lock = l; l.addEventListener("release", function () { lock = null; }); }).catch(function () {}); } catch (e) { /* not supported */ } }
   startBtn.addEventListener("click", start);
   function start() {
-    clearTimeout(retry);
+    retry = null;
     if (S.on) return;
     if (!TOKEN) { say("This link has no key. Download the launcher again from Admin → Live room."); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || !window.RTCPeerConnection) { say("This browser can't share the screen. Please use Chrome or Edge on a computer."); return; }
@@ -64,16 +68,18 @@
       .catch(function (e) {
         if (S.stream) S.stream.getTracks().forEach(function (t) { t.stop(); });
         S.stream = null; video.hidden = true; S.on = false;
+        // Opened without the launcher: Chrome needs one click on Start sharing (then it keeps going by itself).
+        if (e && e.name === "InvalidStateError") { say("Press “Start sharing” once and choose Entire screen → Share. After that it keeps going by itself."); return; }
         var msg = e && e.name === "NotAllowedError" ? "Sharing was cancelled or not allowed." + (AUTO ? " On a Mac, allow Chrome in System Settings → Privacy & Security → Screen Recording." : " Press Start again and choose the TradingView window.") : (e && e.message) || "Couldn't start sharing.";
         if (AUTO) later(30000, msg); else say(msg);
       })
       .then(function () { startBtn.disabled = false; });
   }
-  stopBtn.addEventListener("click", function () { AUTO = false; clearTimeout(retry); stop(); });
+  stopBtn.addEventListener("click", function () { AUTO = false; retry = null; stop(); });
   // Screen computer: start as soon as the page opens; if the screen sharing ends by itself, start it again.
   if (AUTO) {
     document.addEventListener("visibilitychange", function () { if (!document.hidden) awake(); });
-    setTimeout(start, 1500);
+    wait(start, 1500);
   }
 
   // Screen computer: say nothing when the window closes, so the team gets the "stopped" email.
@@ -109,7 +115,7 @@
       Object.keys(S.pcs).forEach(function (id) { if (!want[id]) closePc(id); });
       (j.msgs || []).forEach(handle);
       show();
-    }).catch(function () {}).then(function () { if (S.on) setTimeout(poll, 1200); });
+    }).catch(function () {}).then(function () { if (S.on) wait(poll, 1200); });
   }
   // Screen computer: join again with the same screen share (no new picker needed).
   function rejoin() {
@@ -118,7 +124,7 @@
     post({ action: "join", host: TOKEN }).then(function (j) {
       if (!j.ok) return later(15000, j.error || "Couldn't reconnect.");
       S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.on = true; show(); poll();
-    }).catch(function () { setTimeout(rejoin, 10000); say("No internet. Trying again in 10 seconds…"); });
+    }).catch(function () { wait(rejoin, 10000); say("No internet. Trying again in 10 seconds…"); });
   }
   function handle(m) {
     var p = S.pcs[m.from];

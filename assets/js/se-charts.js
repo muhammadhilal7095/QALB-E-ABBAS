@@ -749,7 +749,7 @@
     if (!box || !cta || !window.fetch) return;
     var API = "/api/screen.php", KEY = "qaClubAccess", noop = function () {};
     var q = function (s) { return box.querySelector(s); };
-    var video = q("[data-ms-video]"), msg = q("[data-ms-msg]"), lock = q("[data-ms-lock]"), stage = q("[data-ms-stage]");
+    var video = q("[data-ms-video]"), msg = q("[data-ms-msg]"), lock = q("[data-ms-lock]"), stage = q("[data-ms-stage]"), paused = q("[data-ms-paused]");
     var pro = document.querySelector("[data-pro]"), dlg = document.querySelector("[data-acc-dialog]");
     var S = { open: false, id: null, secret: null, since: 0, ice: [], host: null, pc: null, pend: [], tries: 0 };
     var post = function (o) {
@@ -787,10 +787,10 @@
       if (!t) return showLock();
       if (!window.RTCPeerConnection) return say("Your browser can't show live video. Please use the latest Chrome, Edge, Safari or Firefox.");
       say("Connecting to the live screen…");
-      post({ action: "join", club: t }).then(function (j) {
+      post({ action: "join", dest: "stock", club: t }).then(function (j) {
         if (!S.open) { if (j.ok) { S.id = j.id; S.secret = j.secret; leave(); } return; }
         if (!j.ok) { if (j.signin) return showLock(j.error); if (S.tries) return gone(10000); return say(j.error || "The live screen isn't on right now."); }
-        S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.host = j.hostId;
+        S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.host = j.hostId; paused.hidden = !j.paused;
         if (pro) pro.hidden = true;
         poll();
       }).catch(function () { say("Couldn't connect. Please check your internet and try again."); });
@@ -798,7 +798,7 @@
     // Lost the connection: join again when the screen is back (it may pause for a minute after an internet break).
     function gone(waited) {
       waited = waited || 0;
-      if (!waited) { S.id = null; closePc(); video.hidden = true; }
+      if (!waited) { S.id = null; closePc(); video.hidden = true; paused.hidden = true; }
       fetch(API, { headers: { Accept: "application/json" }, cache: "no-store" }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (j) {
         if (!S.open || S.id) return;
         if (j && j.live && S.tries++ < 8) { say("Reconnecting…"); setTimeout(function () { if (S.open && !S.id) join(); }, 1500); }
@@ -811,7 +811,7 @@
       post(auth({ action: "poll", since: S.since })).then(function (j) {
         if (S.id !== me) return;
         if (!j.ok) { if (j.gone) gone(); return; }
-        S.since = j.next;
+        S.since = j.next; paused.hidden = !j.paused;
         if (!j.hostId) return gone();
         if (j.hostId !== S.host) { S.host = j.hostId; closePc(); }
         (j.msgs || []).forEach(handle);

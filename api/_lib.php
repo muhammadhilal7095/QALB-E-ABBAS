@@ -125,6 +125,10 @@ function qa_settings(): array {
         'tvChartUrl'     => '',    // shared TradingView chart layout or profile link (read-only), shown under the hero chart
         'liveSchedule'   => [],    // upcoming sessions: [{id, at "Y-m-d\TH:i" UK time, title, note}]
         'liveSecret'     => '',   // signs the host link (created automatically)
+        'screenOff'      => false, // Admin → Live room → Broadcast: stopped (the screen computer waits until Start)
+        'screenPaused'   => false, // paused: members see "Paused, back shortly"
+        'screenRestartAt'=> 0,     // last "Restart" press: the screen computer reconnects everyone
+        'screenDests'    => [],    // where the live screen is shown besides /stock-exchange: [{id, name, kind: page|site, where, access: members|everyone, on}]
         'screenKeyVer'   => 1,    // "Show my TradingView" screen-computer keys: raising it cancels all old keys
         'liveMode'       => 'show',  // 'show' = host + invited speakers on camera; 'meeting' = everyone on camera
         'liveCap'        => 30,      // most people in the room at once

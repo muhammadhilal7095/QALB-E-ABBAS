@@ -28,8 +28,8 @@
   function say(t) { status.textContent = t; }
   function show() {
     var n = Object.keys(S.pcs).length, names = Object.keys(S.pcs).map(function (id) { return S.names[id]; }).filter(Boolean);
-    badge.textContent = S.on ? "Live" : "Off"; badge.className = "badge" + (S.on ? " badge--green" : "");
-    if (S.on) say((n ? n + (n === 1 ? " member is" : " members are") + " watching" + (names.length ? ": " + names.slice(0, 8).join(", ") + (names.length > 8 ? " …" : "") : "") : "You're live. Waiting for members to open /stock-exchange…") + " Keep this page open.");
+    badge.textContent = !S.on ? "Off" : S.paused ? "Paused" : "Live"; badge.className = "badge" + (S.on ? " badge--green" : "");
+    if (S.on) say((n ? n + (n === 1 ? " person is" : " people are") + " watching" + (names.length ? ": " + names.slice(0, 8).join(", ") + (names.length > 8 ? " …" : "") : "") : "You're live. Waiting for viewers…") + " Keep this page open.");
   }
 
   var tv = $("[data-ss-tv]");
@@ -41,7 +41,8 @@
     if (!AUTO) return;
     say(why + " Trying again in " + Math.round(ms / 1000) + " seconds…");
     var mine = retry = {};
-    wait(function () { if (retry === mine) start(); }, ms);
+    // Still sharing (only the connection dropped or broadcasting was stopped in the admin): join again, no new picker.
+    wait(function () { if (retry === mine) { if (S.stream && S.stream.active && !S.on) rejoin(); else start(); } }, ms);
   }
   function awake() { try { if (navigator.wakeLock && !lock) navigator.wakeLock.request("screen").then(function (l) { lock = l; l.addEventListener("release", function () { lock = null; }); }).catch(function () {}); } catch (e) { /* not supported */ } }
   startBtn.addEventListener("click", start);
@@ -59,8 +60,8 @@
         S.stream = stream; video.srcObject = stream; video.hidden = false;
         say("Connecting…");
         return post({ action: "join", host: TOKEN }).then(function (j) {
-          if (!j.ok) throw new Error(j.error || "Couldn't start. Please reload this page and try again.");
-          S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.on = true;
+          if (!j.ok) { var er = new Error(j.error || "Couldn't start. Please reload this page and try again."); er.off = !!j.off; throw er; }
+          S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.on = true; S.restartAt = j.restartAt || 0; pause(!!j.paused);
           startBtn.hidden = true; stopBtn.hidden = false; show(); poll(); awake();
           window.addEventListener("pagehide", beacon);
         });
@@ -71,7 +72,7 @@
         // Opened without the launcher: Chrome needs one click on Start sharing (then it keeps going by itself).
         if (e && e.name === "InvalidStateError") { say("Press “Start sharing” once and choose Entire screen → Share. After that it keeps going by itself."); return; }
         var msg = e && e.name === "NotAllowedError" ? "Sharing was cancelled or not allowed." + (AUTO ? " On a Mac, allow Chrome in System Settings → Privacy & Security → Screen Recording." : " Press Start again and choose the TradingView window.") : (e && e.message) || "Couldn't start sharing.";
-        if (AUTO) later(30000, msg); else say(msg);
+        if (AUTO) { if (!e.off) report(msg); later(e.off ? 20000 : 30000, msg); } else say(msg);
       })
       .then(function () { startBtn.disabled = false; });
   }
@@ -105,11 +106,14 @@
         if (j.gone) {
           // Dropped (internet break) or another page took over. The screen computer rejoins; the admin page stops.
           if (AUTO) { S.on = false; Object.keys(S.pcs).forEach(closePc); S.id = null; rejoin(); }
-          else { S.on = true; stop(); say("Another page took over the live screen (for example the screen computer), or the connection dropped. Press Start again if needed."); }
+          else { S.on = true; stop(); say(j.off ? "Broadcasting was stopped in the admin (Broadcast → Stop). Press Start there, then Start here." : "Another page took over the live screen (for example the screen computer), or the connection dropped. Press Start again if needed."); }
         }
         return;
       }
       S.since = j.next;
+      pause(!!j.paused);
+      // "Restart" pressed in the admin: connect everyone again.
+      if (j.restartAt && j.restartAt !== S.restartAt) { S.restartAt = j.restartAt; Object.keys(S.pcs).forEach(closePc); }
       var want = {};
       (j.viewers || []).forEach(function (v) { want[v.id] = 1; S.names[v.id] = v.name; if (!S.pcs[v.id]) connect(v.id); });
       Object.keys(S.pcs).forEach(function (id) { if (!want[id]) closePc(id); });
@@ -122,10 +126,18 @@
     if (!S.stream || !S.stream.active) { S.stream = null; return later(5000, "Connection dropped."); }
     say("Reconnecting…");
     post({ action: "join", host: TOKEN }).then(function (j) {
-      if (!j.ok) return later(15000, j.error || "Couldn't reconnect.");
-      S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.on = true; show(); poll();
+      if (!j.ok) { if (!j.off) report(j.error || "Couldn't reconnect."); return later(j.off ? 20000 : 15000, j.error || "Couldn't reconnect."); }
+      S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.on = true; S.restartAt = j.restartAt || 0; pause(!!j.paused); show(); poll();
     }).catch(function () { wait(rejoin, 10000); say("No internet. Trying again in 10 seconds…"); });
   }
+  // Pause from the admin: members see "Paused" and no picture is sent.
+  function pause(p) {
+    S.paused = p;
+    if (S.stream) S.stream.getVideoTracks().forEach(function (t) { t.enabled = !p; });
+    badge.textContent = !S.on ? "Off" : p ? "Paused" : "Live";
+  }
+  // Problems on the screen computer go to Admin → Live room → Broadcast log.
+  function report(text) { post({ action: "log", host: TOKEN, text: String(text).slice(0, 240) }).catch(function () {}); }
   function handle(m) {
     var p = S.pcs[m.from];
     if (m.type === "answer" && p && p.pc.signalingState === "have-local-offer") p.pc.setRemoteDescription(m.data).then(function () { p.ice.splice(0).forEach(function (c) { p.pc.addIceCandidate(c).catch(function () {}); }); }).catch(function () {});

@@ -7352,6 +7352,8 @@ body.lv-incall { overflow: hidden; }
 .se-ms__stage:fullscreen { aspect-ratio: auto; }
 .se-ms__stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #05080F; }
 .se-ms__stage video[hidden], .se-ms__msg[hidden], .se-ms__lock[hidden] { display: none; }
+.se-ms__paused { position: absolute; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(5, 8, 15, .82); color: #fff; font-weight: 600; text-align: center; }
+.se-ms__paused[hidden] { display: none; }
 .se-ms__msg { position: relative; margin: 0; padding: 0 20px; color: #CBD5E1; text-align: center; }
 .se-ms__lock { position: relative; box-sizing: border-box; width: 100%; max-width: 440px; padding: 20px; text-align: center; color: #E2E8F0; }
 .se-ms__lock b { display: block; margin-bottom: 6px; font-size: 1.15rem; color: #fff; }

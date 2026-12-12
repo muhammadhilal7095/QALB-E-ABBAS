@@ -16,9 +16,7 @@ header('X-Robots-Tag: noindex, nofollow');
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: same-origin');
-$tvFrame = (string)(qa_read('screen-agent')['viewUrl'] ?? '');
-$tvFrame = preg_match('#^https://[a-z0-9.-]+:6443/$#', $tvFrame) ? ' ' . rtrim($tvFrame, '/') : '';
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com" . $tvFrame . "; form-action 'self'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src https://www.youtube-nocookie.com https://player.vimeo.com; form-action 'self'; frame-ancestors 'none'");
 
 $https = (($_SERVER['HTTPS'] ?? '') !== '' && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 session_name('qa_admin');
@@ -531,18 +529,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             qa_update('settings', function (array $st) use ($url) { $st['tvChartUrl'] = $url; return $st; });
             flash($url !== '' ? 'Saved. The “Open my live chart on TradingView” button now shows under the chart on /stock-exchange.' : 'TradingView link removed.'); go('tab=live');
-        case 'live_tvsrv':
-            $op = (string)($_POST['op'] ?? '');
-            qa_update('screen-agent', function (array $a) use ($op) {
-                if ($op === 'open') $a['viewUntil'] = time() + 1800;
-                if ($op === 'close') { $a['viewUntil'] = 0; }
-                if ($op === 'restart') $a['restartAt'] = time();
-                return $a;
-            });
-            if ($op === 'restart') sc_log('restart', 'Restart of the TradingView browser on the screen server, from the admin.');
-            flash(['open' => 'Opening your TradingView screen… it appears below in a few seconds.', 'close' => 'Closed. Your TradingView keeps running on the server and on the website.',
-                'restart' => 'Restarting the TradingView browser on your server (about 30 seconds).'][$op] ?? 'Done.');
-            go('tab=live#tradingview');
         case 'live_screen_ctl':
             $op = (string)($_POST['op'] ?? '');
             $msgs = ['start' => 'Broadcasting is on. The screen computer starts sharing within about 20 seconds (it must be switched on with the screen-computer link open).',
@@ -1704,58 +1690,24 @@ if ($tab === 'live') {
         if (!empty($room['locked']) && $people) $tips[] = 'The room is <b>locked</b>: new viewers can\'t join.';
         if ($tips) echo '<div class="notice">' . icon('warn') . '<ul><li>' . implode('</li><li>', $tips) . '</li></ul></div>';
 
-        // TradingView on the screen server: open the server's screen inside the admin to log in / change the chart.
-        $ag = qa_read('screen-agent');
-        $agOn = (int)($ag['seen'] ?? 0) >= time() - 40;
-        $viewWanted = (int)($ag['viewUntil'] ?? 0) > time();
-        $viewReady = $viewWanted && !empty($ag['viewUrl']) && (int)($ag['viewAt'] ?? 0) >= (int)($ag['viewUntil'] ?? 0) - 1800 - 5;
-        $tvf = function (string $op, string $label, string $cls = 'btn btn--ghost') { return '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_tvsrv"><input type="hidden" name="op" value="' . $op . '"><button class="' . $cls . '">' . h($label) . '</button></form>'; };
-        echo '<section class="card stack" id="tradingview" style="margin-bottom:20px"><div class="card__head"><h2>TradingView</h2>'
-           . ($agOn ? '<span class="badge badge--green">Server online</span>' : (!empty($ag['seen']) ? '<span class="badge badge--red">Server offline</span>' : '<span class="badge">Not set up</span>')) . '</div>';
-        if (empty($ag['seen'])) {
-            echo '<p class="muted" style="margin:0">Your TradingView runs on your own server and shows live on the website. Set up the server once with the command under <b>Your own cloud screen server</b> below (run it again if you set it up before 10 Dec 2026). Then log in to TradingView right here.</p>';
-        } else {
-            echo '<p class="muted" style="margin:0">Server last checked in ' . h($fmt((int)$ag['seen'], 'H:i:s')) . ' · TradingView browser: <b>' . h(($ag['browser'] ?? '') === 'active' ? 'running' : ($ag['browser'] ?: 'unknown')) . '</b> · Website: <b>' . ($scHostLive = (bool)array_filter((array)(qa_read(SC_STORE)['peers'] ?? []), fn($p) => !empty($p['host']) && (int)($p['seen'] ?? 0) >= time() - LR_GONE) ? 'live' : 'not live') . '</b></p>';
-            if (!$viewWanted) {
-                echo '<p style="margin:0">Press <b>Open TradingView here</b> to see your server\'s TradingView inside this page: log in with your TradingView email and password, pick your chart and indicators. Whatever you set here is what members see live on the website.</p>'
-                   . '<div style="display:flex;gap:8px;flex-wrap:wrap">' . $tvf('open', 'Open TradingView here', 'btn btn--primary') . $tvf('restart', 'Restart TradingView browser') . '<a class="btn btn--ghost" href="/stock-exchange#live-chart" target="_blank" rel="noopener">See it on the website</a></div>';
-            } elseif (!$viewReady) {
-                echo '<p style="margin:0"><b>Opening your TradingView screen…</b> ' . ($agOn ? 'This takes about 10 seconds.' : 'Your server is offline, so it can\'t open. Check that the server is switched on.') . '</p>'
-                   . '<div>' . $tvf('close', 'Cancel') . '</div><script>setTimeout(function(){location.reload()},4000)</script>';
-            } else {
-                $src = $ag['viewUrl'] . '?autoconnect=true&resize=scale&reconnect=true&show_dot=true&password=' . rawurlencode((string)$ag['viewPass']);
-                echo '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' . $tvf('close', 'Close (keeps running)', 'btn btn--primary') . $tvf('restart', 'Restart TradingView browser')
-                   . (!empty($ag['trusted']) ? '<button type="button" class="btn btn--ghost" onclick="var f=document.getElementById(\'tv-screen\');(f.requestFullscreen||f.webkitRequestFullscreen).call(f)">Full screen</button>' : '') . '<span class="muted"><small>Closes by itself after 30 minutes.</small></span></div>';
-                if (!empty($ag['trusted'])) echo '<iframe id="tv-screen" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen src="' . h($src) . '" title="Your TradingView on your server" style="width:100%;height:min(78vh,760px);border:0;border-radius:12px;background:#000"></iframe>'
-                   . '<p class="muted" style="margin:0"><small>Click inside to use it: Sign in at the top right of TradingView. Your TradingView password goes to TradingView on your server; this website does not keep it.</small></p>';
-                else echo '<div class="notice" style="margin:0">' . icon('warn') . '<div>Your server has no secure certificate yet, so the screen can\'t open inside this page. Run the setup command again on the server (port 80 must be open for the certificate), then press <b>Open TradingView here</b> again.</div></div>';
-            }
-        }
-        echo '</section>';
-
-        // "Show my TradingView": screen share of the admin's own TradingView window to signed-in club members on /stock-exchange.
-        echo '<section class="card stack ss" data-ss data-ss-token="' . h(qa_live_host_token(12)) . '" style="margin-bottom:20px">'
-           . '<div class="card__head"><h2>Show my TradingView on the website</h2><span class="badge" data-ss-badge>Off</span></div>'
-           . '<p class="muted" style="margin:0">Your own TradingView Pro screen, live on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a> for signed-in Stock Market Club members (any plan). Visitors stay on your website. Free visitors see a “members only” notice. Your TradingView password is never entered here: you log in on TradingView itself and the website shows a live picture of that window.</p>'
-           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Have TradingView open in a Chrome tab on this computer, logged in, with your chart. (To do everything inside this page instead, use the <b>TradingView</b> card above.)</li><li>Press <b>Start showing my screen</b>. In the box that opens choose <b>Chrome Tab</b> or <b>Window</b> → TradingView → <b>Share</b>.</li><li>Done: it is live on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a>. Keep this admin page open; press <b>Stop</b> to end.</li></ol>'
-           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn--primary" data-ss-start>' . icon('video') . 'Start showing my screen</button><a class="btn btn--ghost" href="/stock-exchange#live-chart" target="_blank" rel="noopener" data-ss-view hidden>See it on the website</a><button type="button" class="btn btn--ghost" data-ss-stop hidden>Stop</button></div>'
-           . '<p class="muted" style="margin:0" data-ss-status>Works in Chrome or Edge on a computer. Up to 25 members can watch at once.</p>'
-           . '<video data-ss-video muted playsinline autoplay hidden style="width:100%;max-height:340px;background:#0b1220;border-radius:10px"></video>'
-           . '<div class="stack" style="border-top:1px solid #e5e7eb;padding-top:14px"><h3 style="margin:0">Keep it live all day from another computer</h3>'
-           . '<p class="muted" style="margin:0">On a computer that stays on, open this link in Chrome, log in to TradingView in another Chrome window, then press <b>Start sharing</b> once and choose the TradingView window (or Entire screen) → <b>Share</b>. After that it keeps going by itself and reconnects after internet breaks; you get an email if it stops. Only after that computer or Chrome restarts you press Start sharing once again.</p>'
+        // "Share my screen": the admin's own screen (TradingView or anything else) live to signed-in club members on /stock-exchange.
+        echo '<style>.ss-stage{position:relative;aspect-ratio:16/9;width:100%;max-height:70vh;background:#0b1220;border-radius:12px;overflow:hidden;display:grid;place-items:center}'
+           . '.ss-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0b1220}'
+           . '.ss-stage__ph{display:grid;justify-items:center;gap:12px;padding:20px;text-align:center;color:#cbd5e1}.ss-stage__ph b{color:#fff;font-size:1.15rem}'
+           . '.ss-stage video:not([hidden])~.ss-stage__ph{display:none}.ss-stage .btn{font-size:1.05rem;padding:14px 26px}</style>'
+           . '<section class="card stack ss" data-ss data-ss-token="' . h(qa_live_host_token(12)) . '" style="margin-bottom:20px">'
+           . '<div class="card__head"><h2>Share my screen</h2><span class="badge" data-ss-badge>Off</span></div>'
+           . '<div class="ss-stage"><video data-ss-video muted playsinline autoplay hidden></video>'
+           . '<div class="ss-stage__ph"><b>Your shared screen shows here</b><span>Press the button, choose a tab, window or your entire screen, then <b style="font-size:inherit">Share</b>.</span>'
+           . '<button type="button" class="btn btn--primary" data-ss-start>' . icon('video') . 'Share my screen</button></div></div>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn--primary" data-ss-stop hidden>Stop sharing</button><a class="btn btn--ghost" href="/stock-exchange#live-chart" target="_blank" rel="noopener" data-ss-view hidden>See it on the website</a>'
+           . '<p class="muted" style="margin:0" data-ss-status>Members watch it live on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a> (signed-in Stock Market Club members, up to 25 at once). Keep this page open while sharing. Chrome or Edge on a computer.</p></div>'
+           . '<details style="border-top:1px solid #e5e7eb;padding-top:12px"><summary style="cursor:pointer;font-weight:600">Share from another computer that stays on</summary><div class="stack" style="margin-top:10px">'
+                     . '<p class="muted" style="margin:0">On a computer that stays on, open this link in Chrome, log in to TradingView in another Chrome window, then press <b>Start sharing</b> once and choose the TradingView window (or Entire screen) → <b>Share</b>. After that it keeps going by itself and reconnects after internet breaks; you get an email if it stops. Only after that computer or Chrome restarts you press Start sharing once again.</p>'
            . '<div style="display:flex;gap:8px;flex-wrap:wrap"><input readonly value="' . h(QA_SITE . '/admin/screen-host#key=' . qa_screen_key(365)) . '" style="flex:1;min-width:240px" onclick="this.select()" aria-label="Screen computer link">'
            . '<button type="button" class="btn btn--primary btn--sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'Link copied\'})">Copy link</button></div>'
            . '<small class="muted">Private link (works 1 year, no passwords in it): anyone with it can show their screen on your website. Don\'t share it.</small>'
-           . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_revoke"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Cancel every screen-computer link and setup command, and stop the live screen?\')">Cancel all links (if one was lost or shared)</button></form></div>'
-           . '<div class="stack" style="border-top:1px solid #e5e7eb;padding-top:14px"><h3 style="margin:0">Your own cloud screen server: 24/7, your computer can be off</h3>'
-           . '<p class="muted" style="margin:0">Your own virtual computer in the cloud: a virtual screen with Chrome and TradingView that shares itself to your website day and night, and starts again by itself after any restart. It needs a small cloud server: <b>Oracle Cloud “Always Free”</b> (free) or e.g. <b>Hetzner CX22</b> (about €4 a month). Choose <b>Ubuntu 24.04</b>, at least 2 GB memory.</p>'
-           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Create the server and open its console (Hetzner: “Console” button; Oracle: Cloud Shell or SSH).</li>'
-           . '<li>Paste this command and press Enter. It installs everything in about 3 minutes:</li></ol>'
-           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><input readonly value="' . h('curl -fsSL "' . QA_SITE . '/api/screen-setup.php?k=' . qa_screen_key(365) . '" | sudo bash') . '" style="flex:1;min-width:240px;font-family:monospace;font-size:12px" onclick="this.select()" aria-label="Setup command">'
-           . '<button type="button" class="btn btn--primary btn--sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'Command copied\'})">Copy command</button></div>'
-           . '<ol class="muted" start="3" style="margin:0;padding-left:18px;line-height:1.7"><li>At the end it shows a link (https://your-server-ip:6443/) and a password. Open the link in any browser (press Advanced → Proceed at the certificate warning), press Connect, enter the password, and <b>log in to TradingView</b> in the window there. The link closes by itself after 30 minutes; type <b>qa-screen-view</b> on the server to open it again.</li>'
-           . '<li>Done. Close everything and switch off your computer: <b>Broadcast control</b> above shows it live. Start / Stop / Pause work from here.</li></ol>'
-           . '<p class="muted" style="margin:0"><small>The command holds a private key for showing the screen only (no passwords), valid 1 year; “Cancel all links” cancels it too. Your TradingView login stays on that server. If some viewers can’t connect, add a TURN server under Room settings.</small></p></div>'
+           . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_revoke"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Cancel every screen-computer link and stop the live screen?\')">Cancel all links (if one was lost or shared)</button></form></div></details>'
            . '</section><script src="/admin/screen-share.js?v=6" defer></script>';
 
         // ---- Broadcast control: status, Start/Stop/Pause/Resume/Restart, destinations, history, log ----

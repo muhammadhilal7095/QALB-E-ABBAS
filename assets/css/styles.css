@@ -7004,7 +7004,7 @@ html.mfg-lock { overflow: hidden; }
 .se-learn__more { display: inline-block; margin-top: 10px; font-size: .88rem; color: #93C5FD; }
 
 /* Club: 3 monthly plans */
-.se-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 0 0 8px; padding: 0; list-style: none; align-items: stretch; }
+.se-plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin: 0 0 8px; padding: 0; list-style: none; align-items: stretch; }
 .se-plan2 { position: relative; display: flex; flex-direction: column; padding: 28px 24px 24px; border-radius: 18px; background: linear-gradient(180deg, #101B2E, #0B1424); border: 1px solid rgba(255, 255, 255, .1); }
 .se-plan2 h3 { margin: 0 0 10px; font-size: 1.25rem; }
 .se-plan2__price { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px; }
@@ -7018,7 +7018,9 @@ html.mfg-lock { overflow: hidden; }
 .se-plan2 .btn { justify-content: center; }
 .se-plan2--pop { border-color: #3B82F6; background: linear-gradient(180deg, #13244A, #0B1424); box-shadow: 0 24px 50px -30px rgba(59, 130, 246, .8); }
 .se-plan2__badge { position: absolute; top: -12px; left: 24px; padding: 4px 12px; border-radius: 999px; background: #1F55E0; color: #fff; font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+@media (max-width: 1199px) { .se-plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 899px) { .se-plans { grid-template-columns: 1fr; max-width: 480px; } }
+.se-plan2--free .se-plan2__sig { background: rgba(74, 222, 128, .1); color: #C8F2D6; }
 /* Join page: monthly plan chooser */
 .club-plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0 6px; }
 .club-plan { position: relative; cursor: pointer; }

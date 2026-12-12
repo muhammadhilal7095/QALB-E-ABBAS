@@ -12,7 +12,7 @@ function sc_fresh(): array { return ['peers' => [], 'msgs' => [], 'seq' => 0, 'e
 function sc_viewers(array $room): int { return count(array_filter((array)($room['peers'] ?? []), fn($p) => empty($p['host']) && (int)($p['seen'] ?? 0) >= time() - LR_GONE)); }
 /** Destination by id ('stock' = /stock-exchange, always on, members only). */
 function sc_dest(string $id): ?array {
-    if ($id === '' || $id === 'stock') return ['id' => 'stock', 'name' => '/stock-exchange', 'access' => 'members', 'on' => true];
+    if ($id === '' || $id === 'stock') return ['id' => 'stock', 'name' => '/stock-exchange', 'access' => 'everyone', 'on' => true];
     foreach ((array)qa_settings()['screenDests'] as $d) if (($d['id'] ?? '') === $id) return $d;
     return null;
 }

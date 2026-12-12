@@ -773,7 +773,7 @@
         if (!live) S.dismissed = false;
         else if (!S.open && !S.dismissed) openPanel();
         cta.hidden = !live || S.open;
-        if (live) cta.querySelector("[data-ms-cta]").textContent = "My TradingView screen, live for members" + (j.viewers ? " · " + j.viewers + " watching" : "");
+        if (live) cta.querySelector("[data-ms-cta]").textContent = "My TradingView screen, live now" + (j.viewers ? " · " + j.viewers + " watching" : "");
       }).catch(noop);
     }
     function closePc() { if (S.pc) { try { S.pc.close(); } catch (e) { /* closed */ } } S.pc = null; S.pend = []; }
@@ -790,10 +790,9 @@
     function join() {
       lock.hidden = true;
       var t = token();
-      if (!t) return showLock();
       if (!window.RTCPeerConnection) return say("Your browser can't show live video. Please use the latest Chrome, Edge, Safari or Firefox.");
       say("Connecting to the live screen…");
-      post({ action: "join", dest: "stock", club: t }).then(function (j) {
+      post(t ? { action: "join", dest: "stock", club: t } : { action: "join", dest: "stock" }).then(function (j) {
         if (!S.open) { if (j.ok) { S.id = j.id; S.secret = j.secret; leave(); } return; }
         if (!j.ok) { if (j.signin) return showLock(j.error); if (S.tries) return gone(10000); return say(j.error || "The live screen isn't on right now."); }
         S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.host = j.hostId; paused.hidden = !j.paused;

@@ -28,9 +28,9 @@
   <link rel="preconnect" href="https://s3.tradingview.com" crossorigin>
   <link rel="preconnect" href="https://www.tradingview-widget.com" crossorigin>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/styles.min.css?v=0ea5ab35">
+  <link rel="stylesheet" href="assets/css/styles.min.css?v=569a12db">
   <script src="assets/js/site-config.min.js?v=14016700" defer></script>
-  <script src="assets/js/se-charts.min.js?v=36095373" defer></script>
+  <script src="assets/js/se-charts.min.js?v=f379eb17" defer></script>
   <script src="assets/js/site.min.js?v=50b00788" defer></script>
   <script src="assets/js/carousel.min.js?v=98429f60" defer></script>
   <script src="assets/js/reviews-data.min.js?v=b4f81111" defer></script>
@@ -277,7 +277,7 @@
         </div>
         <div class="se-hero-chart" id="live-chart">
           <a class="se-onair" href="/live" data-hero-live hidden><span class="se-onair__dot" aria-hidden="true"></span><b>LIVE now</b><span data-hero-live-text>Watch my chart and trades live</span><span class="se-onair__go">Join<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></span></a>
-          <button type="button" class="se-onair se-onair--btn" data-ms-open hidden><span class="se-onair__dot" aria-hidden="true"></span><b>LIVE now</b><span data-ms-cta>My TradingView screen, live for members</span><span class="se-onair__go">Watch<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></span></button>
+          <button type="button" class="se-onair se-onair--btn" data-ms-open hidden><span class="se-onair__dot" aria-hidden="true"></span><b>LIVE now</b><span data-ms-cta>My TradingView screen, live now</span><span class="se-onair__go">Watch<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></span></button>
           <div class="se-ms" data-ms hidden>
             <div class="se-ms__bar"><span class="se-onair__dot" aria-hidden="true"></span><b>LIVE</b><span class="se-ms__t">My TradingView screen</span><button type="button" class="se-ms__btn" data-ms-full>Full screen</button><button type="button" class="se-ms__btn" data-ms-close>Back to chart</button></div>
             <div class="se-ms__stage" data-ms-stage>
@@ -442,8 +442,15 @@
     <!-- STOCK MARKET CLUB: 3 monthly plans (sign-up: /stock-exchange-join?plan=…) -->
     <section class="section" id="pricing" aria-labelledby="pricing-title">
       <div class="container">
-        <header class="section-head"><p class="eyebrow">Stock Market Club</p><h2 id="pricing-title" class="section-title">Join the Stock Market Club</h2><p class="section-sub">Pick a monthly plan. Every plan includes your member account, the members' WhatsApp group and market signals with our reasoning. Cancel any time.</p></header>
+        <header class="section-head"><p class="eyebrow">Stock Market Club</p><h2 id="pricing-title" class="section-title">Join the Stock Market Club</h2><p class="section-sub">Start free, no sign-up needed. Paid monthly plans add your member account, the members' WhatsApp group, market signals with our reasoning and more markets on the chart. Cancel any time.</p></header>
         <ul class="se-plans">
+          <li class="se-plan2 se-plan2--free">
+            <h3>Free</h3>
+            <p class="se-plan2__price"><b>$0</b><span>/ forever</span></p>
+            <p class="se-plan2__sig"><b>No sign-up</b> needed</p>
+            <ul><li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Live chart: 5 markets with TradingView tools and indicators</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Watch my live TradingView screen</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Live Buy/Sell rating and market prices</li><li><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>Upcoming news and long-term forecast</li></ul>
+            <a class="btn btn--glass" href="#live-chart">Start free<svg class="icon btn__arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>
+          </li>
           <li class="se-plan2">
             <h3>Basic</h3>
             <p class="se-plan2__price"><b data-plan-price="stock-club-basic">$19.99</b><span>/ month</span></p>

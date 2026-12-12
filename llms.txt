@@ -8,7 +8,7 @@
 - Hours: Monday to Friday, 10:00 to 18:00 UK time
 - Languages: English, Urdu
 
-Prices are shown on each service page as plain text (no login needed). Examples: 30-minute consultation $50; UK LTD formation from £350; Stock Market Club from $19.99 a month. Book and pay online at https://www.qalbeabbas.com/book-consultation.
+Prices are shown on each service page as plain text (no login needed). Examples: 30-minute consultation $50; UK LTD formation from £350; Stock Market Club free plan (no sign-up) and paid plans from $19.99 a month. Book and pay online at https://www.qalbeabbas.com/book-consultation.
 
 ## E-commerce marketplace services
 

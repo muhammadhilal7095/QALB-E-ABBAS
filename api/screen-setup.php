@@ -41,8 +41,24 @@ mkdir -p /etc/qa-screen && chmod 700 /etc/qa-screen
 VNCPASS=$(cat /etc/qa-screen/vncpass)
 sudo -u qascreen mkdir -p $H/.vnc $H/screen-profile
 sudo -u qascreen x11vnc -storepasswd "$VNCPASS" $H/.vnc/passwd >/dev/null
-# Certificate for the encrypted (https) remote view
-[ -s /etc/qa-screen/cert.pem ] || openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=qa-screen" -keyout /etc/qa-screen/key.pem -out /etc/qa-screen/cert.pem >/dev/null 2>&1
+echo "${LINK##*#key=}" > /etc/qa-screen/key; chmod 600 /etc/qa-screen/key
+# Certificate for the encrypted (https) screen view: a real one from Let's Encrypt for <ip>.sslip.io (no browser
+# warning, so it opens inside the admin), otherwise one made here (the browser then shows a warning).
+IP=$(curl -fsS https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+TLSHOST="$(echo "$IP" | tr . -).sslip.io"
+if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then ufw allow 80/tcp >/dev/null; ufw allow 6443/tcp >/dev/null; fi
+if [ ! -s "/etc/letsencrypt/live/$TLSHOST/fullchain.pem" ]; then
+  apt-get install -y -q certbot >/dev/null 2>&1 || true
+  certbot certonly --standalone -d "$TLSHOST" --non-interactive --agree-tos --register-unsafely-without-email -q >/dev/null 2>&1 || true
+fi
+if [ -s "/etc/letsencrypt/live/$TLSHOST/fullchain.pem" ]; then
+  ln -sf "/etc/letsencrypt/live/$TLSHOST/fullchain.pem" /etc/qa-screen/cert.pem
+  ln -sf "/etc/letsencrypt/live/$TLSHOST/privkey.pem" /etc/qa-screen/key.pem
+  echo "$TLSHOST" > /etc/qa-screen/tlshost; echo 1 > /etc/qa-screen/trusted
+else
+  [ -s /etc/qa-screen/cert.pem ] || openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=qa-screen" -keyout /etc/qa-screen/key.pem -out /etc/qa-screen/cert.pem >/dev/null 2>&1
+  echo "$IP" > /etc/qa-screen/tlshost; echo 0 > /etc/qa-screen/trusted
+fi
 cat > /usr/local/bin/qa-screen-browser <<EOS
 #!/bin/bash
 # Opens the live-screen page, then TradingView in front of it. Restarted by systemd if it closes.
@@ -127,34 +143,85 @@ EOS
 NOVNC_PAGE=vnc.html
 for f in vnc.html vnc_lite.html vnc_auto.html; do [ -f /usr/share/novnc/$f ] && { NOVNC_PAGE=$f; break; }; done
 ln -sf /usr/share/novnc/$NOVNC_PAGE /usr/share/novnc/index.html
-# qa-screen-view: opens the remote view on the internet for 30 minutes (https + password), then closes it by itself.
+# qa-screen-view (backup): opens the screen view on the internet for 30 minutes with a new password, then closes it.
 cat > /usr/local/bin/qa-screen-view <<'EOS'
 #!/bin/bash
 MIN=${1:-30}
-IP=$(curl -fsS https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
+HOST=$(cat /etc/qa-screen/tlshost 2>/dev/null || hostname -I | awk '{print $1}')
+PASS=$(openssl rand -hex 4)
+echo "$PASS" > /etc/qa-screen/vncpass
+x11vnc -storepasswd "$PASS" /home/qascreen/.vnc/passwd >/dev/null 2>&1; chown qascreen: /home/qascreen/.vnc/passwd
+systemctl restart qa-vnc; sleep 1
 pkill -f "websockify.*0.0.0.0:6443" 2>/dev/null || true
-command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q active && ufw allow 6443/tcp >/dev/null
 nohup timeout "${MIN}m" websockify --cert /etc/qa-screen/cert.pem --key /etc/qa-screen/key.pem --ssl-only --web /usr/share/novnc 0.0.0.0:6443 127.0.0.1:5900 >/dev/null 2>&1 &
 echo
-echo "  Open in any browser:  https://$IP:6443/"
-echo "  (The browser warns about the certificate: press Advanced → Proceed / Visit this website.)"
-echo "  Press Connect. Password:  $(cat /etc/qa-screen/vncpass)"
-echo "  This link closes by itself in $MIN minutes. Run  qa-screen-view  again any time."
+echo "  Open in any browser:  https://$HOST:6443/"
+[ "$(cat /etc/qa-screen/trusted 2>/dev/null)" = 1 ] || echo "  (Certificate warning: click the page and type  thisisunsafe  or press Advanced → Proceed.)"
+echo "  Press Connect. Password:  $PASS"
+echo "  Closes by itself in $MIN minutes. (Easier: Admin → Live room → TradingView → Open TradingView here.)"
 echo
 EOS
 chmod 755 /usr/local/bin/qa-screen-view
+# qa-screen-agent: checks in with the website every ~10 s. Opens this server's screen inside Admin → Live room →
+# TradingView when asked (new password each time; closed again afterwards) and restarts the browser when asked.
+cat > /usr/local/bin/qa-screen-agent <<'EOS'
+#!/bin/bash
+API="https://www.qalbeabbas.com/api/screen.php"
+KEY=$(cat /etc/qa-screen/key)
+LASTR=""; OPEN=0; EXTRA=""
+open_view() {
+  PASS=$(openssl rand -hex 4)
+  echo "$PASS" > /etc/qa-screen/vncpass
+  x11vnc -storepasswd "$PASS" /home/qascreen/.vnc/passwd >/dev/null 2>&1; chown qascreen: /home/qascreen/.vnc/passwd
+  systemctl restart qa-vnc; sleep 1
+  pkill -f "websockify.*0.0.0.0:6443" 2>/dev/null
+  setsid websockify --cert /etc/qa-screen/cert.pem --key /etc/qa-screen/key.pem --ssl-only --web /usr/share/novnc 0.0.0.0:6443 127.0.0.1:5900 </dev/null >/dev/null 2>&1 &
+  TR=false; [ "$(cat /etc/qa-screen/trusted 2>/dev/null)" = 1 ] && TR=true
+  EXTRA=",\"viewUrl\":\"https://$(cat /etc/qa-screen/tlshost):6443/\",\"viewPass\":\"$PASS\",\"trusted\":$TR"
+  OPEN=1
+}
+close_view() {
+  pkill -f "websockify.*0.0.0.0:6443" 2>/dev/null
+  x11vnc -storepasswd "$(openssl rand -hex 8)" /home/qascreen/.vnc/passwd >/dev/null 2>&1; systemctl restart qa-vnc
+  EXTRA=",\"viewClosed\":true"; OPEN=0
+}
+while true; do
+  BR=$(systemctl is-active qa-browser 2>/dev/null)
+  R=$(curl -fsS -m 15 -H "Content-Type: application/json" -H "Origin: https://www.qalbeabbas.com" -d "{\"action\":\"agent\",\"host\":\"$KEY\",\"browser\":\"$BR\"$EXTRA}" "$API" 2>/dev/null) && EXTRA=""
+  if [ -n "$R" ]; then
+    RS=$(echo "$R" | grep -o '"restart":[0-9]*' | cut -d: -f2)
+    if [ -z "$LASTR" ]; then LASTR="$RS"
+    elif [ "$RS" != "$LASTR" ]; then LASTR="$RS"; systemctl restart qa-xvfb; sleep 2; systemctl restart qa-desktop qa-vnc; sleep 2; systemctl restart qa-browser; fi
+    if echo "$R" | grep -q '"view":true'; then
+      if [ $OPEN = 0 ] || ! pgrep -f "websockify.*0.0.0.0:6443" >/dev/null; then open_view; fi
+    elif [ $OPEN = 1 ]; then close_view; fi
+  fi
+  sleep 8
+done
+EOS
+chmod 755 /usr/local/bin/qa-screen-agent
+unit qa-agent <<EOS
+[Unit]
+Description=Qalb-E-Abbas screen helper (admin controls)
+After=network-online.target qa-xvfb.service
+[Service]
+ExecStart=/usr/local/bin/qa-screen-agent
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target
+EOS
 # Restart the browser every night at 04:30 (server time) to keep it fresh.
 echo "30 4 * * * root systemctl restart qa-browser" > /etc/cron.d/qa-screen
 systemctl daemon-reload
-systemctl enable qa-xvfb qa-desktop qa-vnc qa-novnc qa-browser >/dev/null 2>&1
-systemctl restart qa-xvfb; sleep 2; systemctl restart qa-desktop qa-vnc qa-novnc; sleep 3; systemctl restart qa-browser
+systemctl enable qa-xvfb qa-desktop qa-vnc qa-novnc qa-browser qa-agent >/dev/null 2>&1
+systemctl restart qa-xvfb; sleep 2; systemctl restart qa-desktop qa-vnc qa-novnc; sleep 3; systemctl restart qa-browser qa-agent
 echo "== 5/5 Done. The live screen is starting."
 echo
-echo "LAST STEP (once): log in to TradingView on this server."
-echo "  1) Open the link below, press Connect and enter the password."
-echo "  2) You see this server's screen. In the TradingView window press Sign in and log in with your account."
-echo "  3) Close the browser tab. It keeps running 24/7 (Admin → Live room → Broadcast control shows Live)."
-sleep 8
-/usr/local/bin/qa-screen-view 30
+echo "LAST STEP (once): log in to TradingView from your admin."
+echo "  Open  www.qalbeabbas.com/admin  → Live room → TradingView → press  Open TradingView here."
+echo "  This server's screen opens inside the admin: press Sign in in TradingView and log in with your account."
+echo "  Then press Close. It keeps running 24/7 and shows live on your website."
+if [ "$(cat /etc/qa-screen/trusted)" = 1 ]; then echo "  (Secure certificate: OK)"; else echo "  (Note: no secure certificate yet, so the admin opens the screen in a new tab with a browser warning; type  thisisunsafe  there.)"; fi
 BASH;
 echo str_replace('__LINK__', $link, $script);

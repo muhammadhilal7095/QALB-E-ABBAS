@@ -173,11 +173,15 @@
         { s: "OANDA:XAUUSD", d: "Gold" }, { s: "BLACKBULL:WTI", d: "Crude oil" }, { s: "BINANCE:BTCUSDT", d: "Bitcoin" }, { s: "FX:EURUSD", d: "EUR/USD" }, { s: "FX:GBPUSD", d: "GBP/USD" }];
       return ["ticker-tape", { symbols: syms.map(function (x) { return { proName: x.s, title: x.d }; }), showSymbolLogo: true, isTransparent: true, displayMode: "adaptive", colorTheme: "dark", locale: "en" }];
     },
-    // Big clean chart: no toolbars, indicators, legend or volume; market and time frame come from our own controls.
+    // Big chart with the free TradingView tools: time frames, chart types, indicators, drawing tools, legend and volume,
+    // opened with three built-in indicators.
+    // The market list stays ours (plan-based), so TradingView's own symbol search is off.
     pro: function (box) {
       return ["advanced-chart", { autosize: true, symbol: box.getAttribute("data-symbol") || "OANDA:XAUUSD", interval: box.getAttribute("data-interval") || "15", timezone: "Etc/UTC", theme: "dark", style: "1", locale: "en",
-        backgroundColor: "rgba(9, 16, 30, 1)", gridColor: "rgba(255, 255, 255, 0.05)", hide_top_toolbar: true, hide_side_toolbar: true, hide_legend: true, hide_volume: true, allow_symbol_change: false,
-        save_image: false, withdateranges: false, details: false, hotlist: false, calendar: false, studies: [], support_host: "https://www.tradingview.com" }];
+        backgroundColor: "rgba(9, 16, 30, 1)", gridColor: "rgba(255, 255, 255, 0.05)", hide_top_toolbar: false, hide_side_toolbar: false, hide_legend: false, hide_volume: false, allow_symbol_change: false,
+        save_image: true, withdateranges: true, details: false, hotlist: false, calendar: false,
+        // Built-in TradingView indicators: swing highs/lows (structure), trend direction, and a moving average.
+        studies: ["PivotPointsHighLow@tv-basicstudies", "MAExp@tv-basicstudies", "STD;Supertrend"], support_host: "https://www.tradingview.com" }];
     },
     // Weekly Buy/Sell gauge (technical rating).
     gauge: function (box) {

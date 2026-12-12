@@ -33,15 +33,6 @@
     if (S.on) say((n ? n + (n === 1 ? " person is" : " people are") + " watching" + (names.length ? ": " + names.slice(0, 8).join(", ") + (names.length > 8 ? " …" : "") : "") : "You're live. Waiting for viewers…") + " Keep this page open.");
   }
 
-  var tv = $("[data-ss-tv]");
-  if (tv) tv.addEventListener("click", function () {
-    // TradingView's own sign-in page in its own window (TradingView can't open inside other websites).
-    // The email and password are typed there, on tradingview.com; this portal never sees them.
-    var w = Math.min(1400, screen.availWidth), h = Math.min(900, screen.availHeight);
-    window.open("https://www.tradingview.com/accounts/signin/", "qa-tradingview", "noopener,popup,width=" + w + ",height=" + h + ",left=0,top=0");
-    say("Log in in the TradingView window (email, password, code). Then open your chart there and come back here to press 2. Start showing my screen.");
-  });
-
   function later(ms, why) {
     if (!AUTO) return;
     say(why + " Trying again in " + Math.round(ms / 1000) + " seconds…");

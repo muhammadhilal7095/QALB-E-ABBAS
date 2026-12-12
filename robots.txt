@@ -1,4 +1,7 @@
+# Content signals (https://contentsignals.org): search engines may index and show this site,
+# AI assistants may use it to answer questions, but it may not be used to train AI models.
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 Disallow: /admin/
 

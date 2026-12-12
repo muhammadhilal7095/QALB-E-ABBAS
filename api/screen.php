@@ -57,6 +57,24 @@ qa_check_origin();
 $b = qa_read_json_body(120000);
 $action = (string)($b['action'] ?? '');
 
+// The screen server's helper (qa-screen-agent) checks in every ~10 s: reports that the server and its browser
+// are running, and picks up what the admin asked for (open the TradingView screen inside the admin, restart the browser).
+if ($action === 'agent') {
+    if (!qa_screen_key_ok((string)($b['host'] ?? ''))) qa_json(403, ['ok' => false, 'error' => 'Not allowed.']);
+    $out = [];
+    qa_update('screen-agent', function (array $a) use ($b, &$out) {
+        $a['seen'] = time();
+        $a['browser'] = preg_replace('/[^a-z-]/', '', (string)($b['browser'] ?? ''));
+        if (isset($b['viewUrl']) && preg_match('#^https://[a-z0-9.-]+:6443/$#', (string)$b['viewUrl']) && preg_match('/^[A-Za-z0-9]{8}$/', (string)($b['viewPass'] ?? ''))) {
+            $a['viewUrl'] = (string)$b['viewUrl']; $a['viewPass'] = (string)$b['viewPass']; $a['viewAt'] = time(); $a['trusted'] = !empty($b['trusted']);
+        }
+        if (!empty($b['viewClosed'])) { $a['viewUrl'] = ''; $a['viewPass'] = ''; }
+        $out = ['view' => (int)($a['viewUntil'] ?? 0) > time(), 'restart' => (int)($a['restartAt'] ?? 0)];
+        return $a;
+    });
+    qa_json(200, ['ok' => true] + $out);
+}
+
 if ($action === 'log') {
     qa_rate_limit('screen-log', 20, 600);
     $key = (string)($b['host'] ?? '');

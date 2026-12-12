@@ -56,7 +56,7 @@
         S.stream = stream; video.srcObject = stream; video.hidden = false;
         say("Connecting…");
         return post({ action: "join", host: TOKEN }).then(function (j) {
-          if (!j.ok) { var er = new Error(j.error || "Couldn't start. Please reload this page and try again."); er.off = !!j.off; throw er; }
+          if (!j.ok) { var er = new Error(j.error || "Couldn't start. Please reload this page and try again."); er.off = !!j.off || !!j.busy; throw er; }
           S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.on = true; S.restartAt = j.restartAt || 0; pause(!!j.paused);
           startBtn.hidden = true; stopBtn.hidden = false; show(); poll(); awake();
           window.addEventListener("pagehide", beacon);

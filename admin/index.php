@@ -1708,7 +1708,7 @@ if ($tab === 'live') {
            . '<button type="button" class="btn btn--primary btn--sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'Link copied\'})">Copy link</button></div>'
            . '<small class="muted">Private link (works 1 year, no passwords in it): anyone with it can show their screen on your website. Don\'t share it.</small>'
            . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_revoke"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Cancel every screen-computer link and stop the live screen?\')">Cancel all links (if one was lost or shared)</button></form></div></details>'
-           . '</section><script src="/admin/screen-share.js?v=6" defer></script>';
+           . '</section><script src="/admin/screen-share.js?v=7" defer></script>';
 
         // ---- Broadcast control: status, Start/Stop/Pause/Resume/Restart, destinations, history, log ----
         $scRoom = qa_read(SC_STORE);

@@ -773,7 +773,7 @@
         if (!live) S.dismissed = false;
         else if (!S.open && !S.dismissed) openPanel();
         cta.hidden = !live || S.open;
-        if (live) cta.querySelector("[data-ms-cta]").textContent = "My TradingView screen, live now" + (j.viewers ? " · " + j.viewers + " watching" : "");
+        if (live) cta.querySelector("[data-ms-cta]").textContent = "My live screen" + (j.viewers ? " · " + j.viewers + " watching" : "");
       }).catch(noop);
     }
     function closePc() { if (S.pc) { try { S.pc.close(); } catch (e) { /* closed */ } } S.pc = null; S.pend = []; }

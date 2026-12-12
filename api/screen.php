@@ -85,6 +85,9 @@ if ($action === 'join') {
         if (!isset($room['peers'])) $room = sc_fresh();
         lr_sweep($room);
         if ($isHost) {
+            // Sharing from the admin comes first: an automatic screen computer (screen-host link) can't take over
+            // while someone shares from the admin. It tries again by itself after the admin stops.
+            if ($isAuto && sc_host($room) && empty($room['auto'])) { $err = 'busy'; return $room; }
             // One sharing browser at a time: a new one takes over and everyone reconnects to it.
             $prev = $room;
             $room = sc_fresh();
@@ -101,6 +104,7 @@ if ($action === 'join') {
         $hostId = sc_host($room); $count = sc_viewers($room);
         return $room;
     }, sc_fresh());
+    if ($err === 'busy') qa_json(423, ['ok' => false, 'busy' => true, 'error' => 'Someone is sharing from the admin right now. This computer takes over when they stop.']);
     if ($err) qa_json(423, ['ok' => false, 'error' => $err]);
     if ($isHost) {
         // History: close the previous session (taken over or dropped), open a new one.

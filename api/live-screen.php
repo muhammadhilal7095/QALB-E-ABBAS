@@ -58,7 +58,7 @@ $on = $dest && !empty($dest['on']);
 <body>
 <div class="bar" data-sv-bar><span class="dot"></span><b data-sv-state>LIVE</b><span class="t"><?= $h($dest['name'] ?? 'Live TradingView screen') ?></span><button type="button" data-sv-full>Full screen</button></div>
 <main class="stage" data-sv data-dest="<?= $h($on ? $dest['id'] : '') ?>" data-access="<?= $h($dest['access'] ?? 'members') ?>" data-chart="<?= $h($dest['chart'] ?? 'OANDA:XAUUSD') ?>">
-  <div class="fb" data-sv-fallback hidden><p class="fb__note">My live screen is off right now, so here is the live market chart. My TradingView screen appears here by itself when I go live.</p><div class="fb__chart" data-sv-chart></div></div>
+  <div class="fb" data-sv-fallback hidden><p class="fb__note">My live screen is off right now, so here is the live market chart. My live screen appears here by itself when I go live.</p><div class="fb__chart" data-sv-chart></div></div>
   <video data-sv-video playsinline autoplay muted hidden></video>
   <p class="msg" data-sv-msg><?= $on ? 'Checking if the live screen is on…' : 'This live screen is switched off.' ?></p>
   <div class="paused" data-sv-paused hidden>Paused for a moment. Back shortly…</div>

@@ -7471,3 +7471,18 @@ html.se-noscroll { overflow: hidden; }
 .se-lf__date { margin: 16px 0 0; color: #8A97AB; font-size: .85rem; }
 @media (max-width: 1023px) { .se-lf { grid-template-columns: repeat(2, minmax(0, 1fr)); } .se-lf__head { grid-template-columns: 1fr; } }
 @media (max-width: 639px) { .se-lf { grid-template-columns: 1fr; } }
+/* Gold Bank chart (our own chart + indicator, /stock-exchange) */
+.se-pro [hidden] { display: none !important; }
+.se-gb { position: relative; height: clamp(380px, 62vh, 640px); background: #09101E; }
+.se-gb__stage { position: absolute; inset: 0 0 26px; }
+.se-gb__table { position: absolute; top: 10px; left: 10px; z-index: 3; pointer-events: none; }
+.se-gb__table table { border-collapse: collapse; background: rgba(11, 20, 36, .88); border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; font-size: .72rem; color: #B4C0D3; overflow: hidden; }
+.se-gb__table th, .se-gb__table td { padding: 4px 9px; text-align: left; border-top: 1px solid rgba(255, 255, 255, .06); font-weight: 600; }
+.se-gb__table tr:first-child th, .se-gb__table tr:first-child td { border-top: 0; }
+.se-gb__table .gb-tab__h { color: #8A97AB; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; font-size: .64rem; }
+.se-gb__table .is-up { color: #089981; }
+.se-gb__table .is-dn { color: #f23645; }
+.se-gb__mark { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 1; pointer-events: none; color: rgba(255, 255, 255, .035); font-size: clamp(1.2rem, 3vw, 2rem); font-weight: 800; white-space: nowrap; }
+.se-gb__note { position: absolute; inset: 0 0 26px; z-index: 4; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: #B4C0D3; font-size: .9rem; background: #09101E; }
+.se-gb__src { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; margin: 0; padding: 0 12px; line-height: 26px; font-size: .68rem; color: #6F7C90; border-top: 1px solid rgba(255, 255, 255, .06); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 599px) { .se-gb__table { top: 6px; left: 6px; } .se-gb__table table { font-size: .64rem; } .se-gb__table th, .se-gb__table td { padding: 3px 6px; } }

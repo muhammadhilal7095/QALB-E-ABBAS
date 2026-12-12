@@ -1530,7 +1530,7 @@ if ($tab === 'members') {
        . '<p class="muted" style="margin:0">In WhatsApp: open the group → group name → <b>Invite via link</b> → <b>Copy link</b>, and paste it here. Members see it straight after paying and also get it by email.</p>'
        . '<label>Invite link<input name="clubWhatsapp" value="' . h($link) . '" placeholder="https://chat.whatsapp.com/…" maxlength="300"></label>'
        . '<label>Live up/down arrows on the stock page: Finnhub API key (optional)<input name="quotesKey" value="' . h((string)$settings['quotesKey']) . '" placeholder="Free key from finnhub.io" maxlength="80" autocomplete="off"></label>'
-       . '<label>Arrows on gold, silver, platinum and oil: Twelve Data API key (optional)<input name="metalsKey" value="' . h((string)($settings['metalsKey'] ?? '')) . '" placeholder="Free key from twelvedata.com" maxlength="80" autocomplete="off"></label>'
+       . '<label>Gold Bank chart (gold, silver, oil, currencies, shares) and arrows on gold, silver, platinum and oil: Twelve Data API key (optional; crypto works without it)<input name="metalsKey" value="' . h((string)($settings['metalsKey'] ?? '')) . '" placeholder="Free key from twelvedata.com" maxlength="80" autocomplete="off"></label>'
        . '<p class="muted" style="margin:0"><small>With a key, the company cards on /stock-exchange show a blinking green ▲ or red ▼ for today\'s move. Without one, the arrows stay hidden.</small></p>'
        . '<button class="btn btn--primary">Save</button></form>';
     echo '<form method="post" class="card stack narrow" id="news">' . csrf_field() . '<input type="hidden" name="do" value="news_set"><h2>News bar headlines</h2>'

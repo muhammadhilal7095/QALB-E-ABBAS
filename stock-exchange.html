@@ -28,9 +28,10 @@
   <link rel="preconnect" href="https://s3.tradingview.com" crossorigin>
   <link rel="preconnect" href="https://www.tradingview-widget.com" crossorigin>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/styles.min.css?v=569a12db">
+  <link rel="stylesheet" href="assets/css/styles.min.css?v=7c5bb438">
   <script src="assets/js/site-config.min.js?v=14016700" defer></script>
   <script src="assets/js/se-charts.min.js?v=e223b1be" defer></script>
+  <script src="assets/js/gb-chart.min.js?v=851c5663" defer></script>
   <script src="assets/js/site.min.js?v=50b00788" defer></script>
   <script src="assets/js/carousel.min.js?v=98429f60" defer></script>
   <script src="assets/js/reviews-data.min.js?v=b4f81111" defer></script>
@@ -298,9 +299,17 @@
                 <option value="OANDA:XAUUSD" selected>Gold (XAU/USD)</option><option value="OANDA:XAGUSD">Silver (XAG/USD)</option><option value="TVC:USOIL">Crude oil (WTI)</option><option value="COINBASE:BTCUSD">Bitcoin (BTC/USD)</option><option value="COINBASE:ETHUSD">Ethereum (ETH/USD)</option>
               </select>
             </label>
+            <div class="se-term__seg se-pro__tabs" role="group" aria-label="Chart"><button type="button" data-gb-tab="gb" aria-pressed="true">Gold Bank</button><button type="button" data-gb-tab="tv" aria-pressed="false">TradingView</button></div>
             <div class="se-term__seg se-pro__tf" role="group" aria-label="Time frame"><button type="button" data-pro-tf="1" aria-pressed="false">1m</button><button type="button" data-pro-tf="15" aria-pressed="true">15m</button><button type="button" data-pro-tf="60" aria-pressed="false">1H</button></div>
           </div>
           <div class="se-tv se-tv--pro" data-tv="pro" data-symbol="OANDA:XAUUSD" data-interval="15"><p class="se-tv__wait">Loading live chart…</p></div>
+          <div class="se-gb" data-gb hidden>
+            <div class="se-gb__stage" data-gb-stage></div>
+            <div class="se-gb__table" data-gb-table aria-live="polite"></div>
+            <span class="se-gb__mark" aria-hidden="true">Qalb-E-Abbas · Gold Bank</span>
+            <p class="se-gb__note" data-gb-note hidden></p>
+            <p class="se-gb__src">Gold Bank price action: BOS / CHoCH, order blocks, fair value gaps. Prices: <span data-gb-src></span>. Not financial advice.</p>
+          </div>
           <div class="se-acc" data-acc>
             <p class="se-acc__txt" data-acc-txt><b>Free:</b> 5 markets. <span>Basic 10 · Advance 50 · Premium all markets.</span></p>
             <form class="se-acc__any" data-acc-any hidden><input type="text" name="sym" placeholder="Any market, e.g. NYSE:KO or BINANCE:PEPEUSDT" aria-label="Open any market" maxlength="40" autocomplete="off" spellcheck="false"><button class="btn btn--sm btn--primary" type="submit">Open</button></form>

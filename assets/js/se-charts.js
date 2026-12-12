@@ -755,7 +755,7 @@
     var q = function (s) { return box.querySelector(s); };
     var video = q("[data-ms-video]"), msg = q("[data-ms-msg]"), lock = q("[data-ms-lock]"), stage = q("[data-ms-stage]"), paused = q("[data-ms-paused]");
     var pro = document.querySelector("[data-pro]"), dlg = document.querySelector("[data-acc-dialog]");
-    var S = { open: false, id: null, secret: null, since: 0, ice: [], host: null, pc: null, pend: [], tries: 0 };
+    var S = { open: false, id: null, secret: null, since: 0, ice: [], host: null, pc: null, pend: [], tries: 0, dismissed: false };
     var post = function (o) {
       return fetch(API, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(o) })
         .then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
@@ -769,6 +769,9 @@
       if (document.hidden) return;
       fetch(API, { headers: { Accept: "application/json" }, cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
         var live = !!(j && j.live);
+        // When the screen goes live it opens by itself in the chart's place (unless the visitor went back to the chart).
+        if (!live) S.dismissed = false;
+        else if (!S.open && !S.dismissed) openPanel();
         cta.hidden = !live || S.open;
         if (live) cta.querySelector("[data-ms-cta]").textContent = "My TradingView screen, live for members" + (j.viewers ? " · " + j.viewers + " watching" : "");
       }).catch(noop);
@@ -783,7 +786,6 @@
     function showLock(t) {
       say(""); video.hidden = true; lock.hidden = false;
       if (t) q("[data-ms-lock-txt]").textContent = t;
-      if (pro) pro.hidden = false;
     }
     function join() {
       lock.hidden = true;
@@ -857,8 +859,9 @@
       status();
     }
 
-    cta.addEventListener("click", function () { S.open = true; S.tries = 0; box.hidden = false; cta.hidden = true; join(); });
-    q("[data-ms-close]").addEventListener("click", closePanel);
+    function openPanel() { S.open = true; S.tries = 0; box.hidden = false; cta.hidden = true; if (pro) pro.hidden = true; join(); }
+    cta.addEventListener("click", function () { S.dismissed = false; openPanel(); });
+    q("[data-ms-close]").addEventListener("click", function () { S.dismissed = true; closePanel(); });
     q("[data-ms-full]").addEventListener("click", function () {
       if (stage.requestFullscreen) stage.requestFullscreen().catch(noop);
       else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();

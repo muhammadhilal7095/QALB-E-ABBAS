@@ -102,6 +102,20 @@
     return out;
   }
   function ema(x, n) { var out = [], m = 2 / (n + 1); for (var i = 0; i < x.length; i++) out.push(i ? x[i] * m + out[i - 1] * (1 - m) : x[i]); return out; }
+  // Supertrend (ATR 10, factor 3) with Wilder's ATR. Returns [{v, up}] per candle.
+  function supertrend(k, n, f) {
+    var out = [], a = 0, ub = 0, lb = 0, dir = 1;
+    for (var i = 0; i < k.c.length; i++) {
+      var tr = i ? Math.max(k.h[i] - k.l[i], Math.abs(k.h[i] - k.c[i - 1]), Math.abs(k.l[i] - k.c[i - 1])) : k.h[i] - k.l[i];
+      a = i < n ? (a * i + tr) / (i + 1) : (a * (n - 1) + tr) / n;
+      var mid = (k.h[i] + k.l[i]) / 2, u = mid + f * a, l = mid - f * a;
+      if (i) { u = u < ub || k.c[i - 1] > ub ? u : ub; l = l > lb || k.c[i - 1] < lb ? l : lb; }
+      if (i) { if (dir === 1 && k.c[i] < lb) dir = -1; else if (dir === -1 && k.c[i] > ub) dir = 1; }
+      ub = u; lb = l;
+      out.push({ v: dir === 1 ? l : u, up: dir === 1 });
+    }
+    return out;
+  }
   // The pattern of the last closed candle (and the two before it). [name, bullish?]
   function pattern(k) {
     var n = k.c.length, i = n - 2; if (i < 3) return null;
@@ -157,7 +171,7 @@
         x1 = Math.max(0, x1);
         ctx.fillStyle = fill; ctx.fillRect(x1, y1, W - x1, y2 - y1);
         if (line) { ctx.strokeStyle = line; ctx.lineWidth = Math.max(1, hr); ctx.setLineDash([4 * hr, 3 * hr]); ctx.beginPath(); ctx.moveTo(x1, (y1 + y2) / 2); ctx.lineTo(W, (y1 + y2) / 2); ctx.stroke(); ctx.setLineDash([]); }
-        if (label) { ctx.font = Math.round(10 * vr) + "px sans-serif"; ctx.fillStyle = line || "#ccc"; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(label, W - 6 * hr, (y1 + y2) / 2 - 7 * vr); }
+        if (label) { ctx.font = Math.round(10 * vr) + "px sans-serif"; ctx.fillStyle = line || "#ccc"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(label, x1 + 6 * hr, (y1 + y2) / 2 - 7 * vr); }
       };
       d.fvg.forEach(function (z) { zone(z, z.bull ? "rgba(8,153,129,.10)" : "rgba(242,54,69,.10)", null, null); });
       d.obs.forEach(function (z) { zone(z, z.bull ? "rgba(8,153,129,.18)" : "rgba(242,54,69,.18)", z.bull ? "rgba(8,153,129,.9)" : "rgba(242,54,69,.9)", z.bull ? "Bullish OB" : "Bearish OB"); });
@@ -200,7 +214,11 @@
     S.candles = S.chart.addSeries(L.CandlestickSeries, { upColor: UP, downColor: DN, borderUpColor: UP, borderDownColor: DN, wickUpColor: UP, wickDownColor: DN });
     S.vol = S.chart.addSeries(L.HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
     S.chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+    var line = { lineWidth: 1, priceLineVisible: false, crosshairMarkerVisible: false };
+    S.ema = S.chart.addSeries(L.LineSeries, Object.assign({ color: "#2962FF" }, line));
+    S.st = S.chart.addSeries(L.LineSeries, Object.assign({}, line, { color: "#4CAF50", lineWidth: 2, lastValueVisible: true }));
     S.markers = L.createSeriesMarkers(S.candles, []);
+    S.chart.subscribeCrosshairMove(function (p) { legend(p && p.logical !== undefined && p.logical !== null ? Math.round(p.logical) : null); });
     S.ov = new Overlay(); S.candles.attachPrimitive(S.ov);
   }
   function digits(p) { return p >= 1000 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : 6; }
@@ -215,6 +233,11 @@
       return { time: B[z.i][0], position: z.bull ? "belowBar" : "aboveBar", color: z.bull ? UP : DN, shape: z.bull ? "arrowUp" : "arrowDown", text: z.bull ? "BUY" : "SELL" };
     }).sort(function (a, b) { return a.time - b.time; }));
     S.ov.set(A);
+    var e9 = ema(A.k.c, 9), st = supertrend(A.k, 10, 3);
+    S.ema.setData(B.map(function (b, i) { return { time: b[0], value: e9[i] }; }));
+    // One line; the jump where the trend flips is drawn see-through.
+    S.st.setData(B.map(function (b, i) { return { time: b[0], value: st[i].v, color: i <= 10 || st[i].up !== st[i - 1].up ? "rgba(0,0,0,0)" : st[i].up ? "#4CAF50" : "#FF5252" }; }));
+    S.B = B; S.e9 = e9; S.stv = st; S.dp = dp; legend(null);
     if (fit) S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, B.length - 150), to: B.length + 8 });
     if (j.mtf) S.mtf = j.mtf;
     var rows = [["15m", "15"], ["1H", "60"], ["4H", "240"], ["1D", "1D"]].map(function (r) {
@@ -225,6 +248,27 @@
     table.innerHTML = "<table><tbody>" + rows + "<tr><th colspan=\"2\" class=\"gb-tab__h\">Detected pattern</th></tr>" + pat + "</tbody></table>";
     gb.querySelector("[data-gb-src]").textContent = j.src;
   }
+  // TradingView-style legend: market, O H L C, EMA 9, Supertrend, volume (follows the crosshair).
+  var leg = document.createElement("div"); leg.className = "se-gb__legend"; gb.appendChild(leg);
+  var TF = { "1": "1m", "15": "15m", "60": "1H" };
+  function legend(i) {
+    var B = S.B; if (!B || !B.length) { leg.innerHTML = ""; return; }
+    if (i === null || i < 0 || i >= B.length) i = B.length - 1;
+    var b = B[i], prev = i ? B[i - 1][4] : b[1], ch = b[4] - prev, up = ch >= 0, dp = S.dp;
+    var f = function (v) { return Number(v).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp }); };
+    var vol = b[5] >= 1e6 ? (b[5] / 1e6).toFixed(2) + " M" : b[5] >= 1e3 ? (b[5] / 1e3).toFixed(2) + " K" : (+b[5]).toFixed(2);
+    var sel = pro.querySelector("[data-pro-symbol]"), opt = sel && sel.selectedOptions && sel.selectedOptions[0];
+    var name = opt && opt.value === S.sym ? opt.textContent : S.sym.split(":").pop();
+    var c = up ? "is-up" : "is-dn", st = S.stv[i];
+    leg.innerHTML =
+      "<div class=\"se-gb__lg1\"><b>" + esc(name) + " · " + (TF[S.iv] || S.iv) + " · Gold Bank</b></div>" +
+      "<div>O<span class=\"" + c + "\">" + f(b[1]) + "</span> H<span class=\"" + c + "\">" + f(b[2]) + "</span> L<span class=\"" + c + "\">" + f(b[3]) + "</span> C<span class=\"" + c + "\">" + f(b[4]) + "</span> <span class=\"" + c + "\">" + (up ? "+" : "") + f(ch) + " (" + (up ? "+" : "") + (prev ? (ch / prev * 100).toFixed(2) : "0.00") + "%)</span></div>" +
+      "<div>EMA <i>9 close</i> <span style=\"color:#5b8cff\">" + f(S.e9[i]) + "</span></div>" +
+      (i >= 10 ? "<div>Supertrend <i>10 3</i> <span style=\"color:" + (st.up ? "#4CAF50" : "#FF5252") + "\">" + f(st.v) + "</span></div>" : "") +
+      (b[5] > 0 ? "<div>Vol <span class=\"" + c + "\">" + vol + "</span></div>" : "") +
+      "<div>Gold Bank <i>BOS · CHoCH · OB · FVG</i></div>";
+  }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[m]; }); }
   function fetchNow(fit) {
     var sym = S.sym, iv = S.iv, mtf = Date.now() - S.mtfAt > 300000 || fit;
     if (S.busy && !fit) return; S.busy = true;
@@ -246,7 +290,7 @@
     var sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD", iv = tv.getAttribute("data-interval") || "15";
     if (sym === S.sym && iv === S.iv) return;
     S.sym = sym; S.iv = iv; S.mtfAt = 0; S.mtf = null;
-    if (S.chart) { S.markers.setMarkers([]); S.ov.set(null); fetchNow(true); }
+    if (S.chart) { S.markers.setMarkers([]); S.ov.set(null); S.B = null; legend(null); fetchNow(true); }
   }
   function start() {
     if (S.lib) return S.lib;

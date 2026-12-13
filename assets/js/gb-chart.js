@@ -153,6 +153,14 @@
   }
   function trendOf(B) { if (!B || B.length < 20) return 0; return structure(cols(B), INTERNAL, null).trend; }
 
+  // A small coloured label with white text, easy to read on any background.
+  function pill(ctx, t, x, y, col, hr, vr, al, base, big) {
+    ctx.font = "bold " + Math.round((big ? 11 : 10) * vr) + "px sans-serif";
+    var w = ctx.measureText(t).width + 8 * hr, h = (big ? 16 : 14) * vr;
+    var left = al === "center" ? x - w / 2 : x, top = base === "bottom" ? y - h : y;
+    ctx.fillStyle = col; ctx.fillRect(left, top, w, h);
+    ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, left + w / 2, top + h / 2 + 0.5 * vr);
+  }
   /* ---------- drawing: one overlay for boxes, structure lines and labels ---------- */
   function Overlay() { this.d = null; this.p = null; var me = this; this.views = [{ zOrder: function () { return "normal"; }, renderer: function () { return me; } }]; }
   Overlay.prototype.attached = function (p) { this.p = p; };
@@ -170,11 +178,16 @@
         var x1 = x(z.i), y1 = y(z.top), y2 = y(z.bot); if (x1 === null || y1 === null || y2 === null) return;
         x1 = Math.max(0, x1);
         ctx.fillStyle = fill; ctx.fillRect(x1, y1, W - x1, y2 - y1);
-        if (line) { ctx.strokeStyle = line; ctx.lineWidth = Math.max(1, hr); ctx.setLineDash([4 * hr, 3 * hr]); ctx.beginPath(); ctx.moveTo(x1, (y1 + y2) / 2); ctx.lineTo(W, (y1 + y2) / 2); ctx.stroke(); ctx.setLineDash([]); }
-        if (label) { ctx.font = Math.round(10 * vr) + "px sans-serif"; ctx.fillStyle = line || "#ccc"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(label, x1 + 6 * hr, (y1 + y2) / 2 - 7 * vr); }
+        ctx.strokeStyle = line; ctx.lineWidth = (label ? 1.5 : 1) * hr; ctx.setLineDash(label ? [] : [3 * hr, 3 * hr]);
+        ctx.strokeRect(x1, y1, W - x1, y2 - y1);
+        if (label) {
+          ctx.setLineDash([5 * hr, 4 * hr]); ctx.beginPath(); ctx.moveTo(x1, (y1 + y2) / 2); ctx.lineTo(W, (y1 + y2) / 2); ctx.stroke();
+          pill(ctx, label, x1 + 4 * hr, Math.min(y1, y2) + 2 * vr, line, hr, vr, "left", "top");
+        }
+        ctx.setLineDash([]);
       };
-      if (IND.fvg) d.fvg.forEach(function (z) { zone(z, z.bull ? "rgba(8,153,129,.10)" : "rgba(242,54,69,.10)", null, null); });
-      if (IND.ob) d.obs.forEach(function (z) { zone(z, z.bull ? "rgba(8,153,129,.18)" : "rgba(242,54,69,.18)", z.bull ? "rgba(8,153,129,.9)" : "rgba(242,54,69,.9)", z.bull ? "Bullish OB" : "Bearish OB"); });
+      if (IND.fvg) d.fvg.forEach(function (z) { zone(z, z.bull ? "rgba(41,98,255,.13)" : "rgba(255,152,0,.16)", z.bull ? "rgba(41,98,255,.7)" : "rgba(255,152,0,.8)", null); });
+      if (IND.ob) d.obs.forEach(function (z) { zone(z, z.bull ? "rgba(8,153,129,.24)" : "rgba(242,54,69,.22)", z.bull ? UP : DN, z.bull ? "Bullish OB" : "Bearish OB"); });
     });
   };
   Overlay.prototype.draw = function (target) {
@@ -185,11 +198,10 @@
       var y = function (pr) { var v = p.series.priceToCoordinate(pr); return v === null ? null : v * vr; };
       var seg = function (e, solid) {
         var x1 = x(e.a), x2 = x(e.b), yy = y(e.p); if (x1 === null || x2 === null || yy === null) return;
-        var col = e.t === "BOS" ? (e.bull ? UP : DN) : (e.bull ? "#26c6a6" : "#ff6b7a");
-        ctx.strokeStyle = col; ctx.lineWidth = (solid ? 1.6 : 1) * hr; ctx.setLineDash(solid ? [] : [5 * hr, 4 * hr]);
+        var col = e.t === "BOS" ? (e.bull ? UP : DN) : (e.bull ? "#00695C" : "#B71C1C");
+        ctx.strokeStyle = col; ctx.lineWidth = (solid ? 2.5 : 1.6) * hr; ctx.setLineDash(solid ? [] : [6 * hr, 4 * hr]);
         ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke(); ctx.setLineDash([]);
-        ctx.font = (solid ? "bold " : "") + Math.round(10 * vr) + "px sans-serif"; ctx.fillStyle = col; ctx.textAlign = "center";
-        ctx.textBaseline = e.bull ? "bottom" : "top"; ctx.fillText(e.t, (x1 + x2) / 2, yy + (e.bull ? -3 : 3) * vr);
+        pill(ctx, e.t, (x1 + x2) / 2, yy + (e.bull ? -3 : 3) * vr, col, hr, vr, "center", e.bull ? "bottom" : "top", solid);
       };
       if (!IND.ms) return;
       d.inner.ev.forEach(function (e) { seg(e, false); });
@@ -224,7 +236,7 @@
           ctx.globalAlpha = .15; ctx.fillRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
           ctx.globalAlpha = 1; ctx.lineWidth = 1.5; ctx.strokeRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
         } else if (d.k === "text") {
-          ctx.font = "600 13px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+          ctx.font = "600 13px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillStyle = "#131722";
           ctx.fillText(d.x || "", ax, ay);
         } else if (d.k === "ruler") {
           var up = d.b.p >= d.a.p; col = up ? "#2962FF" : "#f23645";
@@ -234,7 +246,7 @@
           tag(txt, (ax + bx) / 2, up ? Math.min(ay, by) - 6 : Math.max(ay, by) + 18, "center", col, true);
         }
       });
-      function dot(x, y) { ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fillStyle = "#09101E"; ctx.fill(); ctx.stroke(); }
+      function dot(x, y) { ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); ctx.stroke(); }
       function tag(t, x, y, al, col, box) {
         ctx.font = "600 11px sans-serif"; ctx.textAlign = al; ctx.textBaseline = "bottom";
         if (box) { var w = ctx.measureText(t).width + 12; ctx.fillStyle = col; ctx.fillRect(x - w / 2, y - 16, w, 18); ctx.fillStyle = "#fff"; ctx.fillText(t, x, y); }
@@ -339,10 +351,10 @@
     var L = window.LightweightCharts;
     S.chart = L.createChart(stage, {
       autoSize: true,
-      layout: { background: { type: "solid", color: "#09101E" }, textColor: "#9AA7BA", fontSize: 11, attributionLogo: true },
-      grid: { vertLines: { color: "rgba(255,255,255,.04)" }, horzLines: { color: "rgba(255,255,255,.04)" } },
-      rightPriceScale: { borderColor: "rgba(255,255,255,.1)" },
-      timeScale: { borderColor: "rgba(255,255,255,.1)", timeVisible: true, secondsVisible: false, rightOffset: 8 },
+      layout: { background: { type: "solid", color: "#FFFFFF" }, textColor: "#131722", fontSize: 11, attributionLogo: true },
+      grid: { vertLines: { color: "#F0F3FA" }, horzLines: { color: "#F0F3FA" } },
+      rightPriceScale: { borderColor: "#E0E3EB" },
+      timeScale: { borderColor: "#E0E3EB", timeVisible: true, secondsVisible: false, rightOffset: 8 },
       crosshair: { mode: 0 },
       localization: { locale: "en-GB" }
     });
@@ -384,9 +396,9 @@
     S.main.applyOptions({ priceFormat: { type: "price", precision: dp, minMove: Math.pow(10, -dp) } });
     S.main.setData(S.type === "line" ? B.map(function (b) { return { time: b[0], value: b[4] }; }) : B.map(function (b) { return { time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] }; }));
     var hasVol = B.some(function (b) { return b[5] > 0; });
-    S.vol.setData(hasVol ? B.map(function (b) { return { time: b[0], value: b[5], color: b[4] >= b[1] ? "rgba(8,153,129,.35)" : "rgba(242,54,69,.35)" }; }) : []);
+    S.vol.setData(hasVol ? B.map(function (b) { return { time: b[0], value: b[5], color: b[4] >= b[1] ? "rgba(8,153,129,.3)" : "rgba(242,54,69,.3)" }; }) : []);
     S.markers.setMarkers(IND.ob ? A.obs.map(function (z) {
-      return { time: B[z.i][0], position: z.bull ? "belowBar" : "aboveBar", color: z.bull ? UP : DN, shape: z.bull ? "arrowUp" : "arrowDown", text: z.bull ? "BUY" : "SELL" };
+      return { time: B[z.i][0], position: z.bull ? "belowBar" : "aboveBar", color: z.bull ? UP : DN, shape: z.bull ? "arrowUp" : "arrowDown", text: z.bull ? "BUY" : "SELL", size: 2 };
     }).sort(function (a, b) { return a.time - b.time; }) : []);
     S.ov.set(A);
     var e9 = ema(A.k.c, 9), st = supertrend(A.k, 10, 3);

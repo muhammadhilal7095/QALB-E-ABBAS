@@ -7510,3 +7510,21 @@ html.se-noscroll { overflow: hidden; }
 .se-gb__hr { width: 24px; height: 1px; margin: 4px 0; background: rgba(255, 255, 255, .12); }
 .se-gb__mark { left: calc(50% + 21px); top: calc(45% + 20px); }
 @media (max-width: 599px) { .se-gb__menu { left: 8px; right: 8px; min-width: 0; } .se-gb__top button { padding: 0 6px; font-size: .76rem; } .se-gb__ind span { display: none; } .se-gb__legend { font-size: .64rem; max-width: 62%; } .se-gb__legend div:nth-child(n+3) { display: none; } .se-gb__table { top: auto; bottom: 62px; left: 48px; right: auto; } .se-gb__table table { font-size: .64rem; } .se-gb__table th, .se-gb__table td { padding: 3px 6px; } }
+/* Gold Bank chart: white (light) screen */
+.se-gb, .se-gb__note { background: #fff; color: #131722; }
+.se-gb__top, .se-gb__side { background: #fff; border-color: #E0E3EB; }
+.se-gb__top button, .se-gb__side button { color: #131722; }
+.se-gb__top button:hover, .se-gb__side button:hover { background: #F0F3FA; color: #131722; }
+.se-gb__top button[aria-pressed="true"], .se-gb__side button[aria-pressed="true"] { background: #E3EFFD; color: #2962FF; }
+.se-gb__sep, .se-gb__hr { background: #E0E3EB; }
+.se-gb__menu { background: #fff; border-color: #E0E3EB; box-shadow: 0 12px 32px rgba(0, 0, 0, .18); }
+.se-gb__menu label { color: #131722; }
+.se-gb__menu label:hover { background: #F0F3FA; }
+.se-gb__legend { background: rgba(255, 255, 255, .88); color: #131722; text-shadow: none; }
+.se-gb__legend b { color: #131722; }
+.se-gb__legend i { color: #787B86; }
+.se-gb__table table { background: rgba(255, 255, 255, .95); border-color: #E0E3EB; color: #131722; box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
+.se-gb__table th, .se-gb__table td { border-top-color: #F0F3FA; }
+.se-gb__table .gb-tab__h { color: #787B86; }
+.se-gb__mark { color: rgba(19, 23, 34, .05); }
+.se-gb__src { color: #787B86; border-top-color: #E0E3EB; background: #fff; }

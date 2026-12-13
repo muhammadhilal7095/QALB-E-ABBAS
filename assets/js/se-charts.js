@@ -326,21 +326,19 @@
   var MK_CATS = ["Metals & energy", "Crypto", "Indices", "Currencies", "US shares"];
   var MK_PLANS = [{ k: "free", n: "Free" }, { k: "basic", n: "Basic" }, { k: "advance", n: "Advance" }, { k: "premium", n: "Premium" }];
   // [symbol, name, category index, plan level 0 free · 1 basic · 2 advance · 3 premium]
+  // Plans: Free = gold · Basic = + silver · Advance = + oil, Bitcoin, Ethereum, Ethereum Classic, BNB, Airbnb, Coinbase · Premium = every market (and any market in the box under the chart).
   var MARKETS = [
-    ["OANDA:XAUUSD", "Gold (XAU/USD)", 0, 0], ["OANDA:XAGUSD", "Silver (XAG/USD)", 0, 0], ["TVC:USOIL", "Crude oil (WTI)", 0, 0],
-    ["COINBASE:BTCUSD", "Bitcoin (BTC/USD)", 1, 0], ["COINBASE:ETHUSD", "Ethereum (ETH/USD)", 1, 0],
-    // Basic: +5
-    ["COINBASE:XRPUSD", "XRP (XRP/USD)", 1, 1], ["FOREXCOM:SPXUSD", "S&P 500 (SPX)", 2, 1], ["NASDAQ:TSLA", "Tesla (TSLA)", 4, 1], ["NASDAQ:AAPL", "Apple (AAPL)", 4, 1], ["NASDAQ:ABNB", "Airbnb (ABNB)", 4, 1],
-    // Advance: +40
-    ["OANDA:XPTUSD", "Platinum (XPT/USD)", 0, 2], ["OANDA:XPDUSD", "Palladium (XPD/USD)", 0, 2], ["TVC:UKOIL", "Brent oil", 0, 2], ["PEPPERSTONE:NATGAS", "Natural gas", 0, 2], ["CAPITALCOM:COPPER", "Copper", 0, 2],
-    ["COINBASE:ETCUSD", "Ethereum Classic (ETC)", 1, 2], ["COINBASE:LTCUSD", "Litecoin (LTC)", 1, 2], ["COINBASE:SOLUSD", "Solana (SOL)", 1, 2], ["COINBASE:ADAUSD", "Cardano (ADA)", 1, 2], ["COINBASE:DOGEUSD", "Dogecoin (DOGE)", 1, 2],
-    ["COINBASE:DOTUSD", "Polkadot (DOT)", 1, 2], ["COINBASE:LINKUSD", "Chainlink (LINK)", 1, 2], ["COINBASE:AVAXUSD", "Avalanche (AVAX)", 1, 2], ["BINANCE:BNBUSDT", "BNB", 1, 2],
-    ["FOREXCOM:NSXUSD", "Nasdaq 100", 2, 2], ["FOREXCOM:DJI", "Dow 30", 2, 2], ["FOREXCOM:UKXGBP", "FTSE 100", 2, 2], ["XETR:DAX", "DAX 40 (Germany)", 2, 2], ["FOREXCOM:JPXJPY", "Nikkei 225 (Japan)", 2, 2],
-    ["FX:EURUSD", "EUR/USD", 3, 2], ["FX:GBPUSD", "GBP/USD", 3, 2], ["FX:USDJPY", "USD/JPY", 3, 2], ["FX:AUDUSD", "AUD/USD", 3, 2], ["FX:USDCAD", "USD/CAD", 3, 2],
-    ["FX:USDCHF", "USD/CHF", 3, 2], ["FX:NZDUSD", "NZD/USD", 3, 2], ["FX:EURGBP", "EUR/GBP", 3, 2], ["FX:GBPJPY", "GBP/JPY", 3, 2], ["FX_IDC:USDPKR", "USD/PKR", 3, 2],
-    ["NASDAQ:NVDA", "Nvidia (NVDA)", 4, 2], ["NASDAQ:MSFT", "Microsoft (MSFT)", 4, 2], ["NASDAQ:AMZN", "Amazon (AMZN)", 4, 2], ["NASDAQ:GOOGL", "Google (GOOGL)", 4, 2], ["NASDAQ:META", "Meta (META)", 4, 2],
-    ["NASDAQ:NFLX", "Netflix (NFLX)", 4, 2], ["NASDAQ:AMD", "AMD", 4, 2], ["NASDAQ:INTC", "Intel (INTC)", 4, 2], ["NASDAQ:COIN", "Coinbase (COIN)", 4, 2], ["NYSE:JPM", "JPMorgan (JPM)", 4, 2], ["NYSE:DIS", "Disney (DIS)", 4, 2],
-    // Premium: +30 (and any market in the box under the chart)
+    ["OANDA:XAUUSD", "Gold (XAU/USD)", 0, 0], ["OANDA:XAGUSD", "Silver (XAG/USD)", 0, 1], ["TVC:USOIL", "Crude oil (WTI)", 0, 2],
+    ["COINBASE:BTCUSD", "Bitcoin (BTC/USD)", 1, 2], ["COINBASE:ETHUSD", "Ethereum (ETH/USD)", 1, 2],
+    ["COINBASE:XRPUSD", "XRP (XRP/USD)", 1, 3], ["FOREXCOM:SPXUSD", "S&P 500 (SPX)", 2, 3], ["NASDAQ:TSLA", "Tesla (TSLA)", 4, 3], ["NASDAQ:AAPL", "Apple (AAPL)", 4, 3], ["NASDAQ:ABNB", "Airbnb (ABNB)", 4, 2],
+    ["OANDA:XPTUSD", "Platinum (XPT/USD)", 0, 3], ["OANDA:XPDUSD", "Palladium (XPD/USD)", 0, 3], ["TVC:UKOIL", "Brent oil", 0, 3], ["PEPPERSTONE:NATGAS", "Natural gas", 0, 3], ["CAPITALCOM:COPPER", "Copper", 0, 3],
+    ["COINBASE:ETCUSD", "Ethereum Classic (ETC)", 1, 2], ["COINBASE:LTCUSD", "Litecoin (LTC)", 1, 3], ["COINBASE:SOLUSD", "Solana (SOL)", 1, 3], ["COINBASE:ADAUSD", "Cardano (ADA)", 1, 3], ["COINBASE:DOGEUSD", "Dogecoin (DOGE)", 1, 3],
+    ["COINBASE:DOTUSD", "Polkadot (DOT)", 1, 3], ["COINBASE:LINKUSD", "Chainlink (LINK)", 1, 3], ["COINBASE:AVAXUSD", "Avalanche (AVAX)", 1, 3], ["BINANCE:BNBUSDT", "BNB", 1, 2],
+    ["FOREXCOM:NSXUSD", "Nasdaq 100", 2, 3], ["FOREXCOM:DJI", "Dow 30", 2, 3], ["FOREXCOM:UKXGBP", "FTSE 100", 2, 3], ["XETR:DAX", "DAX 40 (Germany)", 2, 3], ["FOREXCOM:JPXJPY", "Nikkei 225 (Japan)", 2, 3],
+    ["FX:EURUSD", "EUR/USD", 3, 3], ["FX:GBPUSD", "GBP/USD", 3, 3], ["FX:USDJPY", "USD/JPY", 3, 3], ["FX:AUDUSD", "AUD/USD", 3, 3], ["FX:USDCAD", "USD/CAD", 3, 3],
+    ["FX:USDCHF", "USD/CHF", 3, 3], ["FX:NZDUSD", "NZD/USD", 3, 3], ["FX:EURGBP", "EUR/GBP", 3, 3], ["FX:GBPJPY", "GBP/JPY", 3, 3], ["FX_IDC:USDPKR", "USD/PKR", 3, 3],
+    ["NASDAQ:NVDA", "Nvidia (NVDA)", 4, 3], ["NASDAQ:MSFT", "Microsoft (MSFT)", 4, 3], ["NASDAQ:AMZN", "Amazon (AMZN)", 4, 3], ["NASDAQ:GOOGL", "Google (GOOGL)", 4, 3], ["NASDAQ:META", "Meta (META)", 4, 3],
+    ["NASDAQ:NFLX", "Netflix (NFLX)", 4, 3], ["NASDAQ:AMD", "AMD", 4, 3], ["NASDAQ:INTC", "Intel (INTC)", 4, 3], ["NASDAQ:COIN", "Coinbase (COIN)", 4, 2], ["NYSE:JPM", "JPMorgan (JPM)", 4, 3], ["NYSE:DIS", "Disney (DIS)", 4, 3],
     ["COINBASE:SHIBUSD", "Shiba Inu (SHIB)", 1, 3], ["COINBASE:UNIUSD", "Uniswap (UNI)", 1, 3], ["COINBASE:ATOMUSD", "Cosmos (ATOM)", 1, 3], ["COINBASE:BCHUSD", "Bitcoin Cash (BCH)", 1, 3], ["COINBASE:XLMUSD", "Stellar (XLM)", 1, 3],
     ["FOREXCOM:HKXHKD", "Hang Seng (Hong Kong)", 2, 3], ["EURONEXT:PX1", "CAC 40 (France)", 2, 3], ["CAPITALCOM:VIX", "VIX (volatility)", 2, 3], ["FOREXCOM:AUXAUD", "ASX 200 (Australia)", 2, 3], ["CAPITALCOM:DXY", "US Dollar index (DXY)", 2, 3],
     ["FX:EURJPY", "EUR/JPY", 3, 3], ["FX:AUDJPY", "AUD/JPY", 3, 3], ["FX:EURCHF", "EUR/CHF", 3, 3], ["FX_IDC:USDINR", "USD/INR", 3, 3], ["FX_IDC:USDAED", "USD/AED", 3, 3],
@@ -366,7 +364,7 @@
       // Markets of the higher plans: shown, locked, so visitors can see what they'd get.
       for (var p = lvl + 1; p <= 3; p++) {
         var more = MARKETS.filter(function (m) { return m[3] === p; });
-        html += '<optgroup label="🔒 ' + MK_PLANS[p].n + " plan: +" + more.length + ' markets">' + more.map(function (m) { return '<option value="' + m[0] + '" disabled>🔒 ' + esc(m[1]) + "</option>"; }).join("") + "</optgroup>";
+        html += '<optgroup label="🔒 ' + MK_PLANS[p].n + " plan: +" + more.length + (more.length === 1 ? " market" : " markets") + '">' + more.map(function (m) { return '<option value="' + m[0] + '" disabled>🔒 ' + esc(m[1]) + "</option>"; }).join("") + "</optgroup>";
       }
       sel.innerHTML = html;
       var ok = MARKETS.some(function (m) { return m[0] === cur && m[3] <= lvl; });
@@ -374,10 +372,10 @@
       if (!ok && pbox.getAttribute("data-symbol") !== "OANDA:XAUUSD") open("OANDA:XAUUSD");
       any.hidden = lvl < 3;
       if (who) {
-        txt.innerHTML = "<b>" + esc(who.planName) + " member</b> · " + (lvl >= 3 ? "all markets" : count(lvl) + " markets") + ' <span>· Signed in as ' + esc(who.name || who.memberId) + "</span>";
+        txt.innerHTML = "<b>" + esc(who.planName) + " member</b> · " + (lvl >= 3 ? "all markets" : count(lvl) === 1 ? "1 market" : count(lvl) + " markets") + ' <span>· Signed in as ' + esc(who.name || who.memberId) + "</span>";
         btns.innerHTML = (lvl < 3 ? '<a class="btn btn--sm btn--primary" href="#pricing">Upgrade for more</a>' : "") + '<button type="button" class="btn btn--sm btn--glass" data-acc-out>Sign out</button>';
       } else {
-        txt.innerHTML = "<b>Free:</b> " + count(0) + " markets. <span>Basic " + count(1) + " · Advance " + count(2) + " · Premium all markets.</span>";
+        txt.innerHTML = "<b>Free:</b> gold. <span>Basic: gold and silver · Advance: " + count(2) + " markets · Premium: all markets.</span>";
         btns.innerHTML = '<button type="button" class="btn btn--sm btn--glass" data-acc-in>Member sign in</button><a class="btn btn--sm btn--primary" href="#pricing">Unlock more markets</a>';
       }
     };

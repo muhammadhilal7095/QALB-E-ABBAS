@@ -3,7 +3,7 @@
    POST /api/club-access.php {memberId, email} → checks the member is active and returns their plan
         and a signed token (kept in the browser for 30 days).
    GET  /api/club-access.php?t=TOKEN → checks the token again (and that the membership is still active).
-   Plans: basic (10 markets), advance (50), premium (all + any market). Visitors without a plan: 5. */
+   Plans: basic (gold, silver), advance (9 markets), premium (all + any market). Visitors without a plan: gold only. */
 declare(strict_types=1);
 require __DIR__ . '/_lib.php';
 

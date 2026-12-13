@@ -233,26 +233,31 @@
       var ctx = s.context, hr = s.horizontalPixelRatio, vr = s.verticalPixelRatio, ts = p.chart.timeScale(), W = s.bitmapSize.width;
       var x = function (i) { var v = ts.logicalToCoordinate(i); return v === null ? null : v * hr; };
       var y = function (pr) { var v = p.series.priceToCoordinate(pr); return v === null ? null : v * vr; };
+      var lastX = x(d.k.c.length - 1);
       var zone = function (z, fill, line, label) {
         var x1 = x(z.i), y1 = y(z.top), y2 = y(z.bot); if (x1 === null || y1 === null || y2 === null) return;
         x1 = Math.max(0, x1);
-        ctx.fillStyle = fill; ctx.fillRect(x1, y1, W - x1, y2 - y1);
-        ctx.strokeStyle = line; ctx.lineWidth = (label ? 1.5 : 1) * hr; ctx.setLineDash(label ? [] : [3 * hr, 3 * hr]);
-        ctx.strokeRect(x1, y1, W - x1, y2 - y1);
-        if (label) {
-          ctx.setLineDash([5 * hr, 4 * hr]); ctx.beginPath(); ctx.moveTo(x1, (y1 + y2) / 2); ctx.lineTo(W, (y1 + y2) / 2); ctx.stroke(); ctx.setLineDash([]);
-          var tv = (z.bv || 0) + (z.sv || 0);
-          if (IND.obv && tv > 0) {
-            // Buy (green) and sell (red) activity bars, and the block's volume with its share of all blocks.
-            var top = Math.min(y1, y2), hh = Math.abs(y2 - y1), L = Math.min(W - x1, 240 * hr) * 0.7, bh = Math.max(2 * vr, Math.min(hh * 0.3, 7 * vr));
-            ctx.fillStyle = "rgba(8,153,129,.85)"; ctx.fillRect(x1, top + hh / 2 - bh - 1 * vr, L * z.bv / tv, bh);
-            ctx.fillStyle = "rgba(242,54,69,.85)"; ctx.fillRect(x1, top + hh / 2 + 1 * vr, L * z.sv / tv, bh);
-            ctx.font = "bold " + Math.round(10 * vr) + "px sans-serif"; ctx.fillStyle = line; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-            ctx.fillText(kfmt(tv) + " (" + z.pct.toFixed(1) + "%)", W - 6 * hr, top + hh / 2);
-          }
-          pill(ctx, label, x1 + 4 * hr, Math.min(y1, y2) + 2 * vr, line, hr, vr, "left", "top");
+        var top = Math.min(y1, y2), hh = Math.max(1, Math.abs(y2 - y1));
+        ctx.fillStyle = fill; ctx.fillRect(x1, top, W - x1, hh);
+        if (!label) {   // fair value gap: dotted outline
+          ctx.strokeStyle = line; ctx.lineWidth = hr; ctx.setLineDash([3 * hr, 3 * hr]); ctx.strokeRect(x1, top, W - x1, hh); ctx.setLineDash([]);
+          return;
         }
-        ctx.setLineDash([]);
+        // Order block, TradingView style: light box, buy activity (green, top half) and sell activity (red, bottom half)
+        // from the block's left edge, a dashed middle line, and the block volume with its share in big text.
+        var tv = (z.bv || 0) + (z.sv || 0), end = lastX === null ? W : Math.max(x1 + 40 * hr, lastX);
+        if (IND.obv && tv > 0) {
+          var L = Math.max(0, end - x1) * 0.45;
+          ctx.fillStyle = "rgba(8,153,129,.45)"; ctx.fillRect(x1, top, L * z.bv / tv, hh / 2);
+          ctx.fillStyle = "rgba(242,54,69,.45)"; ctx.fillRect(x1, top + hh / 2, L * z.sv / tv, hh / 2);
+        }
+        ctx.strokeStyle = line; ctx.lineWidth = hr; ctx.setLineDash([5 * hr, 4 * hr]);
+        ctx.beginPath(); ctx.moveTo(x1, top + hh / 2); ctx.lineTo(W, top + hh / 2); ctx.stroke(); ctx.setLineDash([]);
+        if (IND.obv && tv > 0) {
+          var fs = Math.max(10 * vr, Math.min(hh * 0.62, 30 * vr));
+          ctx.font = Math.round(fs) + "px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = line; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+          ctx.fillText(kfmt(tv) + " (" + Math.round(z.pct) + "%)", end + 6 * hr, top + hh / 2);
+        }
       };
       if (IND.pd && d.ex) {
         // Premium (top 5% of the swing range), equilibrium (middle) and discount (bottom 5%).
@@ -266,7 +271,7 @@
         }
       }
       if (IND.fvg) d.fvg.forEach(function (z) { zone(z, z.bull ? "rgba(41,98,255,.13)" : "rgba(255,152,0,.16)", z.bull ? "rgba(41,98,255,.7)" : "rgba(255,152,0,.8)", null); });
-      if (IND.ob) d.obs.forEach(function (z) { zone(z, z.bull ? "rgba(8,153,129,.24)" : "rgba(242,54,69,.22)", z.bull ? UP : DN, z.bull ? "Bullish OB" : "Bearish OB"); });
+      if (IND.ob) d.obs.forEach(function (z) { zone(z, z.bull ? "rgba(8,153,129,.12)" : "rgba(242,54,69,.12)", z.bull ? UP : DN, true); });
     });
   };
   Overlay.prototype.draw = function (target) {
@@ -277,10 +282,11 @@
       var y = function (pr) { var v = p.series.priceToCoordinate(pr); return v === null ? null : v * vr; };
       var seg = function (e, solid) {
         var x1 = x(e.a), x2 = x(e.b), yy = y(e.p); if (x1 === null || x2 === null || yy === null) return;
-        var col = e.t === "BOS" ? (e.bull ? UP : DN) : (e.bull ? "#00695C" : "#B71C1C");
-        ctx.strokeStyle = col; ctx.lineWidth = (solid ? 2.5 : 1.6) * hr; ctx.setLineDash(solid ? [] : [6 * hr, 4 * hr]);
+        var col = e.t === "BOS" ? (e.bull ? UP : DN) : (e.bull ? "#067362" : "#B5283A");
+        ctx.strokeStyle = col; ctx.lineWidth = (solid ? 1.6 : 1.2) * hr; ctx.setLineDash(solid ? [] : [5 * hr, 4 * hr]);
         ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke(); ctx.setLineDash([]);
-        pill(ctx, e.t, (x1 + x2) / 2, yy + (e.bull ? -3 : 3) * vr, col, hr, vr, "center", e.bull ? "bottom" : "top", solid);
+        ctx.font = Math.round(11 * vr) + "px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = col; ctx.textAlign = "center";
+        ctx.textBaseline = e.bull ? "bottom" : "top"; ctx.fillText(e.t, (x1 + x2) / 2, yy + (e.bull ? -2 : 2) * vr);
       };
       var W = s.bitmapSize.width, k = d.k;
       if (IND.ms) { d.inner.ev.forEach(function (e) { seg(e, false); }); d.swing.ev.forEach(function (e) { seg(e, true); }); }
@@ -477,7 +483,7 @@
       layout: { background: { type: "solid", color: "#FFFFFF" }, textColor: "#131722", fontSize: 11, attributionLogo: true },
       grid: { vertLines: { color: "#F0F3FA" }, horzLines: { color: "#F0F3FA" } },
       rightPriceScale: { borderColor: "#E0E3EB" },
-      timeScale: { borderColor: "#E0E3EB", timeVisible: true, secondsVisible: false, rightOffset: 8 },
+      timeScale: { borderColor: "#E0E3EB", timeVisible: true, secondsVisible: false, rightOffset: 45 },
       crosshair: { mode: 0 },
       localization: { locale: "en-GB" }
     });
@@ -528,7 +534,7 @@
     // One line; the jump where the trend flips is drawn see-through.
     S.st.setData(B.map(function (b, i) { return { time: b[0], value: st[i].v, color: i <= 10 || st[i].up !== st[i - 1].up ? "rgba(0,0,0,0)" : st[i].up ? "#4CAF50" : "#FF5252" }; }));
     S.e9 = e9; S.stv = st; S.dp = dp; legend(null); S.dr.update();
-    if (fit) S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, B.length - 150), to: B.length + 8 });
+    if (fit) S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, B.length - 160), to: B.length + 45 });   // room on the right for the order block volume, like TradingView
     if (j.mtf) S.mtf = j.mtf;
     var rows = [["15m", "15"], ["1H", "60"], ["4H", "240"], ["1D", "1D"]].map(function (r) {
       var t = S.mtf ? trendOf(S.mtf[r[1]]) : 0;

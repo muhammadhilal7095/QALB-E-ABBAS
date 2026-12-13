@@ -7567,3 +7567,15 @@ html.se-noscroll { overflow: hidden; }
 .se-cpm__foot { margin: 26px 0 18px; text-align: center; }
 .se-cpm__foot a { display: inline-flex; align-items: center; gap: 6px; color: #93C5FD; font-weight: 700; }
 @media (max-width: 759px) { .se-cpm__body { padding: 16px 14px 4px; } }
+
+/* Stock exchange: "Outside view" link to an external gold forecast */
+.se-lfx { display: flex; align-items: center; gap: 22px; padding: 26px 28px; border-radius: 20px; background: linear-gradient(120deg, #101B2E, #0B1424); border: 1px solid rgba(250, 204, 21, .28); }
+.se-lfx__icon { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: rgba(250, 204, 21, .14); color: #FACC15; }
+.se-lfx__icon .icon { width: 26px; height: 26px; }
+.se-lfx__text { flex: 1; min-width: 0; }
+.se-lfx__text .eyebrow { margin: 0 0 4px; }
+.se-lfx__text h2 { margin: 0 0 8px; color: #fff; font-size: clamp(1.3rem, 1.1rem + .8vw, 1.7rem); }
+.se-lfx__text p { margin: 0; color: #C9D3E3; line-height: 1.6; }
+.se-lfx__text .se-lfx__small { margin-top: 8px; color: #8C9AB0; font-size: .84rem; }
+.se-lfx__btn { flex: none; }
+@media (max-width: 759px) { .se-lfx { flex-direction: column; align-items: flex-start; padding: 22px 20px; } .se-lfx__btn { width: 100%; justify-content: center; } }

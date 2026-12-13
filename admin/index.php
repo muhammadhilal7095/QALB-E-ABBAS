@@ -73,6 +73,8 @@ function icon(string $n): string {
         'bot' => '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4.5V8M9 13v1.5M15 13v1.5M2 13v3M22 13v3"/><circle cx="12" cy="3.5" r="1"/>',
         'chat' => '<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z"/>',
         'video' => '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
+        'menu' => '<path d="M3 6h18M3 12h18M3 18h18"/>',
+        'arrow' => '<path d="M5 12h14M13 6l6 6-6 6"/>',
         'warn' => '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
     ][$n] ?? '';
     return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>';
@@ -1002,7 +1004,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=8"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=9"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -1106,7 +1108,7 @@ if (!isset($nav[$tab])) $tab = 'dashboard';
 $me = is_owner() ? ['name' => 'Owner', 'email' => admin_email()] : current_member();
 
 page_start($nav[$tab][0]);
-echo '<aside class="side"><div class="side__brand"><img src="/assets/img/logo-wordmark-light.webp" alt="Qalb-E-Abbas" width="150" height="31"><small>Admin</small></div><nav class="side__nav">';
+echo '<aside class="side"><div class="side__brand"><img src="/assets/img/logo-wordmark-light.webp" alt="Qalb-E-Abbas" width="150" height="31"><small>Admin</small></div><button type="button" class="side__menu" aria-expanded="false" aria-controls="side-nav" onclick="var s=this.closest(\'.side\'),o=s.classList.toggle(\'is-open\');this.setAttribute(\'aria-expanded\',o)">' . icon('menu') . '<span>' . h($nav[$tab][0]) . '</span></button><nav class="side__nav" id="side-nav">';
 foreach ($nav as $k => [$label, $ic]) {
     $n = $count[$k] ?? 0;
     echo '<a href="/admin/?tab=' . $k . '"' . ($k === $tab ? ' class="is-active" aria-current="page"' : '') . '>' . icon($ic) . '<span>' . h($label) . '</span>' . ($n ? '<em>' . $n . '</em>' : '') . '</a>';
@@ -1154,20 +1156,27 @@ if ($tab === 'dashboard') {
     $upcoming = array_filter($orders, fn($o) => $o['kind'] === 'booking' && !in_array($o['status'], ['completed', 'cancelled'], true) && ($o['submission']['date'] ?? '') >= date('Y-m-d'));
     usort($upcoming, fn($a, $b) => strcmp($a['submission']['date'] . $a['submission']['time'], $b['submission']['date'] . $b['submission']['time']));
 
-    echo '<header class="head"><div><h1>Dashboard</h1><p class="muted">' . h((new DateTimeImmutable('now', new DateTimeZone('Europe/London')))->format('l j F Y')) . ' · UK time</p></div></header>';
+    $now = new DateTimeImmutable('now', new DateTimeZone('Europe/London'));
+    $hr = (int)$now->format('G');
+    $hello = $hr < 12 ? 'Good morning' : ($hr < 18 ? 'Good afternoon' : 'Good evening');
+    $first = is_owner() ? '' : explode(' ', trim((string)($me['name'] ?? '')))[0];
+    echo '<header class="head dash-head"><div><p class="dash-head__hi">' . h($hello . ($first !== '' ? ', ' . $first : '')) . '</p><h1>Dashboard</h1><p class="muted">' . h($now->format('l j F Y · H:i')) . ' UK time</p></div><div class="dash-head__actions">'
+       . '<a class="btn btn--ghost btn--sm" href="/" target="_blank" rel="noopener">' . icon('ext') . 'View website</a>'
+       . (can('orders') ? '<a class="btn btn--primary btn--sm" href="/admin/?tab=orders">' . icon('cart') . 'Bookings &amp; orders</a>' : '') . '</div></header>';
+    $kpi = fn(string $href, string $tone, string $ic, string $value, string $label, string $foot) => '<a class="kpi kpi--' . $tone . '" href="' . $href . '"><span class="kpi__top"><span class="kpi__label">' . $label . '</span><span class="kpi__ic">' . icon($ic) . '</span></span><b class="kpi__val">' . h($value) . '</b><span class="kpi__foot">' . $foot . icon('arrow') . '</span></a>';
     $stats = [];
-    if (can('orders')) $stats[] = '<a class="stat" href="/admin/?tab=orders&f=new"><span class="stat__ic stat__ic--blue">' . icon('cart') . '</span><span><b>' . $count['orders'] . '</b>New bookings &amp; orders</span></a>';
-    if (can('orders')) $stats[] = '<a class="stat" href="/admin/?tab=orders&f=paid"><span class="stat__ic stat__ic--green">' . icon('money') . '</span><span><b>' . h($rev) . '</b>Paid this month</span></a>';
-    if (can('enquiries')) $stats[] = '<a class="stat" href="/admin/?tab=enquiries&f=new"><span class="stat__ic stat__ic--teal">' . icon('mail') . '</span><span><b>' . $count['enquiries'] . '</b>New enquiries</span></a>';
-    if (can('enquiries')) $stats[] = '<a class="stat" href="/admin/?tab=enquiries&f=manufacturing"><span class="stat__ic stat__ic--blue">' . icon('box') . '</span><span><b>' . $count['manufacturing'] . '</b>New manufacturing requests</span></a>';
-    if (can('enquiries')) $stats[] = '<a class="stat" href="/admin/?tab=enquiries&f=investment"><span class="stat__ic stat__ic--green">' . icon('money') . '</span><span><b>' . $count['investment'] . '</b>New investment applications</span></a>';
-    if (can('reviews')) $stats[] = '<a class="stat" href="/admin/?tab=reviews&f=pending"><span class="stat__ic stat__ic--amber">' . icon('star') . '</span><span><b>' . $count['reviews'] . '</b>Reviews to approve</span></a>';
+    if (can('orders')) $stats[] = $kpi('/admin/?tab=orders&f=new', 'blue', 'cart', (string)$count['orders'], 'New bookings &amp; orders', 'Open orders');
+    if (can('orders')) $stats[] = $kpi('/admin/?tab=orders&f=paid', 'green', 'money', $rev, 'Paid this month', $awaiting ? $awaiting . ' awaiting payment' : 'Paid orders');
+    if (can('enquiries')) $stats[] = $kpi('/admin/?tab=enquiries&f=new', 'teal', 'mail', (string)$count['enquiries'], 'New enquiries', 'Read enquiries');
+    if (can('enquiries')) $stats[] = $kpi('/admin/?tab=enquiries&f=manufacturing', 'violet', 'box', (string)$count['manufacturing'], 'Manufacturing requests', 'View requests');
+    if (can('enquiries')) $stats[] = $kpi('/admin/?tab=enquiries&f=investment', 'green', 'money', (string)$count['investment'], 'Investment applications', 'View applications');
+    if (can('reviews')) $stats[] = $kpi('/admin/?tab=reviews&f=pending', 'amber', 'star', (string)$count['reviews'], 'Reviews to approve', 'Review queue');
     if (can('live')) {
         $lp = (array)(qa_read('live-subs')['people'] ?? []);
         $lpWeek = count(array_filter($lp, fn($p) => (int)($p['last'] ?? 0) >= time() - 7 * 86400));
-        $stats[] = '<a class="stat" href="/admin/?tab=live#live-people"><span class="stat__ic stat__ic--teal">' . icon('users') . '</span><span><b>' . count($lp) . '</b>Live room people · ' . $lpWeek . ' this week</span></a>';
+        $stats[] = $kpi('/admin/?tab=live#live-people', 'teal', 'users', (string)count($lp), 'Live room people', $lpWeek . ' this week');
     }
-    if ($stats) echo '<div class="stats">' . implode('', $stats) . '</div>';
+    if ($stats) echo '<div class="kpis">' . implode('', $stats) . '</div>';
 
     $todo = [];
     if (is_owner() && using_temp_password()) $todo[] = '<b>You are using the temporary password.</b> <a href="/admin/?tab=settings#login">Choose your own password</a> now.';
@@ -1175,10 +1184,10 @@ if ($tab === 'dashboard') {
     elseif (!$settings['stripeSecret'] && !($settings['paypalClientId'] && $settings['paypalSecret'])) $todo[] = 'Card payments are off. Add your Stripe API keys in <a href="/admin/?tab=payments">Payments</a> to take payments online' . ($settings['manualPayments'] ? ' (until then, clients can send a request and you email them a payment link).' : '.');
     elseif ($settings['stripeSecret'] && !$settings['stripeWebhook']) $todo[] = 'Add the Stripe webhook signing secret in <a href="/admin/?tab=payments">Payments</a> so payments are confirmed automatically.';
     if ($awaiting && can('orders')) $todo[] = "$awaiting order" . ($awaiting > 1 ? 's are' : ' is') . ' waiting for payment — <a href="/admin/?tab=orders&f=awaiting">send payment links</a>.';
-    if ($todo) echo '<div class="notice">' . icon('warn') . '<ul><li>' . implode('</li><li>', $todo) . '</li></ul></div>';
+    if ($todo) echo '<div class="notice dash-todo">' . icon('warn') . '<div><b class="dash-todo__title">Needs your attention</b><ul><li>' . implode('</li><li>', $todo) . '</li></ul></div></div>';
 
-    echo '<div class="grid2">';
-    if (can('orders')) { echo '<section class="card"><div class="card__head"><h2>Upcoming consultations</h2><a href="/admin/?tab=orders&f=booking">All bookings</a></div>';
+    echo '<div class="grid2 dash-grid">';
+    if (can('orders')) { echo '<section class="card"><div class="card__head"><h2>' . icon('cal') . 'Upcoming consultations</h2><a href="/admin/?tab=orders&f=booking">All bookings</a></div>';
     if (!$upcoming) echo empty_state('No upcoming consultations.');
     else {
         echo '<ul class="list">';
@@ -1189,12 +1198,12 @@ if ($tab === 'dashboard') {
         echo '</ul>';
     }
     echo '</section>'; }
-    if (can('enquiries')) { echo '<section class="card"><div class="card__head"><h2>Latest enquiries</h2><a href="/admin/?tab=enquiries">All enquiries</a></div>';
+    if (can('enquiries')) { echo '<section class="card"><div class="card__head"><h2>' . icon('mail') . 'Latest enquiries</h2><a href="/admin/?tab=enquiries">All enquiries</a></div>';
     if (!$enquiries) echo empty_state('No enquiries yet.');
     else {
         echo '<ul class="list">';
         foreach (array_slice($enquiries, 0, 6) as $e) {
-            echo '<li><a href="/admin/?tab=enquiries&id=' . h($e['id']) . '"><span class="grow"><b>' . h($e['name']) . '</b><small>' . h($e['subject'] ?: ($e['topic'] ?: $e['source'])) . ' · ' . ago($e['createdAt']) . '</small></span>' . badge($e['status'], ENQ_STATUS) . '</a></li>';
+            echo '<li><a href="/admin/?tab=enquiries&id=' . h($e['id']) . '"><span class="av av--ini av--sm" aria-hidden="true">' . h(mb_strtoupper(mb_substr(trim((string)$e['name']) ?: '?', 0, 1))) . '</span><span class="grow"><b>' . h($e['name']) . '</b><small>' . h($e['subject'] ?: ($e['topic'] ?: $e['source'])) . ' · ' . ago($e['createdAt']) . '</small></span>' . badge($e['status'], ENQ_STATUS) . '</a></li>';
         }
         echo '</ul>';
     }
@@ -1202,13 +1211,13 @@ if ($tab === 'dashboard') {
     echo '</div>';
     if (!can('orders') && !can('enquiries')) echo '<section class="card"><h2>Welcome, ' . h(explode(' ', (string)($me['name'] ?? ''))[0]) . '</h2><p class="muted">Use the menu on the left to open the sections you have access to.</p></section>';
 
-    if (can('orders')) { echo '<section class="card"><div class="card__head"><h2>Latest orders</h2><a href="/admin/?tab=orders">All orders</a></div>';
+    if (can('orders')) { echo '<section class="card"><div class="card__head"><h2>' . icon('cart') . 'Latest orders</h2><a href="/admin/?tab=orders">All orders</a></div>';
     $recent = array_slice($orders, 0, 6);
     if (!$recent) echo empty_state('No bookings or orders yet.');
     else {
-        echo '<div class="table"><table><thead><tr><th>Reference</th><th>Client</th><th>What</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>';
+        echo '<div class="table table--stack"><table><thead><tr><th>Reference</th><th>Client</th><th>What</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody>';
         foreach ($recent as $o) {
-            echo '<tr onclick="location=\'/admin/?tab=orders&id=' . h($o['id']) . '\'"><td><a href="/admin/?tab=orders&id=' . h($o['id']) . '">' . h($o['ref']) . '</a><small>' . ago($o['createdAt']) . '</small></td><td>' . h($o['submission']['customer']['name']) . '</td><td>' . h($o['priced']['title']) . '</td><td>' . h(qa_money($o['priced']['totalCents'], $o['priced']['currency'])) . '</td><td>' . badge($o['payment'], PAYMENT_STATUS) . '</td><td>' . badge($o['status'], ORDER_STATUS) . '</td></tr>';
+            echo '<tr onclick="location=\'/admin/?tab=orders&id=' . h($o['id']) . '\'"><td><a href="/admin/?tab=orders&id=' . h($o['id']) . '">' . h($o['ref']) . '</a><small>' . ago($o['createdAt']) . '</small></td><td data-label="Client">' . h($o['submission']['customer']['name']) . '</td><td data-label="What">' . h($o['priced']['title']) . '</td><td data-label="Total" class="num">' . h(qa_money($o['priced']['totalCents'], $o['priced']['currency'])) . '</td><td data-label="Payment">' . badge($o['payment'], PAYMENT_STATUS) . '</td><td data-label="Status">' . badge($o['status'], ORDER_STATUS) . '</td></tr>';
         }
         echo '</tbody></table></div>';
     }

@@ -7845,3 +7845,10 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 .hub-svc p { margin: 0 0 8px; }
 .hub-svc__use { color: var(--muted); font-size: .95rem; }
 .formation-faq summary .faq__q { flex: 1; margin: 0; font: inherit; color: inherit; letter-spacing: inherit; }
+
+/* Links from the homepage and /services to the category (hub) pages */
+.hub-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 22px; margin: 26px 0 0; }
+.hub-more a, .svc-sec__hub a { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--brand, #1F55E0); text-decoration: none; }
+.hub-more a:hover, .svc-sec__hub a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.hub-more .icon, .svc-sec__hub .icon { width: 16px; height: 16px; }
+.svc-sec__hub { margin: 8px 0 0; font-size: .95rem; }

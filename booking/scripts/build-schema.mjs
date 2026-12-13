@@ -74,7 +74,7 @@ for (const file of readdirSync(SITE).filter((f) => f.endsWith(".html") && !f.sta
 
   // FAQs: <details><summary>Question</summary><div>Answer</div></details>
   // Only real FAQ sections (<div class="faq…">), so other <details> panels on a page are never listed as FAQs.
-  const faqHtml = [...html.matchAll(/<div class="faq(?:-cols)?"[\s\S]*?<\/section>/g)].map((m) => m[0]).join("\n");
+  const faqHtml = [...html.matchAll(/<div class="(?:faq(?:-cols)?|formation-faq)"[\s\S]*?<\/section>/g)].map((m) => m[0]).join("\n");
   const faqs = [...faqHtml.matchAll(/<details[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>\s*<div[^>]*>([\s\S]*?)<\/div>\s*<\/details>/g)]
     .map((m) => ({ q: decode(m[1]), a: decode(m[2]) })).filter((x) => x.q && x.a);
   if (faqs.length) {

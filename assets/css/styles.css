@@ -7844,3 +7844,4 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 .hub-svc h3 a:hover { color: var(--brand); }
 .hub-svc p { margin: 0 0 8px; }
 .hub-svc__use { color: var(--muted); font-size: .95rem; }
+.formation-faq summary .faq__q { flex: 1; margin: 0; font: inherit; color: inherit; letter-spacing: inherit; }

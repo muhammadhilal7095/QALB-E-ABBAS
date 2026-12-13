@@ -96,6 +96,19 @@
     var list = listFor(mount.getAttribute("data-page-reviews"));
     var section = mount.closest("section");
     if (section) section.hidden = !list.length;
+    // Rating summary above the reviews: worked out from the real reviews shown (never a fixed number).
+    var sum = section && section.querySelector(".rating-summary");
+    if (sum) {
+      var real = list.filter(function (r) { return !r.sample && +r.rating > 0; });
+      sum.hidden = !real.length;
+      if (real.length) {
+        var avg = real.reduce(function (t, r) { return t + (+r.rating); }, 0) / real.length;
+        var a = (Math.round(avg * 10) / 10).toFixed(1);
+        sum.querySelector(".rating-summary__score").innerHTML = esc(a) + "<span>/5</span>";
+        sum.querySelector(".stars").setAttribute("aria-label", "Rated " + a + " out of 5");
+        sum.querySelector(".rating-summary__count").textContent = "Based on " + real.length + " review" + (real.length === 1 ? "" : "s") + " shown below";
+      }
+    }
     if (!list.length) return;
     var cards = list.map(card);
 

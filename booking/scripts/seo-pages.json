@@ -10,12 +10,12 @@
     "googleSiteVerification": ""
   },
   "index": {
-    "title": "E-commerce Growth Services & Company Formation | Qalb-E-Abbas",
-    "description": "Amazon FBA, eBay, TikTok Shop, Walmart, Etsy and Shopify services, UK LTD and US LLC formation for non-residents, tax filing, digital marketing and online courses.",
+    "title": "E-commerce Growth & Company Formation | Qalb-E-Abbas",
+    "description": "Amazon FBA, eBay, TikTok Shop, Walmart, Etsy and Shopify services, UK LTD and US LLC formation for non-residents, tax filing, marketing and online courses.",
     "priority": "1.0"
   },
   "services": {
-    "title": "Our Services: E-commerce, Marketing & Formation | Qalb-E-Abbas",
+    "title": "Services: E-commerce, Marketing & Formation | Qalb-E-Abbas",
     "description": "Amazon, eBay, TikTok Shop, Walmart, Etsy and Shopify services, digital marketing, automation, web development, company formation and tax filing in one place.",
     "priority": "0.9"
   },
@@ -60,7 +60,7 @@
     "priority": "0.9"
   },
   "ebay": {
-    "title": "eBay Account Management & Store Growth Services | Qalb-E-Abbas",
+    "title": "eBay Account Management & Growth Services | Qalb-E-Abbas",
     "description": "eBay seller services: account setup, MC011 & MC999 appeals, account reinstatement, Cassini SEO, item specifics and Promoted Listings for eBay UK, US and EU.",
     "priority": "0.9"
   },
@@ -71,7 +71,7 @@
   },
   "walmart": {
     "title": "Walmart Marketplace Seller Services & WFS | Qalb-E-Abbas",
-    "description": "Walmart Marketplace seller services: application and approval, Listing Quality optimisation, WFS setup, Sponsored Search ads and Buy Box strategy for US sellers.",
+    "description": "Walmart Marketplace seller services: application and approval, listing optimisation, WFS setup, Sponsored Search ads and Buy Box strategy for US sellers.",
     "priority": "0.9"
   },
   "etsy": {
@@ -101,7 +101,7 @@
   },
   "uae-company-formation": {
     "title": "UAE Company Formation – Mainland & Free Zone | Qalb-E-Abbas",
-    "description": "Start a business in Dubai and the UAE: mainland or free zone setup, trade licence, documents, residence visa guidance, corporate bank account and VAT registration.",
+    "description": "Start a business in Dubai and the UAE: mainland or free zone setup, trade licence, residence visa guidance, corporate bank account and VAT registration.",
     "priority": "0.8"
   },
   "taxation": {
@@ -141,7 +141,7 @@
   },
   "affiliate-marketing": {
     "title": "Affiliate Marketing Services & Program Setup | Qalb-E-Abbas",
-    "description": "Launch and grow an affiliate program that pays only for results: partner recruitment, tracking, commission strategy and campaign management for brands and stores.",
+    "description": "Launch and grow an affiliate program that pays only for results: partner recruitment, tracking, commission strategy and campaign management for brands.",
     "priority": "0.7"
   },
   "facebook-automation": {
@@ -156,7 +156,7 @@
   },
   "whatsapp-automation": {
     "title": "WhatsApp Business API Automation & Chatbot | Qalb-E-Abbas",
-    "description": "WhatsApp Business automation: chatbots, instant replies, appointment booking, order notifications and CRM integration on the official WhatsApp Business Platform.",
+    "description": "WhatsApp Business automation: chatbots, instant replies, appointment booking, order notifications and CRM integration on the official WhatsApp platform.",
     "priority": "0.7"
   },
   "tiktok-automation": {
@@ -170,7 +170,7 @@
     "priority": "0.7"
   },
   "app-development": {
-    "title": "Mobile App Development Services – Android & iOS | Qalb-E-Abbas",
+    "title": "Android & iOS App Development Services | Qalb-E-Abbas",
     "description": "Custom Android, iOS and cross-platform app development for startups and businesses, UI/UX design, e-commerce apps, booking apps, launch and ongoing support.",
     "priority": "0.7"
   },
@@ -195,7 +195,7 @@
     "priority": "0.6"
   },
   "team": {
-    "title": "Our Team | E-commerce, Tax & Marketing Experts | Qalb-E-Abbas",
+    "title": "Our Team: E-commerce, Tax & Marketing Experts | Qalb-E-Abbas",
     "description": "Meet the Qalb-E-Abbas team of e-commerce, company formation, tax, marketing and education specialists, led by founder and CEO Ch. Qalb-E-Abbas.",
     "priority": "0.6"
   },
@@ -210,8 +210,8 @@
     "priority": "0.7"
   },
   "assessment": {
-    "title": "Free E-commerce & Business Readiness Assessment | Qalb-E-Abbas",
-    "description": "Take a free 2–10 minute assessment for Amazon, eBay, TikTok Shop, Shopify, company formation, tax or marketing and get an instant, personalised readiness result.",
+    "title": "Free E-commerce & Business Assessment | Qalb-E-Abbas",
+    "description": "Take a free 2–10 minute assessment for Amazon, eBay, TikTok Shop, Shopify, company formation, tax or marketing and get an instant, personalised result.",
     "priority": "0.7"
   },
   "blog": {
@@ -273,7 +273,7 @@
   },
   "real-estate": {
     "title": "Real Estate Services in Pakistan | Buy, Sell & Invest",
-    "description": "Property services in Pakistan: buying and selling support, title and document verification, transfer guidance, rental management and help for overseas Pakistanis.",
+    "description": "Property services in Pakistan: buying and selling support, document verification, transfer guidance, rental management and help for overseas Pakistanis.",
     "priority": "0.8"
   },
   "thank-you": {

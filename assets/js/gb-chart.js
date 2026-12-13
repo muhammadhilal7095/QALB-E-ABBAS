@@ -117,28 +117,40 @@
     return out;
   }
   // The pattern of the last closed candle (and the two before it). [name, bullish?]
+  // The most recent candle pattern among the last 50 closed candles. [name, bullish?]
   function pattern(k) {
-    var n = k.c.length, i = n - 2; if (i < 3) return null;
+    var n = k.c.length; if (n < 20) return null;
     var o = k.o, c = k.c, h = k.h, l = k.l, e = ema(c, 50);
     var body = function (j) { return Math.abs(c[j] - o[j]); }, rng = function (j) { return Math.max(h[j] - l[j], 1e-9); };
     var up = function (j) { return h[j] - Math.max(o[j], c[j]); }, dn = function (j) { return Math.min(o[j], c[j]) - l[j]; };
-    var avg = 0; for (var q = i - 13; q <= i; q++) avg += body(Math.max(q, 0)); avg /= 14;
     var bull = function (j) { return c[j] > o[j]; }, bear = function (j) { return c[j] < o[j]; };
-    var low = c[i] < e[i], high = c[i] > e[i];
-    if (bear(i - 2) && body(i - 1) < body(i - 2) * 0.5 && bull(i) && c[i] > (o[i - 2] + c[i - 2]) / 2 && body(i) > avg) return ["Morning Star", true];
-    if (bull(i - 2) && body(i - 1) < body(i - 2) * 0.5 && bear(i) && c[i] < (o[i - 2] + c[i - 2]) / 2 && body(i) > avg) return ["Evening Star", false];
-    if (bull(i) && bull(i - 1) && bull(i - 2) && c[i] > c[i - 1] && c[i - 1] > c[i - 2] && body(i) > avg * 0.7 && body(i - 1) > avg * 0.7) return ["Three White Soldiers", true];
-    if (bear(i) && bear(i - 1) && bear(i - 2) && c[i] < c[i - 1] && c[i - 1] < c[i - 2] && body(i) > avg * 0.7 && body(i - 1) > avg * 0.7) return ["Three Black Crows", false];
-    if (bear(i - 1) && bull(i) && c[i] >= o[i - 1] && o[i] <= c[i - 1] && body(i) > body(i - 1)) return ["Bullish Engulfing", true];
-    if (bull(i - 1) && bear(i) && o[i] >= c[i - 1] && c[i] <= o[i - 1] && body(i) > body(i - 1)) return ["Bearish Engulfing", false];
-    if (bear(i - 1) && bull(i) && c[i] <= o[i - 1] && o[i] >= c[i - 1] && body(i) < body(i - 1) * 0.6) return ["Bullish Harami", true];
-    if (bull(i - 1) && bear(i) && o[i] <= c[i - 1] && c[i] >= o[i - 1] && body(i) < body(i - 1) * 0.6) return ["Bearish Harami", false];
-    if (body(i) <= rng(i) * 0.1) return ["Doji", null];
-    if (dn(i) >= body(i) * 2 && up(i) <= body(i) * 0.5 && low) return ["Hammer", true];
-    if (up(i) >= body(i) * 2 && dn(i) <= body(i) * 0.5 && low) return ["Inverted Hammer", true];
-    if (dn(i) >= body(i) * 2 && up(i) <= body(i) * 0.5 && high) return ["Hanging Man", false];
-    if (up(i) >= body(i) * 2 && dn(i) <= body(i) * 0.5 && high) return ["Shooting Star", false];
-    if (up(i) <= rng(i) * 0.05 && dn(i) <= rng(i) * 0.05 && body(i) > avg) return [bull(i) ? "Bullish Marubozu" : "Bearish Marubozu", bull(i)];
+    var at = function (i) {
+      var avg = 0; for (var q = i - 13; q <= i; q++) avg += body(Math.max(q, 0)); avg /= 14;
+      var low = c[i] < e[i], high = c[i] > e[i], mid1 = (o[i - 1] + c[i - 1]) / 2;
+      if (bear(i - 2) && body(i - 1) < body(i - 2) * 0.5 && bull(i) && c[i] > (o[i - 2] + c[i - 2]) / 2 && body(i) > avg) return ["Morning Star", true];
+      if (bull(i - 2) && body(i - 1) < body(i - 2) * 0.5 && bear(i) && c[i] < (o[i - 2] + c[i - 2]) / 2 && body(i) > avg) return ["Evening Star", false];
+      if (bull(i) && bull(i - 1) && bull(i - 2) && c[i] > c[i - 1] && c[i - 1] > c[i - 2] && body(i) > avg * 0.7 && body(i - 1) > avg * 0.7) return ["Three White Soldiers", true];
+      if (bear(i) && bear(i - 1) && bear(i - 2) && c[i] < c[i - 1] && c[i - 1] < c[i - 2] && body(i) > avg * 0.7 && body(i - 1) > avg * 0.7) return ["Three Black Crows", false];
+      if (bear(i - 1) && bull(i) && c[i] >= o[i - 1] && o[i] <= c[i - 1] && body(i) > body(i - 1)) return ["Bullish Engulfing", true];
+      if (bull(i - 1) && bear(i) && o[i] >= c[i - 1] && c[i] <= o[i - 1] && body(i) > body(i - 1)) return ["Bearish Engulfing", false];
+      // Piercing line: opens under yesterday's low, closes back above the middle of yesterday's red body.
+      if (bear(i - 1) && bull(i) && o[i] < l[i - 1] && c[i] > mid1 && c[i] < o[i - 1]) return ["Piercing Line", true];
+      // Dark cloud cover: opens over yesterday's high, closes under the middle of yesterday's green body.
+      if (bull(i - 1) && bear(i) && o[i] > h[i - 1] && c[i] < mid1 && c[i] > o[i - 1]) return ["Dark Cloud Cover", false];
+      // Tweezers: two candles with (almost) the same low after a fall, or the same high after a rise.
+      if (bear(i - 1) && bull(i) && low && Math.abs(l[i] - l[i - 1]) <= rng(i) * 0.05) return ["Tweezer Bottom", true];
+      if (bull(i - 1) && bear(i) && high && Math.abs(h[i] - h[i - 1]) <= rng(i) * 0.05) return ["Tweezer Top", false];
+      if (bear(i - 1) && bull(i) && c[i] <= o[i - 1] && o[i] >= c[i - 1] && body(i) < body(i - 1) * 0.6) return ["Bullish Harami", true];
+      if (bull(i - 1) && bear(i) && o[i] <= c[i - 1] && c[i] >= o[i - 1] && body(i) < body(i - 1) * 0.6) return ["Bearish Harami", false];
+      if (dn(i) >= body(i) * 2 && up(i) <= body(i) * 0.5 && low) return ["Hammer", true];
+      if (up(i) >= body(i) * 2 && dn(i) <= body(i) * 0.5 && low) return ["Inverted Hammer", true];
+      if (dn(i) >= body(i) * 2 && up(i) <= body(i) * 0.5 && high) return ["Hanging Man", false];
+      if (up(i) >= body(i) * 2 && dn(i) <= body(i) * 0.5 && high) return ["Shooting Star", false];
+      if (up(i) <= rng(i) * 0.05 && dn(i) <= rng(i) * 0.05 && body(i) > avg) return [bull(i) ? "Bullish Marubozu" : "Bearish Marubozu", bull(i)];
+      if (body(i) <= rng(i) * 0.1) return ["Doji", null];
+      return null;
+    };
+    for (var i = n - 2; i >= Math.max(3, n - 51); i--) { var f = at(i); if (f) return f; }
     return null;
   }
   function analyse(B) {
@@ -149,8 +161,55 @@
     obs = obs.filter(function (z, idx) {
       return !obs.some(function (y, j) { return j < idx && y.bull === z.bull && y.i < z.i && z.bot < y.top && z.top > y.bot; });
     });
-    return { k: k, inner: inner, swing: swing, obs: obs, fvg: alive(gaps(k, a), k, KEEP_FVG, true), pat: pattern(k) };
+    // Buy and sell volume while each block was built (from the block candle to the break), and its share of all blocks.
+    var all = 0;
+    obs.forEach(function (z) { var bv = 0, sv = 0; for (var q = z.i; q <= z.made; q++) { if (k.c[q] >= k.o[q]) bv += k.v[q]; else sv += k.v[q]; } z.bv = bv; z.sv = sv; all += bv + sv; });
+    obs.forEach(function (z) { z.pct = all ? (z.bv + z.sv) / all * 100 : 0; });
+    return { k: k, inner: inner, swing: swing, obs: obs, fvg: alive(gaps(k, a), k, KEEP_FVG, true), pat: pattern(k), ex: extras(k, a, swing), lv: [] };
   }
+  // Swing points (HH / LH / HL / LL), the current swing range (strong / weak high and low, premium / discount)
+  // and equal highs / lows.
+  function extras(k, a, swing) {
+    var n = k.c.length, pv = pivots(k, SWING), sw = [], lastH = null, lastL = null, hiS = null, loS = null;
+    for (var i = 0; i < n; i++) {
+      if (pv.hi[i] !== undefined) { var j = pv.hi[i]; sw.push({ i: j, p: k.h[j], hi: true, t: lastH === null ? "" : k.h[j] > lastH ? "HH" : "LH" }); lastH = k.h[j]; hiS = j; }
+      if (pv.lo[i] !== undefined) { var m = pv.lo[i]; sw.push({ i: m, p: k.l[m], hi: false, t: lastL === null ? "" : k.l[m] > lastL ? "HL" : "LL" }); lastL = k.l[m]; loS = m; }
+    }
+    var ti = hiS === null ? 0 : hiS, bi = loS === null ? 0 : loS;
+    for (var q = ti; q < n; q++) if (k.h[q] >= k.h[ti]) ti = q;
+    for (q = bi; q < n; q++) if (k.l[q] <= k.l[bi]) bi = q;
+    var rng = { ti: ti, top: k.h[ti], bi: bi, btm: k.l[bi],
+      topT: swing.trend < 0 ? "Strong High" : swing.trend > 0 ? "Weak High" : "High",
+      btmT: swing.trend > 0 ? "Strong Low" : swing.trend < 0 ? "Weak Low" : "Low" };
+    var small = pivots(k, 3), eq = [], ph = null, pl = null;
+    for (i = 0; i < n; i++) {
+      if (small.hi[i] !== undefined) { var h = small.hi[i]; if (ph !== null && Math.abs(k.h[h] - k.h[ph]) < a[h] * 0.1) eq.push({ a: ph, b: h, p: (k.h[h] + k.h[ph]) / 2, hi: true }); ph = h; }
+      if (small.lo[i] !== undefined) { var l = small.lo[i]; if (pl !== null && Math.abs(k.l[l] - k.l[pl]) < a[l] * 0.1) eq.push({ a: pl, b: l, p: (k.l[l] + k.l[pl]) / 2, hi: false }); pl = l; }
+    }
+    return { sw: sw.filter(function (x) { return x.t; }), rng: rng, eq: eq.filter(function (x) { return x.hi; }).slice(-4).concat(eq.filter(function (x) { return !x.hi; }).slice(-4)) };
+  }
+  // Previous day / week / month high and low, from daily candles.
+  function levels(D) {
+    if (!D || D.length < 3) return [];
+    var last = D[D.length - 1], pd = D[D.length - 2], out = [{ p: pd[2], t: "PDH" }, { p: pd[3], t: "PDL" }];
+    var prevGroup = function (key) {
+      var cur = key(last[0]), prev = null, h = -Infinity, l = Infinity;
+      for (var i = D.length - 1; i >= 0; i--) {
+        var g = key(D[i][0]); if (g === cur) continue;
+        if (prev === null) prev = g; if (g !== prev) break;
+        h = Math.max(h, D[i][2]); l = Math.min(l, D[i][3]);
+      }
+      return prev === null ? null : [h, l];
+    };
+    var w = prevGroup(function (t) { return Math.floor((t / 86400 + 3) / 7); });   // weeks start on Monday
+    var m = prevGroup(function (t) { var d = new Date(t * 1000); return d.getUTCFullYear() * 12 + d.getUTCMonth(); });
+    if (w) out.push({ p: w[0], t: "PWH" }, { p: w[1], t: "PWL" });
+    if (m) out.push({ p: m[0], t: "PMH" }, { p: m[1], t: "PML" });
+    var yr = prevGroup(function (t) { return new Date(t * 1000).getUTCFullYear(); });
+    if (yr && D.length > 300) out.push({ p: yr[0], t: "PYH" }, { p: yr[1], t: "PYL" });
+    return out;
+  }
+  function kfmt(v) { return v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(2) + "K" : v.toFixed(2); }
   function trendOf(B) { if (!B || B.length < 20) return 0; return structure(cols(B), INTERNAL, null).trend; }
 
   // A small coloured label with white text, easy to read on any background.
@@ -181,11 +240,31 @@
         ctx.strokeStyle = line; ctx.lineWidth = (label ? 1.5 : 1) * hr; ctx.setLineDash(label ? [] : [3 * hr, 3 * hr]);
         ctx.strokeRect(x1, y1, W - x1, y2 - y1);
         if (label) {
-          ctx.setLineDash([5 * hr, 4 * hr]); ctx.beginPath(); ctx.moveTo(x1, (y1 + y2) / 2); ctx.lineTo(W, (y1 + y2) / 2); ctx.stroke();
+          ctx.setLineDash([5 * hr, 4 * hr]); ctx.beginPath(); ctx.moveTo(x1, (y1 + y2) / 2); ctx.lineTo(W, (y1 + y2) / 2); ctx.stroke(); ctx.setLineDash([]);
+          var tv = (z.bv || 0) + (z.sv || 0);
+          if (IND.obv && tv > 0) {
+            // Buy (green) and sell (red) activity bars, and the block's volume with its share of all blocks.
+            var top = Math.min(y1, y2), hh = Math.abs(y2 - y1), L = Math.min(W - x1, 240 * hr) * 0.7, bh = Math.max(2 * vr, Math.min(hh * 0.3, 7 * vr));
+            ctx.fillStyle = "rgba(8,153,129,.85)"; ctx.fillRect(x1, top + hh / 2 - bh - 1 * vr, L * z.bv / tv, bh);
+            ctx.fillStyle = "rgba(242,54,69,.85)"; ctx.fillRect(x1, top + hh / 2 + 1 * vr, L * z.sv / tv, bh);
+            ctx.font = "bold " + Math.round(10 * vr) + "px sans-serif"; ctx.fillStyle = line; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+            ctx.fillText(kfmt(tv) + " (" + z.pct.toFixed(1) + "%)", W - 6 * hr, top + hh / 2);
+          }
           pill(ctx, label, x1 + 4 * hr, Math.min(y1, y2) + 2 * vr, line, hr, vr, "left", "top");
         }
         ctx.setLineDash([]);
       };
+      if (IND.pd && d.ex) {
+        // Premium (top 5% of the swing range), equilibrium (middle) and discount (bottom 5%).
+        var r = d.ex.rng, xs = x(Math.min(r.ti, r.bi)), span = r.top - r.btm;
+        if (xs !== null && span > 0) {
+          xs = Math.max(0, xs);
+          var band = function (hi, lo, col) { var a1 = y(hi), a2 = y(lo); if (a1 === null || a2 === null) return; ctx.fillStyle = col; ctx.fillRect(xs, a1, W - xs, a2 - a1); };
+          band(r.top, r.top - span * 0.05, "rgba(242,54,69,.16)");
+          band(r.btm + span * 0.525, r.btm + span * 0.475, "rgba(120,123,134,.16)");
+          band(r.btm + span * 0.05, r.btm, "rgba(8,153,129,.16)");
+        }
+      }
       if (IND.fvg) d.fvg.forEach(function (z) { zone(z, z.bull ? "rgba(41,98,255,.13)" : "rgba(255,152,0,.16)", z.bull ? "rgba(41,98,255,.7)" : "rgba(255,152,0,.8)", null); });
       if (IND.ob) d.obs.forEach(function (z) { zone(z, z.bull ? "rgba(8,153,129,.24)" : "rgba(242,54,69,.22)", z.bull ? UP : DN, z.bull ? "Bullish OB" : "Bearish OB"); });
     });
@@ -203,9 +282,47 @@
         ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke(); ctx.setLineDash([]);
         pill(ctx, e.t, (x1 + x2) / 2, yy + (e.bull ? -3 : 3) * vr, col, hr, vr, "center", e.bull ? "bottom" : "top", solid);
       };
-      if (!IND.ms) return;
-      d.inner.ev.forEach(function (e) { seg(e, false); });
-      d.swing.ev.forEach(function (e) { seg(e, true); });
+      var W = s.bitmapSize.width, k = d.k;
+      if (IND.ms) { d.inner.ev.forEach(function (e) { seg(e, false); }); d.swing.ev.forEach(function (e) { seg(e, true); }); }
+      var text = function (t, xx, yy, col, al, base) { ctx.font = "bold " + Math.round(11 * vr) + "px sans-serif"; ctx.fillStyle = col; ctx.textAlign = al; ctx.textBaseline = base; ctx.fillText(t, xx, yy); };
+      var hline = function (x1, yy, col, dash, w) { ctx.strokeStyle = col; ctx.lineWidth = (w || 1.2) * hr; ctx.setLineDash(dash ? [dash * hr, dash * hr] : []); ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(W, yy); ctx.stroke(); ctx.setLineDash([]); };
+      if (IND.lv) (d.lv || []).forEach(function (l) {
+        var yy = y(l.p); if (yy === null) return;
+        hline(0, yy, "#2962FF", 4, 1.2); text(l.t + " " + fmt(l.p), W - 6 * hr, yy - 2 * vr, "#2962FF", "right", "bottom");
+      });
+      if (IND.pd && d.ex) {
+        var r = d.ex.rng, tx = x(r.ti), bx = x(r.bi), ty = y(r.top), by = y(r.btm);
+        if (tx !== null && ty !== null) { hline(Math.max(0, tx), ty, DN, 0, 1.6); text(r.topT, W - 6 * hr, ty - 2 * vr, DN, "right", "bottom"); }
+        if (bx !== null && by !== null) { hline(Math.max(0, bx), by, UP, 0, 1.6); text(r.btmT, W - 6 * hr, by + 2 * vr, UP, "right", "top"); }
+        if (ty !== null && by !== null) {
+          var sx = Math.max(0, Math.min(tx === null ? 0 : tx, bx === null ? 0 : bx)) + 6 * hr;
+          text("Premium", sx, ty + 2 * vr, DN, "left", "top"); text("Equilibrium", sx, (ty + by) / 2, "#787B86", "left", "middle"); text("Discount", sx, by - 2 * vr, UP, "left", "bottom");
+        }
+      }
+      if (IND.eq && d.ex) d.ex.eq.forEach(function (e) {
+        var x1 = x(e.a), x2 = x(e.b), yy = y(e.p); if (x1 === null || x2 === null || yy === null) return;
+        var col = e.hi ? DN : UP;
+        ctx.strokeStyle = col; ctx.lineWidth = 1.2 * hr; ctx.setLineDash([2 * hr, 3 * hr]); ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke(); ctx.setLineDash([]);
+        text(e.hi ? "EQH" : "EQL", (x1 + x2) / 2, yy + (e.hi ? -2 : 2) * vr, col, "center", e.hi ? "bottom" : "top");
+      });
+      if (IND.swl && d.ex) d.ex.sw.forEach(function (p2) {
+        var xx = x(p2.i), yy = y(p2.p); if (xx === null || yy === null) return;
+        text(p2.t, xx, yy + (p2.hi ? -4 : 4) * vr, p2.hi ? DN : UP, "center", p2.hi ? "bottom" : "top");
+      });
+      if (IND.ob) d.obs.forEach(function (z) {
+        // ▲ BUY under the bullish block candle, ▼ SELL over the bearish one.
+        var xx = x(z.i), yy = y(z.bull ? k.l[z.i] : k.h[z.i]); if (xx === null || yy === null) return;
+        var t = z.bull ? "▲ BUY" : "▼ SELL", col = z.bull ? UP : DN;
+        ctx.font = "bold " + Math.round(11 * vr) + "px sans-serif";
+        var w = ctx.measureText(t).width + 12 * hr, h = 18 * vr, tip = 5 * vr, gap = 4 * vr;
+        var top = z.bull ? yy + gap + tip : yy - gap - tip - h;
+        ctx.fillStyle = col; ctx.beginPath();
+        if (z.bull) { ctx.moveTo(xx, yy + gap); ctx.lineTo(xx - tip, top); ctx.lineTo(xx + tip, top); }
+        else { ctx.moveTo(xx, yy - gap); ctx.lineTo(xx - tip, top + h); ctx.lineTo(xx + tip, top + h); }
+        ctx.closePath(); ctx.fill();
+        ctx.fillRect(xx - w / 2, top, w, h);
+        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, xx, top + h / 2 + 0.5 * vr);
+      });
     });
   };
 
@@ -301,10 +418,13 @@
 
   /* ---------- the chart ---------- */
   var S = { lib: null, chart: null, main: null, vol: null, markers: null, ov: null, dr: null, sym: "", iv: "", timer: null, mtfAt: 0, mtf: null, ok: false, busy: false, type: "candles", last: null };
-  var IND_KEY = "qaGbInd", IND = { ms: true, ob: true, fvg: true, table: true, ema: true, st: true, vol: true };
+  var IND_KEY = "qaGbInd2", IND = { ms: true, ob: true, obv: true, fvg: true, table: true, swl: true, pd: true, eq: true, lv: true, ema: true, st: true, vol: true };
   try { var saved = JSON.parse(localStorage.getItem(IND_KEY) || "null"); if (saved) Object.keys(IND).forEach(function (k) { if (typeof saved[k] === "boolean") IND[k] = saved[k]; }); } catch (e) {}
   try { S.type = localStorage.getItem("qaGbType") || "candles"; } catch (e) {}
-  var IND_LIST = [["ms", "Gold Bank: market structure (BOS / CHoCH)"], ["ob", "Gold Bank: order blocks + BUY / SELL"], ["fvg", "Gold Bank: fair value gaps"], ["table", "Gold Bank: trend table + pattern"], ["ema", "EMA 9"], ["st", "Supertrend 10 3"], ["vol", "Volume"]];
+  var IND_LIST = [["ms", "Gold Bank: market structure (BOS / CHoCH)"], ["ob", "Gold Bank: order blocks + ▲ BUY / ▼ SELL"], ["obv", "Gold Bank: buy / sell volume in order blocks"],
+    ["fvg", "Gold Bank: fair value gaps"], ["table", "Gold Bank: trend table + pattern"], ["swl", "Gold Bank: swing points (HH / HL / LH / LL)"],
+    ["pd", "Gold Bank: strong / weak high & low, premium / discount"], ["eq", "Gold Bank: equal highs / lows (EQH / EQL)"],
+    ["lv", "Gold Bank: previous day / week / month / year high & low"], ["ema", "EMA 9"], ["st", "Supertrend 10 3"], ["vol", "Volume"]];
   var TFS = [["1", "1m"], ["5", "5m"], ["15", "15m"], ["30", "30m"], ["60", "1h"], ["240", "4h"], ["D", "1D"]];
   var TF = {}; TFS.forEach(function (t) { TF[t[0]] = t[1]; });
 
@@ -397,9 +517,8 @@
     S.main.setData(S.type === "line" ? B.map(function (b) { return { time: b[0], value: b[4] }; }) : B.map(function (b) { return { time: b[0], open: b[1], high: b[2], low: b[3], close: b[4] }; }));
     var hasVol = B.some(function (b) { return b[5] > 0; });
     S.vol.setData(hasVol ? B.map(function (b) { return { time: b[0], value: b[5], color: b[4] >= b[1] ? "rgba(8,153,129,.3)" : "rgba(242,54,69,.3)" }; }) : []);
-    S.markers.setMarkers(IND.ob ? A.obs.map(function (z) {
-      return { time: B[z.i][0], position: z.bull ? "belowBar" : "aboveBar", color: z.bull ? UP : DN, shape: z.bull ? "arrowUp" : "arrowDown", text: z.bull ? "BUY" : "SELL", size: 2 };
-    }).sort(function (a, b) { return a.time - b.time; }) : []);
+    if (j.mtf) S.mtf = j.mtf;
+    A.lv = levels(S.mtf && S.mtf["1D"]);
     S.ov.set(A);
     var e9 = ema(A.k.c, 9), st = supertrend(A.k, 10, 3);
     S.ema.setData(B.map(function (b, i) { return { time: b[0], value: e9[i] }; }));

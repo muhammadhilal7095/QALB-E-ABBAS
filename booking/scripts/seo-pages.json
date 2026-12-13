@@ -1,4 +1,9 @@
 {
+  "404": {
+    "title": "Page Not Found (404) | Qalb-E-Abbas",
+    "description": "Sorry, the page you were looking for can't be found. It may have moved: try our homepage, services, US LLC and Amazon FBA pages or contact our team for help.",
+    "noindex": true
+  },
   "_readme": "Title (aim for 50-60 characters) and meta description (aim for 140-160) for every page. Edit here, then run `npm run seo:build` and `npm run schema:build` from the booking folder. Set \"noindex\": true to keep a page out of Google and the sitemap (placeholders, cart).",
   "_site": {
     "_note": "Paste the Google Search Console HTML-tag verification code here (content=\"…\" value only), then run npm run seo:build.",
@@ -13,6 +18,41 @@
     "title": "Our Services: E-commerce, Marketing & Formation | Qalb-E-Abbas",
     "description": "Amazon, eBay, TikTok Shop, Walmart, Etsy and Shopify services, digital marketing, automation, web development, company formation and tax filing in one place.",
     "priority": "0.9"
+  },
+  "ecommerce-services": {
+    "title": "E-commerce Services: Amazon, TikTok & eBay | Qalb-E-Abbas",
+    "description": "Amazon FBA, TikTok Shop, eBay, Walmart, Etsy and Shopify services in one place. Learn, set up and grow your online store with a clear, step by step plan.",
+    "priority": "0.8"
+  },
+  "product-sourcing": {
+    "title": "Product Sourcing: China, Pakistan & Turkey | Qalb-E-Abbas",
+    "description": "Find reliable suppliers in China, Pakistan and Turkey. We help with product research, factory checks, samples, quality control and shipping to your door.",
+    "priority": "0.8"
+  },
+  "company-formation": {
+    "title": "Company Formation: UK, USA, UAE & Malta | Qalb-E-Abbas",
+    "description": "Register your company in the UK, USA, UAE, Malta or Pakistan. We handle the paperwork, registered address, bank account help and the first compliance steps.",
+    "priority": "0.8"
+  },
+  "tax-filing": {
+    "title": "Tax Filing & Compliance: UK, USA, Pakistan | Qalb-E-Abbas",
+    "description": "Tax returns, VAT and company compliance in the UK, USA, Malta and Pakistan. We prepare and file on time so you stay compliant and avoid late penalties.",
+    "priority": "0.8"
+  },
+  "marketing-services": {
+    "title": "Marketing Services: Ads, SEO & Social Media | Qalb-E-Abbas",
+    "description": "Meta Ads, TikTok Ads, Google SEO, YouTube Ads, email and influencer marketing. We plan, run and report on campaigns that bring real customers to your business.",
+    "priority": "0.8"
+  },
+  "ai-automation": {
+    "title": "AI & Business Automation Services | Qalb-E-Abbas",
+    "description": "AI chatbots and automated workflows for Facebook, Instagram, TikTok and WhatsApp. Reply to customers faster, capture more leads and save hours every week.",
+    "priority": "0.8"
+  },
+  "web-development": {
+    "title": "Web Development: Websites, Shopify & Apps | Qalb-E-Abbas",
+    "description": "Websites, Shopify stores, CRMs and mobile apps built to load fast and convert. We design, build and support the systems behind your growing business.",
+    "priority": "0.8"
   },
   "amazon-fba": {
     "title": "Amazon FBA Services & Account Management | Qalb-E-Abbas",
@@ -235,11 +275,6 @@
     "title": "Real Estate Services in Pakistan | Buy, Sell & Invest",
     "description": "Property services in Pakistan: buying and selling support, title and document verification, transfer guidance, rental management and help for overseas Pakistanis.",
     "priority": "0.8"
-  },
-  "404": {
-    "title": "Page Not Found (404) | Qalb-E-Abbas",
-    "description": "Sorry, the page you were looking for can't be found. It may have moved: try our homepage, services, US LLC and Amazon FBA pages or contact our team for help.",
-    "noindex": true
   },
   "thank-you": {
     "title": "Thank You: Request Received | Qalb-E-Abbas",

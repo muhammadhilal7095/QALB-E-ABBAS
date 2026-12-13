@@ -100,7 +100,7 @@ window.SITE_CONFIG = {
      services.html until dedicated service pages exist. */
   services: [
     {
-      id: "ecommerce", title: "E-commerce Services", icon: "cart", desc: "Launch and scale on the world's top marketplaces.",
+      id: "ecommerce", page: "/ecommerce-services", title: "E-commerce Services", icon: "cart", desc: "Launch and scale on the world's top marketplaces.",
       items: [
         ["Amazon", "amazon", "/amazon-fba", "amazon"], ["TikTok Shop", "tiktok-shop", "/tiktok-shop", "tiktok"], ["eBay", "ebay", "/ebay", "ebay"],
         ["Walmart", "walmart", "/walmart", "walmart"], ["Etsy", "etsy", "/etsy", "etsy"], ["Shopify", "shopify", "/shopify-development", "shopify"],
@@ -108,7 +108,7 @@ window.SITE_CONFIG = {
       ]
     },
     {
-      id: "formation", title: "Company Formation", icon: "building", desc: "Register your company and stay compliant.",
+      id: "formation", page: "/company-formation", title: "Company Formation", icon: "building", desc: "Register your company and stay compliant.",
       items: [
         ["UK", "uk-company-formation", "/uk-ltd-formation", "flag-uk"], ["USA", "usa-company-formation", "/us-llc-formation", "flag-us"],
         ["UAE", "uae-company-formation", "/uae-company-formation", "flag-ae"], ["Malta", "malta-company-formation", "/malta-company-formation", "flag-mt"],
@@ -116,30 +116,30 @@ window.SITE_CONFIG = {
       ]
     },
     {
-      id: "tax", title: "Tax Filing", icon: "receipt", desc: "Tax returns and compliance in the UK, USA and Pakistan.",
+      id: "tax", page: "/tax-filing", title: "Tax Filing", icon: "receipt", desc: "Tax returns and compliance in the UK, USA and Pakistan.",
       items: [
         ["UK", "uk-tax-filing", "/taxation", "flag-uk"], ["USA", "usa-tax-filing", "/taxation", "flag-us"],
         ["Pakistan", "pakistan-tax-filing", "/pakistan-tax-filing", "flag-pk"]
       ]
     },
     {
-      id: "education", title: "Education Consultancy", icon: "graduation", desc: "Study in Malta: admissions, visas and pre-departure support.",
+      id: "education", page: "/education-consultancy", title: "Education Consultancy", icon: "graduation", desc: "Study in Malta: admissions, visas and pre-departure support.",
       items: [["Study in Malta", "education-consultancy", "/education-consultancy", "flag-mt"]]
     },
     {
-      id: "sourcing", title: "Product Sourcing", icon: "box", desc: "Source products from Pakistan, Turkey and China: suppliers, quality checks and shipping.",
+      id: "sourcing", page: "/product-sourcing", title: "Product Sourcing", icon: "box", desc: "Source products from Pakistan, Turkey and China: suppliers, quality checks and shipping.",
       items: [["Pakistan", "pakistan-sourcing", "/pakistan-sourcing", "flag-pk"], ["Turkey", "turkey-sourcing", "/turkey-sourcing", "flag-tr"], ["China", "china-sourcing", "/china-sourcing", "flag-cn"]]
     },
     {
-      id: "stock-exchange", title: "Stock Exchange & Investing", icon: "trending-up", desc: "Learn, open an account and invest in US & UK markets.",
+      id: "stock-exchange", page: "/stock-exchange", title: "Stock Exchange & Investing", icon: "trending-up", desc: "Learn, open an account and invest in US & UK markets.",
       items: [["US Stocks", "stock-exchange", "/stock-exchange", "flag-us"], ["UK Stocks", "stock-exchange", "/stock-exchange", "flag-uk"], ["Candlestick Patterns", "stock-exchange", "/candlestick-patterns", "icon:chart"]]
     },
     {
-      id: "real-estate", title: "Real Estate", icon: "building", desc: "Buy, sell, rent and invest in property in Pakistan.",
+      id: "real-estate", page: "/real-estate", title: "Real Estate", icon: "building", desc: "Buy, sell, rent and invest in property in Pakistan.",
       items: [["Pakistan Property", "real-estate", "/real-estate", "flag-pk"]]
     },
     {
-      id: "marketing", title: "Marketing & Business Growth", icon: "megaphone", desc: "Paid ads, SEO and campaigns that drive sales.",
+      id: "marketing", page: "/marketing-services", title: "Marketing & Business Growth", icon: "megaphone", desc: "Paid ads, SEO and campaigns that drive sales.",
       items: [
         ["Influencers", "influencer-marketing", "/influencer-marketing", "instagram"], ["Social Media", "social-media-marketing", "/social-media-marketing", "meta"],
         ["Paid Ads", "digital-marketing", "/digital-marketing", "googleads"], ["Email", "email-marketing", "/email-marketing", "mailchimp"],
@@ -147,14 +147,14 @@ window.SITE_CONFIG = {
       ]
     },
     {
-      id: "automation", title: "AI & Business Automation", icon: "bot", desc: "Chatbots and workflows that save hours every week.",
+      id: "automation", page: "/ai-automation", title: "AI & Business Automation", icon: "bot", desc: "Chatbots and workflows that save hours every week.",
       items: [
         ["Facebook", "facebook-automation", "/facebook-automation", "facebook"], ["TikTok", "tiktok-automation", "/tiktok-automation", "tiktok"],
         ["WhatsApp", "whatsapp-automation", "/whatsapp-automation", "whatsapp"], ["Instagram", "instagram-automation", "/instagram-automation", "instagram"]
       ]
     },
     {
-      id: "development", title: "Web & Software Development", icon: "code", desc: "Websites, stores, apps and CRMs built to convert.",
+      id: "development", page: "/web-development", title: "Web & Software Development", icon: "code", desc: "Websites, stores, apps and CRMs built to convert.",
       items: [
         ["Shopify Stores", "shopify-development", "/shopify-development", "shopify"], ["Websites", "website-development", "/website-development", "wordpress"],
         ["CRM Systems", "crm-development", "/crm-development", "hubspot"], ["Mobile Apps", "app-development", "/app-development", "mobile-apps"]
@@ -167,21 +167,21 @@ window.SITE_CONFIG = {
     commitment: "Practical learning first, so you can make informed decisions and grow your business with confidence.",
     // "Services" column
     serviceLinks: [
-      ["E-commerce Services", "/services#ecommerce"],
+      ["E-commerce Services", "/ecommerce-services"],
       ["Ali Expo", "/aliexpo"],
       ["Product Sourcing (China)", "/china-sourcing"],
       ["Product Sourcing (Pakistan)", "/pakistan-sourcing"],
       ["Product Sourcing (Turkey)", "/turkey-sourcing"],
-      ["Company Formation", "/services#formation"],
+      ["Company Formation", "/company-formation"],
       ["Company Formation (Pakistan)", "/pakistan-company-formation"],
       ["Taxation Services (UK & USA)", "/taxation"],
       ["Tax Filing (Pakistan)", "/pakistan-tax-filing"],
-      ["Education Consultancy", "/services#education"],
+      ["Education Consultancy", "/education-consultancy"],
       ["Real Estate (Pakistan)", "/real-estate"],
       ["Stock Exchange & Investing", "/stock-exchange"],
       ["Digital Marketing", "/digital-marketing"],
-      ["AI & Business Automation", "/services#automation"],
-      ["Web & Software Development", "/services#development"]
+      ["AI & Business Automation", "/ai-automation"],
+      ["Web & Software Development", "/web-development"]
     ],
     // "Company" column
     quickLinks: [

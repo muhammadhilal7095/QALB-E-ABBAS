@@ -88,8 +88,8 @@
   "date": "2026-11-11"
  },
  "index": {
-  "hash": "0c198d3d788c",
-  "date": "2026-12-04"
+  "hash": "bc1cef56c2b1",
+  "date": "2026-12-13"
  },
  "influencer-marketing": {
   "hash": "5effef42271d",
@@ -188,8 +188,8 @@
   "date": "2026-11-20"
  },
  "stock-exchange": {
-  "hash": "f629f1cae833",
-  "date": "2026-12-08"
+  "hash": "342229d71b33",
+  "date": "2026-12-13"
  },
  "stock-exchange-join": {
   "hash": "341af3faebcd",
@@ -230,5 +230,33 @@
  "live": {
   "hash": "7cc9961989b2",
   "date": "2026-12-04"
+ },
+ "ai-automation": {
+  "hash": "dedaa1ad498c",
+  "date": "2026-12-13"
+ },
+ "company-formation": {
+  "hash": "e579d097e5ff",
+  "date": "2026-12-13"
+ },
+ "ecommerce-services": {
+  "hash": "37b7a8d2500a",
+  "date": "2026-12-13"
+ },
+ "marketing-services": {
+  "hash": "037f36fb1302",
+  "date": "2026-12-13"
+ },
+ "product-sourcing": {
+  "hash": "2862dd4724cf",
+  "date": "2026-12-13"
+ },
+ "tax-filing": {
+  "hash": "4fba6def0f39",
+  "date": "2026-12-13"
+ },
+ "web-development": {
+  "hash": "96d4e81a87ea",
+  "date": "2026-12-13"
  }
 }

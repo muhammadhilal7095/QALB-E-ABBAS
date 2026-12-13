@@ -187,7 +187,7 @@
           '<span class="mega__label">' + esc(it[0]) + "</span>" + icon("arrow-right", "mega__go") + "</a></li>";
       }).join("");
       return '<div class="mega__col">' +
-        '<a class="mega__heading" href="/services#' + cat.id + '"><span class="mega__icon">' + icon(cat.icon) + "</span>" +
+        '<a class="mega__heading" href="' + esc(cat.page || "/services#" + cat.id) + '"><span class="mega__icon">' + icon(cat.icon) + "</span>" +
         '<span class="mega__titles"><span class="mega__title">' + esc(cat.title) + "</span>" +
         (cat.desc ? '<span class="mega__desc">' + esc(cat.desc) + "</span>" : "") + "</span></a>" +
         '<ul class="mega__list">' + links + "</ul></div>";
@@ -207,7 +207,7 @@
   function drawerServicesHTML() {
     return CFG.services.map(function (cat) {
       var pid = "acc-" + cat.id;
-      var links = '<li><a class="acc__link acc__link--all" href="/services#' + cat.id + '">All ' + esc(cat.title) + "</a></li>" +
+      var links = '<li><a class="acc__link acc__link--all" href="' + esc(cat.page || "/services#" + cat.id) + '">All ' + esc(cat.title) + "</a></li>" +
         cat.items.map(function (it) {
           return '<li><a class="acc__link" href="' + esc(it[2] || "/services#" + it[1]) + '">' + esc(it[0]) + "</a></li>";
         }).join("");

@@ -129,7 +129,20 @@
     }
   }).catch(function () {});
   if (hostToken) { $("[data-lv-state]").textContent = "Host mode"; app.classList.add("is-host"); }
-  try { var saved = localStorage.getItem("qa-live-name"); if (saved) form.name.value = saved; } catch (x) { /* private mode */ }
+  try { var saved = localStorage.getItem("qa-live-name"); if (saved) form.name.value = saved; var savedE = localStorage.getItem("qa-live-email"); if (savedE) form.email.value = savedE; } catch (x) { /* private mode */ }
+  if (hostToken) Array.prototype.forEach.call(document.querySelectorAll("[data-lv-guest]"), function (x) { x.hidden = true; });
+  // Guests: their own full name (not "iPhone", "Samsung", "User"…) and an email address. The server checks this too.
+  var BAD = /^(iphone|ipad|ipod|android|samsung|galaxy|redmi|xiaomi|poco|oppo|vivo|huawei|honor|realme|infinix|tecno|itel|nokia|motorola|moto|pixel|oneplus|sony|xperia|lg|htc|lenovo|dell|hp|asus|acer|macbook|mac|imac|windows|chromebook|phone|mobile|smartphone|tablet|laptop|desktop|pc|computer|device|user|guest|admin|host|test|owner|unknown|anonymous|name|myname|viewer|nobody|someone|abc|xyz|asdf|qwerty)$/i;
+  function nameError(n) {
+    if (n.length < 4) return "Please enter your full name (first and last name).";
+    if (/\d/.test(n)) return "Please enter your own name, without numbers.";
+    if (/[!-&(-,\/:-@\[-`{-~_]/.test(n)) return "Please use letters only in your name.";   // ASCII symbols; the server does the full check
+    var w = n.split(/\s+/).filter(function (x) { return x.replace(/[.'-]/g, "").length >= 2; });
+    if (w.length < 2) return "Please enter your first and last name, e.g. Ali Khan.";
+    if (n.split(/\s+/).some(function (x) { return BAD.test(x.replace(/^[.'-]+|[.'-]+$/g, "")); })) return "Please enter your own name, not the name of your phone or computer.";
+    return "";
+  }
+  function fail(msg, field) { err.textContent = msg; err.hidden = false; if (field && form[field]) form[field].focus(); }
   startPreview();
   $("[data-lv-pmic]").addEventListener("click", function () { S.mic = !S.mic; var a = micTrack(); if (a) a.enabled = S.mic; refreshPreview(); });
   $("[data-lv-pcam]").addEventListener("click", function () { S.cam = !S.cam; refreshPreview(); });
@@ -138,15 +151,19 @@
 
   form.addEventListener("submit", function (e) {
     e.preventDefault();
-    var name = String(form.name.value || "").trim();
+    var name = String(form.name.value || "").trim().replace(/\s+/g, " "), email = String(form.email.value || "").trim();
     err.hidden = true;
-    if (name.length < 2) { err.textContent = "Please enter your name to join."; err.hidden = false; return; }
+    if (name.length < 2) { fail("Please enter your name to join.", "name"); return; }
+    if (!hostToken) {
+      var ne = nameError(name); if (ne) { fail(ne, "name"); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fail("Please enter your email address.", "email"); return; }
+    }
     if (!window.RTCPeerConnection) { err.textContent = "Your browser doesn't support live video. Please use the latest Chrome, Edge, Safari or Firefox."; err.hidden = false; return; }
-    try { localStorage.setItem("qa-live-name", name); } catch (x) { /* private mode */ }
+    try { localStorage.setItem("qa-live-name", name); if (email) localStorage.setItem("qa-live-email", email); } catch (x) { /* private mode */ }
     go.disabled = true; go.classList.add("is-loading");
-    post({ action: "join", name: name, host: hostToken }).then(function (j) {
+    post({ action: "join", name: name, email: email, alerts: !!form.alerts.checked, host: hostToken }).then(function (j) {
       go.disabled = false; go.classList.remove("is-loading");
-      if (!j.ok) { err.textContent = j.error || "Sorry, we couldn't open the room. Please try again."; err.hidden = false; return; }
+      if (!j.ok) { fail(j.error || "Sorry, we couldn't open the room. Please try again.", j.field); return; }
       S.me = j.id; S.secret = j.secret; S.host = j.host; S.speaker = j.speaker; S.mode = j.mode; S.ice = j.ice || []; S.since = j.since; S.title = j.title;
       S.joinedAt = Date.now(); S.locked = j.locked;
       enterCall(j);

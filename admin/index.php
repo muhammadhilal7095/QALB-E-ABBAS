@@ -603,7 +603,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'live_status':
             $on = ($_POST['on'] ?? '') === '1';
             qa_update('settings', function (array $st) use ($on) { $st['liveOn'] = $on; return $st; });
+            if ($on) lr_alert_later();   // email the people who asked (at most once per 12 hours)
             flash($on ? 'The website now shows “We\'re live now”. Open the room as host to start.' : 'The “We\'re live now” badge is off.'); go('tab=live');
+        case 'live_alert_now':
+            lr_alert_later(true);
+            flash('The “We\'re live now” email is being sent to everyone who ticked “Email me when you go live”.'); go('tab=live#live-people');
+        case 'live_person_delete':
+            $k = mb_strtolower(trim((string)($_POST['email'] ?? '')));
+            qa_update('live-subs', function (array $d) use ($k) { unset($d['people'][$k]); return $d; }, ['people' => [], 'lastSent' => 0]);
+            flash('Removed from the list.'); go('tab=live#live-people');
         case 'live_op':
             $op = (string)($_POST['op'] ?? '');
             $target = preg_replace('/[^a-f0-9]/', '', (string)($_POST['target'] ?? ''));
@@ -1839,6 +1847,26 @@ if ($tab === 'live') {
             echo '</ul>';
         }
         echo '</section></div>';
+
+        // people who joined /live (name + email) and the "we're live" email list
+        $subs = qa_read('live-subs'); $people = array_values((array)($subs['people'] ?? []));
+        usort($people, fn($x, $y) => (int)$y['last'] <=> (int)$x['last']);
+        $nAlerts = count(array_filter($people, fn($p) => !empty($p['alerts'])));
+        echo '<section class="card" id="live-people"><div class="card__head"><h2>People who joined &amp; live alerts</h2></div>'
+           . '<p class="muted" style="margin:0 0 12px">Everyone who joins <a href="/live" target="_blank" rel="noopener">/live</a> gives their full name and email. <b>' . $nAlerts . '</b> of <b>' . count($people) . '</b> ticked “Email me when you go live”. '
+           . 'They get one email when you join the room as host or switch “We\'re live now” on (at most once every 12 hours). Last sent: <b>' . h(!empty($subs['lastSent']) ? (new DateTimeImmutable('@' . (int)$subs['lastSent']))->setTimezone(lr_tz())->format('j M Y, H:i') . ' UK' . (isset($subs['lastCount']) ? ' · ' . (int)$subs['lastCount'] . ((int)$subs['lastCount'] === 1 ? ' email' : ' emails') : '') : 'never') . '</b>.</p>'
+           . '<form method="post" style="margin:0 0 14px" onsubmit="return confirm(\'Send the “We\\\'re live now” email to ' . $nAlerts . ' people now?\')">' . csrf_field() . '<input type="hidden" name="do" value="live_alert_now"><button class="btn btn--primary"' . ($nAlerts ? '' : ' disabled') . '>Send “We\'re live now” email now</button></form>';
+        if (!$people) echo empty_state('Nobody has joined yet.');
+        else {
+            echo '<div class="table"><table><thead><tr><th>Name</th><th>Email</th><th>Live alerts</th><th>Joins</th><th>Last joined (UK)</th><th></th></tr></thead><tbody>';
+            foreach (array_slice($people, 0, 500) as $p) {
+                echo '<tr><td>' . h($p['name']) . '</td><td><a href="mailto:' . h($p['email']) . '">' . h($p['email']) . '</a></td><td>' . (!empty($p['alerts']) ? '✓ Yes' : 'No') . '</td><td>' . (int)$p['joins'] . '</td>'
+                   . '<td>' . h((new DateTimeImmutable('@' . (int)$p['last']))->setTimezone(lr_tz())->format('j M Y, H:i')) . '</td>'
+                   . '<td><form method="post" onsubmit="return confirm(\'Remove ' . h(addslashes((string)$p['name'])) . ' from the list?\')">' . csrf_field() . '<input type="hidden" name="do" value="live_person_delete"><input type="hidden" name="email" value="' . h($p['email']) . '"><button class="linkbtn linkbtn--danger">Remove</button></form></td></tr>';
+            }
+            echo '</tbody></table></div>';
+        }
+        echo '</section>';
 
         echo '<div class="grid2">';
         // schedule

@@ -5,7 +5,7 @@
    passes the small connection messages (offer / answer / ICE), chat, reactions
    and host commands, and keeps the list of people in the room.
 
-   POST {action:"join", name, host?}            → my id + secret, room state
+   POST {action:"join", name, email, alerts?, host?}            → my id + secret, room state
    POST {action:"poll", id, secret, since}      → new messages for me + people
    POST {action:"send", id, secret, to, type, data}
    POST {action:"state", id, secret, hand?, mic?, cam?, share?}
@@ -44,6 +44,14 @@ if ($action === 'join') {
     $name = trim(preg_replace('/[<>]/', '', qa_text($b['name'] ?? '', 40)));
     if (mb_strlen($name) < 2) qa_json(422, ['ok' => false, 'error' => 'Please enter your name to join.']);
     $isHost = qa_live_host_ok((string)($b['host'] ?? ''));
+    if (!$isHost) {   // guests: their own full name and an email address
+        $nameErr = lr_name_error($name);
+        if ($nameErr) qa_json(422, ['ok' => false, 'field' => 'name', 'error' => $nameErr]);
+        $email = trim(qa_text($b['email'] ?? '', 120));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) qa_json(422, ['ok' => false, 'field' => 'email', 'error' => 'Please enter your email address.']);
+        $name = trim(preg_replace('/\s+/u', ' ', $name));
+        lr_person_save($name, $email, !empty($b['alerts']));
+    }
     $secret = bin2hex(random_bytes(16));
     $id = bin2hex(random_bytes(6));
     $err = null; $out = null;
@@ -67,6 +75,7 @@ if ($action === 'join') {
     }, lr_fresh());
     lr_flush();
     if ($err) qa_json(423, ['ok' => false, 'error' => $err]);
+    if ($isHost) lr_alert_later();   // host is in: email the people who asked to be told (once per 12 hours)
     qa_json(200, ['ok' => true, 'id' => $id, 'secret' => $secret, 'host' => $isHost, 'speaker' => $isHost || $mode === 'meeting', 'mode' => $mode,
         'title' => (string)$s['liveTitle'], 'ice' => qa_live_ice()] + $out);
 }

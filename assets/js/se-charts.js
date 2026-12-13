@@ -687,6 +687,10 @@
         var v = p.items[el.getAttribute("data-plan-price")];
         if (v != null) el.textContent = "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
       });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-plan-day]"), function (el) {   // "About $1.67 a day" (price ÷ 30)
+        var v = p.items[el.getAttribute("data-plan-day")];
+        if (v != null && v > 0) el.textContent = "About $" + (v / 30).toFixed(2) + " a day";
+      });
     }).catch(function () {});
   }
 

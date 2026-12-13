@@ -188,7 +188,7 @@
   "date": "2026-11-20"
  },
  "stock-exchange": {
-  "hash": "2cf78e5fbb48",
+  "hash": "aca19f26fe46",
   "date": "2026-12-13"
  },
  "stock-exchange-join": {
@@ -228,8 +228,8 @@
   "date": "2026-12-04"
  },
  "live": {
-  "hash": "7cc9961989b2",
-  "date": "2026-12-04"
+  "hash": "68fa0b931ed5",
+  "date": "2026-12-13"
  },
  "ai-automation": {
   "hash": "8890d5750877",

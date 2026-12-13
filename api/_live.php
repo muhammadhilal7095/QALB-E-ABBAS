@@ -179,3 +179,64 @@ function lr_upcoming(int $limit = 10): array {
     usort($out, fn($a, $b) => $a['at'] <=> $b['at']);
     return array_slice($out, 0, $limit);
 }
+
+/* ---------- Live alerts: people who joined /live with name + email ----------
+   Store "live-subs": { people: { <email lower>: {name, email, token, first, last, joins, alerts, alertsAt} }, lastSent: ts }
+   Everyone who joins is listed (Admin → Live room). Only people who ticked "Email me when you go live"
+   (alerts = true) get the email, once per live session at most every LR_ALERT_GAP seconds. */
+const LR_ALERT_GAP = 43200;   // 12 hours: at most one "we're live" email per day-part
+const LR_ALERT_MAX = 500;     // emails sent per alert run
+
+/** A real person's name: first and last name, letters only, not a phone / computer / placeholder name. */
+function lr_name_error(string $name): ?string {
+    $n = trim(preg_replace('/\s+/u', ' ', $name));
+    if (mb_strlen($n) < 4 || mb_strlen($n) > 40) return 'Please enter your full name (first and last name).';
+    if (preg_match('/\d/u', $n)) return 'Please enter your own name, without numbers.';
+    if (!preg_match("/^[\\p{L}][\\p{L}\\p{M} .'\\-]*$/u", $n)) return 'Please use letters only in your name.';
+    $words = array_values(array_filter(explode(' ', $n), fn($w) => mb_strlen(trim($w, ".'-")) >= 2));
+    if (count($words) < 2) return 'Please enter your first and last name, e.g. Ali Khan.';
+    $bad = ['iphone', 'ipad', 'ipod', 'android', 'samsung', 'galaxy', 'redmi', 'xiaomi', 'poco', 'oppo', 'vivo', 'huawei', 'honor', 'realme', 'infinix', 'tecno', 'itel', 'nokia',
+            'motorola', 'moto', 'pixel', 'oneplus', 'sony', 'xperia', 'lg', 'htc', 'lenovo', 'dell', 'hp', 'asus', 'acer', 'macbook', 'mac', 'imac', 'windows', 'chromebook',
+            'phone', 'mobile', 'smartphone', 'tablet', 'laptop', 'desktop', 'pc', 'computer', 'device', 'user', 'guest', 'admin', 'host', 'test', 'owner', 'unknown', 'anonymous',
+            'name', 'myname', 'viewer', 'nobody', 'someone', 'abc', 'xyz', 'asdf', 'qwerty'];
+    foreach (explode(' ', mb_strtolower($n)) as $w) if (in_array(trim($w, ".'-"), $bad, true)) return 'Please enter your own name, not the name of your phone or computer.';
+    return null;
+}
+
+/** Save a person who joined: name, email and whether they want "we're live" emails. */
+function lr_person_save(string $name, string $email, bool $alerts): void {
+    $key = mb_strtolower($email);
+    qa_update('live-subs', function (array $d) use ($key, $name, $email, $alerts) {
+        $p = $d['people'][$key] ?? ['token' => bin2hex(random_bytes(16)), 'first' => time(), 'joins' => 0, 'alerts' => false, 'alertsAt' => null];
+        $p['name'] = $name; $p['email'] = $email; $p['last'] = time(); $p['joins'] = (int)$p['joins'] + 1;
+        if ($alerts && empty($p['alerts'])) { $p['alerts'] = true; $p['alertsAt'] = time(); }   // ticking the box subscribes; not ticking never unsubscribes
+        $d['people'][$key] = $p;
+        return $d;
+    }, ['people' => [], 'lastSent' => 0]);
+}
+
+/** "We're live" email to everyone who asked for it. Runs after the response is sent; at most once per LR_ALERT_GAP. */
+function lr_alert_later(bool $force = false): void {
+    $go = false;
+    qa_update('live-subs', function (array $d) use (&$go, $force) {
+        if (!$force && time() - (int)($d['lastSent'] ?? 0) < LR_ALERT_GAP) return $d;
+        $go = true; $d['lastSent'] = time(); return $d;
+    }, ['people' => [], 'lastSent' => 0]);
+    if (!$go) return;
+    register_shutdown_function(function () {
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+        elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
+        ignore_user_abort(true); @set_time_limit(300);
+        $s = qa_settings(); $title = trim((string)$s['liveTitle']) ?: 'Qalb-E-Abbas Live';
+        $sent = 0;
+        foreach ((array)(qa_read('live-subs')['people'] ?? []) as $p) {
+            if (empty($p['alerts']) || $sent >= LR_ALERT_MAX) continue;
+            $first = explode(' ', (string)$p['name'])[0];
+            $text = "Hi $first,\n\nWe're live now: $title\n\nJoin the live room here:\nhttps://www.qalbeabbas.com/live\n\n"
+                  . "Watch the charts on screen and ask your questions in the chat.\n\nQalb-E-Abbas\n\n"
+                  . "You get this email because you asked to be told when we go live.\nStop these emails: https://www.qalbeabbas.com/api/live-alerts.php?u=" . $p['token'] . "\n";
+            if (qa_mail((string)$p['email'], "We're live now: $title", $text)) $sent++;
+        }
+        qa_update('live-subs', function (array $d) use ($sent) { $d['lastCount'] = $sent; return $d; }, ['people' => [], 'lastSent' => 0]);
+    });
+}

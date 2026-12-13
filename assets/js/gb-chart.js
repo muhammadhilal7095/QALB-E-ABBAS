@@ -537,7 +537,7 @@
     fvp(B);
     if (fit) S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, B.length - 160), to: B.length + 45 });   // room on the right for the order block volume, like TradingView
     if (j.mtf) S.mtf = j.mtf;
-    var rows = [["15m", "15"], ["1H", "60"], ["4H", "240"], ["1D", "1D"]].map(function (r) {
+    var rows = [["30m", "30"], ["1H", "60"], ["4H", "240"]].map(function (r) {
       var t = S.mtf ? trendOf(S.mtf[r[1]]) : 0;
       return "<tr><th>" + r[0] + "</th><td class=\"" + (t > 0 ? "is-up" : t < 0 ? "is-dn" : "") + "\">" + (t > 0 ? "BULLISH" : t < 0 ? "BEARISH" : "—") + "</td></tr>";
     }).join("");

@@ -170,7 +170,8 @@ $out = ['ok' => true, 'src' => CD_NAME[$used] ?? 'Market data', 's' => $sym, 'i'
 if (!empty($_GET['mtf'])) {
     $m15 = $iv === '15' ? $bars : cd_bars($srcs, $sym, '15', $tdKey)[0];
     $m60 = $iv === '60' ? $bars : cd_bars($srcs, $sym, '60', $tdKey)[0];
-    $out['mtf'] = ['15' => $m15 ? array_slice($m15, -300) : null, '60' => $m60 ? array_slice($m60, -300) : null,
+    $m30 = $iv === '30' ? $bars : cd_bars($srcs, $sym, '30', $tdKey)[0];
+    $out['mtf'] = ['15' => $m15 ? array_slice($m15, -300) : null, '30' => $m30 ? array_slice($m30, -300) : null, '60' => $m60 ? array_slice($m60, -300) : null,
                    '240' => $iv === '240' ? $bars : cd_bars($srcs, $sym, '240', $tdKey)[0], '1D' => $iv === 'D' ? $bars : cd_bars($srcs, $sym, 'D', $tdKey)[0]];
 }
 header('Cache-Control: public, max-age=30');

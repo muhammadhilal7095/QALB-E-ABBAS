@@ -10,7 +10,7 @@
     "googleSiteVerification": ""
   },
   "index": {
-    "title": "E-commerce Growth & Company Formation | Qalb-E-Abbas",
+    "title": "Amazon FBA & UK/US Company Formation | Qalb-E-Abbas",
     "description": "Amazon FBA, eBay, TikTok Shop, Walmart, Etsy and Shopify services, UK LTD and US LLC formation for non-residents, tax filing, marketing and online courses.",
     "priority": "1.0"
   },
@@ -294,7 +294,9 @@
   "stock-exchange-join": {
     "title": "Join the Stock Market Club | Qalb-E-Abbas",
     "description": "Join the Qalb-E-Abbas Stock Market Club: monthly plans from $19.99 with 20 to 200 market signals, a member account and our members' WhatsApp group.",
-    "priority": "0.6"
+    "priority": "0.6",
+    "image": "assets/img/services/sv-tablet-charts.jpg",
+    "imageAlt": "Trading charts on a tablet screen"
   },
   "pakistan-sourcing": {
     "title": "Product Sourcing from Pakistan | Textiles, Leather & More",
@@ -324,11 +326,15 @@
   "candlestick-patterns": {
     "title": "Candlestick Patterns: Complete Visual Guide | Qalb-E-Abbas",
     "description": "Learn 26 candlestick patterns with clear drawings: hammer, doji, engulfing, morning star and more, with what each means and whether it is bullish or bearish.",
-    "priority": "0.6"
+    "priority": "0.6",
+    "image": "assets/img/services/sv-tablet-charts.jpg",
+    "imageAlt": "Trading charts on a tablet screen"
   },
   "live": {
     "title": "Qalb-E-Abbas Live | Live Trading Room & Show",
     "description": "Join Qalb-E-Abbas Live: our own live trading room with video, screen sharing, chat, raise hand and reactions. Watch the charts and ask questions live.",
-    "priority": "0.5"
+    "priority": "0.5",
+    "image": "assets/img/services/sv-tablet-charts.jpg",
+    "imageAlt": "Trading charts on a tablet screen"
   }
 }

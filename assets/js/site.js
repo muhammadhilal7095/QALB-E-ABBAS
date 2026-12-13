@@ -554,6 +554,17 @@
     syncFooter();
   }
 
+  /* ---------- Scrolling pill rows: the second (decorative) copy is added here, so the HTML has each link once */
+  function initPillMarquee() {
+    document.querySelectorAll(".pill-marquee__track").forEach(function (t) {
+      var list = t.querySelector("ul"); if (!list || t.querySelectorAll("ul").length > 1) return;
+      var copy = list.cloneNode(true);
+      copy.setAttribute("aria-hidden", "true"); copy.removeAttribute("aria-label");
+      copy.querySelectorAll("a").forEach(function (a) { a.tabIndex = -1; });
+      t.appendChild(copy);
+    });
+  }
+
   /* ---------- Links: data-link / data-social / placeholders --------------- */
   function hydrateLinks(root) {
     (root || document).querySelectorAll("[data-link]").forEach(function (a) {
@@ -869,6 +880,7 @@
   var fm = document.getElementById("footer-mount");
   if (fm) renderFooter(fm);
   hydrateLinks();
+  initPillMarquee();
   initMega();
   initDrawer();
   initStickyHeader();

@@ -45,10 +45,11 @@ for (const page of pages) {
   const main = html.slice(html.indexOf("<main"));
   const photoTag = main.match(/<img[^>]+src="(assets\/img\/[^"]+\.(?:jpe?g|png|webp))"[^>]*>/);
   // Social networks get the JPG version (WebP isn't supported everywhere for link previews).
-  const photo = (photoTag ? photoTag[1] : DEFAULT_IMAGE).replace(/\.webp$/, ".jpg");
+  // A page can choose its own share image in seo-pages.json ("image" + "imageAlt", e.g. pages without a photo).
+  const photo = (seo.image || (photoTag ? photoTag[1] : DEFAULT_IMAGE)).replace(/\.webp$/, ".jpg");
   const image = `${SITE_URL}/${photo}`;
-  const attr = (name) => (photoTag && (photoTag[0].match(new RegExp(`\\b${name}="([^"]*)"`)) || [])[1]) || "";
-  const imageAlt = attr("alt") || seo.title;
+  const attr = (name) => (!seo.image && photoTag && (photoTag[0].match(new RegExp(`\\b${name}="([^"]*)"`)) || [])[1]) || "";
+  const imageAlt = seo.imageAlt || attr("alt") || seo.title;
 
   const tags = [
     `<title>${esc(seo.title)}</title>`,

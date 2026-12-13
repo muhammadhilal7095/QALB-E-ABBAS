@@ -7775,3 +7775,12 @@ html.se-noscroll { overflow: hidden; }
 @media (max-width: 599px) { .tm-experts .tm3__foot { display: none !important; } }
 .tm-experts .tm3__foot .tm3__link { flex: 0 1 auto !important; justify-content: flex-start !important; }
 .tm-experts .tm3__foot, .tm-experts .tm3__foot .tm3__link { align-self: flex-start !important; }
+
+/* University: Facebook page link */
+.uni-fb { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 10px 14px; border-radius: 14px; background: #1877F2; color: #fff; font-size: .86rem; font-weight: 700; text-align: left; text-decoration: none; transition: background .2s, transform .2s; }
+.uni-fb > .icon:first-child { flex: none; width: 20px; height: 20px; }
+.uni-fb span { flex: 1; }
+.uni-fb__go { flex: none; width: 16px; height: 16px; transition: transform .2s; }
+.uni-fb:hover { background: #0F63D6; transform: translateY(-1px); }
+.uni-fb:hover .uni-fb__go { transform: translateX(3px); }
+.uni-fb-btn .icon { width: 18px; height: 18px; margin-right: 8px; color: #1877F2; }

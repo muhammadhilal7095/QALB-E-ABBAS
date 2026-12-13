@@ -62,7 +62,7 @@ window.SITE_CONFIG = {
     tiktok: "",
     youtube: "",   // Qalb-E-Abbas University YouTube channel
     linkedin: "https://www.linkedin.com/in/ch-qalb-e-abbas-business-consultant-821784356/",
-    x: "",
+    x: "https://x.com/CAbbas84704",
     reddit: "",
     whatsapp: ""   // e.g. https://wa.me/<number> once confirmed
   },

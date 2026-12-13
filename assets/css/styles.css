@@ -7672,3 +7672,46 @@ html.se-noscroll { overflow: hidden; }
 .header__uni:hover { transform: translateY(-1px); }
 @media (max-width: 1199px) { .header__brand { gap: 10px; } .header__uni, .header__uni img { width: 34px; height: 34px; } .header__uni { padding-left: 10px; } }
 @media (max-width: 359px) { .header__uni { display: none; } }
+
+/* ===== Team page refresh: hero mosaic, soft experts section, department colours, card footer ===== */
+.team-faces__tile { grid-column: span 2; display: flex; flex-direction: column; justify-content: center; padding: 0 14px; border-radius: 16px; border: 1px solid rgba(233, 199, 123, .45); background: linear-gradient(150deg, rgba(233, 199, 123, .18), rgba(255, 255, 255, .04)); color: rgba(255, 255, 255, .78); font-size: .78rem; font-weight: 600; line-height: 1.3; }
+.team-faces__tile strong { display: block; color: #E9C77B; font: 800 1.7rem/1.05 var(--display); }
+.uni-hero--half .team-faces img { border-radius: 16px; transition: transform .3s; }
+.uni-hero--half .team-faces img:hover { transform: translateY(-3px); }
+
+.tm-experts { position: relative; background: linear-gradient(180deg, #F3F6FC 0%, #F8FAFE 60%, #fff 100%); border-top: 1px solid #E8EDF6; }
+.tm-kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 6px 14px; border-radius: 999px; background: #fff; border: 1px solid #E1E7F0; color: #1F55E0; font-size: .76rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.tm-kicker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #E9C77B; box-shadow: 0 0 0 3px rgba(233, 199, 123, .25); }
+.tm-experts .section-head { text-align: center; }
+
+.tm-filter__n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: 2px; padding: 0 6px; border-radius: 999px; background: #EEF2F8; color: #475569; font-size: .74rem; font-weight: 700; }
+.tm-filter__btn[aria-pressed="true"] .tm-filter__n { background: rgba(255, 255, 255, .16); color: #fff; }
+.tm-filter__btn { background: #fff; box-shadow: 0 1px 2px rgba(11, 27, 54, .05); }
+
+.tm3 { --dept: #1F55E0; position: relative; }
+.tm3[data-group="ecom"] { --dept: #F59E0B; }
+.tm3[data-group="legal"] { --dept: #7C3AED; }
+.tm3[data-group="education"] { --dept: #0EA5E9; }
+.tm3[data-group="realestate"] { --dept: #E11D48; }
+.tm3::before { content: ""; position: absolute; inset: 0 0 auto; z-index: 3; height: 4px; background: linear-gradient(90deg, var(--dept), color-mix(in srgb, var(--dept) 35%, #E9C77B)); }
+.tm3__media { background: radial-gradient(90% 70% at 50% 8%, color-mix(in srgb, var(--dept) 30%, #1E3A6B) 0%, #0B1B36 72%) !important; }
+.tm3:hover { border-color: color-mix(in srgb, var(--dept) 45%, #fff) !important; }
+.tm3__role { color: color-mix(in srgb, var(--dept) 70%, #0B1B36) !important; }
+.tm3__facts .icon { color: var(--dept) !important; }
+
+.tm3__foot { display: flex; align-items: stretch; align-self: stretch; margin: auto -22px 0; border-top: 1px solid #EEF1F6; background: #FAFBFD; }
+.tm3__foot .tm3__link { flex: 1; min-width: 0; margin: 0 !important; border-top: 0 !important; background: none; }
+.tm3__foot .tm3__link:hover { background: #EEF3FF; }
+.tm3__book { display: inline-flex; align-items: center; gap: 6px; flex: none; margin: 8px 12px 8px 0; padding: 0 14px; border-radius: 999px; background: #0B1B36; color: #fff; font-size: .82rem; font-weight: 700; text-decoration: none; transition: background .2s, transform .2s; }
+.tm3__book .icon { width: 15px; height: 15px; color: #E9C77B; }
+.tm3__book:hover { background: #1F55E0; transform: translateY(-1px); }
+.tm3__book:focus-visible, .tm3__foot .tm3__link:focus-visible { outline: 2px solid #1F55E0; outline-offset: 2px; }
+@media (min-width: 1000px) and (max-width: 1199px) { .tm3__foot { margin: auto -18px 0; } }
+@media (min-width: 600px) { .tm3__foot { align-self: end; } }
+@media (max-width: 599px) {
+  .tm3__facts { align-self: stretch !important; }
+  .tm3__foot .tm3__link { padding-right: 8px !important; }
+  .tm3::before { inset: 0 auto 0 0; width: 4px; height: auto; background: var(--dept); }
+  .tm3__foot { margin: auto -14px 0; }
+  .tm3__book { margin: 6px 10px 6px 0; padding: 0 11px; font-size: .78rem; }
+}

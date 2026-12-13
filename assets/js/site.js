@@ -259,7 +259,7 @@
     mount.outerHTML =
       topbarHTML() + '<header class="site-header" id="site-header">' +
       '<div class="container header__bar">' +
-      '<div class="header__brand">' + logoHTML("header__logo") + uniLogoHTML() + "</div>" +
+      '<div class="header__brand">' + uniLogoHTML() + logoHTML("header__logo") + "</div>" +
       '<nav class="header__nav" aria-label="Main"><ul class="nav__list">' + items + "</ul></nav>" +
       '<div class="header__actions">' +
       '<a class="header__cart" href="/cart" aria-label="Your cart" data-cart-link>' + icon("cart") + '<span class="header__cart-count" data-cart-count hidden></span></a>' +

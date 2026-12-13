@@ -477,7 +477,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $j = json_decode((string)curl_exec($ch), true);
                     $res[$nm] = is_array($j) && ($j['status'] ?? '') === 'ok' ? 'ok' : (string)($j['message'] ?? 'no answer');
                 }
-                if ($res['Gold'] === 'ok') $gbMsg = ' Twelve Data key works: the Gold Bank chart now shows gold' . ($res['Oil'] === 'ok' ? ', oil' : '') . ', silver and currencies.' . ($res['Oil'] === 'ok' ? '' : ' (Oil is not in your Twelve Data plan.)');
+                if ($res['Gold'] === 'ok') $gbMsg = ' Twelve Data key works: the Gold Bank chart now also shows all currencies and shares.';
                 else { flash('Saved, but the Twelve Data key did not work: ' . mb_substr($res['Gold'], 0, 200) . ' Please copy the key again from twelvedata.com → API Keys.', 'err'); go('tab=members'); }
             }
             flash('Saved. New members will receive the WhatsApp link automatically.' . $gbMsg); go('tab=members');
@@ -1534,11 +1534,11 @@ if ($tab === 'members') {
     $planText = implode(', ', array_map(fn($p) => $p['name'] . ' $' . ($cat[$p['sku']]['price'] ?? '?'), QA_CLUB_PLANS));
     echo '<header class="head"><div><h1>Stock Market Club members</h1><p class="muted">People who signed up on <a href="/stock-exchange-join" target="_blank" rel="noopener">/stock-exchange-join</a> for a monthly plan (' . h($planText) . ' a month). After the first payment they get a Member ID and the WhatsApp group link. PayPal renews each month automatically; see cancellations in your PayPal account under Subscriptions.</p></div>'
        . '<a class="btn btn--ghost" href="/admin/?tab=prices">Change the price</a></header>';
-    if ((string)($settings['metalsKey'] ?? '') === '') echo '<div class="notice">' . icon('warn') . '<p><b>Gold Bank chart: gold, silver, oil and currencies are waiting for a free Twelve Data key.</b> '
+    if ((string)($settings['metalsKey'] ?? '') === '') echo '<div class="notice">' . icon('warn') . '<p><b>Gold Bank chart: gold, silver, platinum, oil, gas, copper, crypto and the big US shares already work without a key.</b> For the other currencies and shares, add a free Twelve Data key: '
        . '1) Open <a href="https://twelvedata.com/register" target="_blank" rel="noopener">twelvedata.com/register</a> and sign up (free, no card). '
        . '2) Open <b>API Keys</b> in your Twelve Data account and copy the key. '
-       . '3) Paste it below in <b>Twelve Data API key</b> and press <b>Save</b>. The key is checked straight away. Crypto already works without a key.</p></div>';
-    else echo '<p class="muted">' . icon('check') . ' Gold Bank chart: Twelve Data key saved. Gold, silver, oil and currencies show on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a> (Gold Bank tab).</p>';
+       . '3) Paste it below in <b>Twelve Data API key</b> and press <b>Save</b>. The key is checked straight away.</p></div>';
+    else echo '<p class="muted">' . icon('check') . ' Gold Bank chart: Twelve Data key saved. All currencies and shares show on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a> (Gold Bank tab).</p>';
     if ($link === '') echo '<div class="notice">' . icon('warn') . '<p><b>Add your WhatsApp group link below.</b> Until then, paid members are told that your team will add them to the group within one working day.</p></div>';
     echo '<div class="stats">'
        . '<div class="stat"><span class="stat__ic stat__ic--green">' . icon('users') . '</span><span><b>' . count($active) . '</b>Active members</span></div>'
@@ -1549,7 +1549,7 @@ if ($tab === 'members') {
        . '<p class="muted" style="margin:0">In WhatsApp: open the group → group name → <b>Invite via link</b> → <b>Copy link</b>, and paste it here. Members see it straight after paying and also get it by email.</p>'
        . '<label>Invite link<input name="clubWhatsapp" value="' . h($link) . '" placeholder="https://chat.whatsapp.com/…" maxlength="300"></label>'
        . '<label>Live up/down arrows on the stock page: Finnhub API key (optional)<input name="quotesKey" value="' . h((string)$settings['quotesKey']) . '" placeholder="Free key from finnhub.io" maxlength="80" autocomplete="off"></label>'
-       . '<label>Gold Bank chart (gold, silver, oil, currencies, shares) and arrows on gold, silver, platinum and oil: Twelve Data API key (optional; crypto works without it)<input name="metalsKey" value="' . h((string)($settings['metalsKey'] ?? '')) . '" placeholder="Free key from twelvedata.com" maxlength="80" autocomplete="off"></label>'
+       . '<label>Gold Bank chart (other currencies and shares) and arrows on gold, silver, platinum and oil: Twelve Data API key (optional; gold, metals, oil and crypto work without it)<input name="metalsKey" value="' . h((string)($settings['metalsKey'] ?? '')) . '" placeholder="Free key from twelvedata.com" maxlength="80" autocomplete="off"></label>'
        . '<p class="muted" style="margin:0"><small>With a key, the company cards on /stock-exchange show a blinking green ▲ or red ▼ for today\'s move. Without one, the arrows stay hidden.</small></p>'
        . '<button class="btn btn--primary">Save</button></form>';
     echo '<form method="post" class="card stack narrow" id="news">' . csrf_field() . '<input type="hidden" name="do" value="news_set"><h2>News bar headlines</h2>'

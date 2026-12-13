@@ -1,10 +1,11 @@
 <?php
 /* GET /api/candles.php?s=OANDA:XAUUSD&i=15[&mtf=1]     i = 1, 5, 15, 30, 60, 240 (minutes) or D
    Price candles for the Gold Bank chart on /stock-exchange (our own chart and indicator).
-     • Crypto (COINBASE:…): Coinbase Exchange public market data, no key needed.
-     • Gold, silver, platinum, oil, currencies and US shares: Twelve Data, with the free key saved in
-       Admin → Members (the same key as the gold/silver arrows). The free plan allows 8 requests a minute
-       and 800 a day, so every answer is cached and the server keeps a daily budget.
+     • No key needed: crypto from Coinbase / Binance; gold, silver, platinum, palladium, oil, natural gas,
+       copper and the big US shares from Binance futures (Bybit and OKX for gold and silver if Binance
+       doesn't answer).
+     • Everything else (other currencies and shares): Twelve Data, with the free key saved in Admin → Members.
+       The free plan allows 8 requests a minute and 800 a day, so answers are cached and a daily budget is kept.
    Answer: {ok, src, s, i, bars:[[time,open,high,low,close,volume],…]} oldest first, times in UTC seconds.
    With mtf=1 also {mtf:{"15":bars,"60":bars,"240":bars,"1D":bars}} for the trend table. */
 declare(strict_types=1);
@@ -23,19 +24,35 @@ if (!isset(CD_TTL[$iv])) qa_json(422, ['ok' => false, 'error' => 'Unknown time f
 if (!preg_match('/^[A-Z0-9_]{1,20}:[A-Z0-9_.\-]{1,20}$/', $sym)) qa_json(422, ['ok' => false, 'error' => 'Unknown market.']);
 if (!function_exists('curl_init')) qa_json(503, ['ok' => false, 'error' => 'Live prices are not available on this server.']);
 
-/** Where the candles come from: ['cb', 'BTC-USD'] or ['td', 'XAU/USD'] or null. */
-function cd_source(string $sym): ?array {
+/** Where the candles can come from, best first: [['bf','XAUUSDT'], ['td','XAU/USD'], …].
+    bf = Binance futures, bs = Binance spot, by = Bybit, ok = OKX (all public, no key), cb = Coinbase, td = Twelve Data (key). */
+function cd_sources(string $sym): array {
     [$ex, $t] = explode(':', $sym, 2);
-    if ($ex === 'COINBASE' && preg_match('/^([A-Z0-9]{2,10})USD$/', $t, $m)) return ['cb', $m[1] . '-USD'];
-    if ($sym === 'TVC:USOIL') return ['td', 'WTI/USD'];
-    if (in_array($ex, ['OANDA', 'FX', 'FX_IDC'], true) && preg_match('/^([A-Z]{3})([A-Z]{3})$/', $t, $m)) return ['td', $m[1] . '/' . $m[2]];
-    if (in_array($ex, ['NASDAQ', 'NYSE'], true) && preg_match('/^[A-Z.]{1,8}$/', $t)) return ['td', $t];
-    return null;
+    if ($ex === 'COINBASE' && preg_match('/^([A-Z0-9]{2,10})USD$/', $t, $m)) return [['cb', $m[1] . '-USD']];
+    if ($ex === 'BINANCE' && preg_match('/^[A-Z0-9]{2,12}USDT$/', $t)) return [['bs', $t]];
+    $metal = ['XAUUSD' => 'XAU', 'XAGUSD' => 'XAG', 'XPTUSD' => 'XPT', 'XPDUSD' => 'XPD'];
+    if (in_array($ex, ['OANDA', 'FX', 'FX_IDC', 'TVC'], true) && isset($metal[$t])) {
+        $m = $metal[$t];
+        $list = [['bf', $m . 'USDT']];
+        if ($m === 'XAU' || $m === 'XAG') { $list[] = ['by', $m . 'USDT']; $list[] = ['ok', $m . '-USDT-SWAP']; }
+        $list[] = ['td', $m . '/USD'];
+        return $list;
+    }
+    if ($sym === 'TVC:USOIL') return [['bf', 'CLUSDT'], ['td', 'WTI/USD']];
+    if ($sym === 'PEPPERSTONE:NATGAS') return [['bf', 'NATGASUSDT']];
+    if ($sym === 'CAPITALCOM:COPPER') return [['bf', 'COPPERUSDT']];
+    if (in_array($ex, ['OANDA', 'FX', 'FX_IDC'], true) && preg_match('/^([A-Z]{3})([A-Z]{3})$/', $t, $m)) {
+        return [['td', $m[1] . '/' . $m[2]]];   // (Bybit's EURUSD/GBPUSD contracts trade too thinly: many empty candles)
+    }
+    if (in_array($ex, ['NASDAQ', 'NYSE'], true) && preg_match('/^[A-Z]{1,8}$/', $t)) return [['bf', $t . 'USDT'], ['td', $t]];
+    if (in_array($ex, ['NASDAQ', 'NYSE'], true) && preg_match('/^[A-Z.]{1,8}$/', $t)) return [['td', $t]];
+    return [];
 }
-$src = cd_source($sym);
-if (!$src) qa_json(200, ['ok' => false, 'unsupported' => true, 'error' => 'The Gold Bank chart is not available for this market yet.']);
+const CD_NAME = ['cb' => 'Coinbase', 'bs' => 'Binance', 'bf' => 'Binance futures', 'by' => 'Bybit futures', 'ok' => 'OKX futures', 'td' => 'Twelve Data'];
 $tdKey = trim((string)(qa_settings()['metalsKey'] ?? '')) ?: trim((string)getenv('TWELVEDATA_KEY'));
-if ($src[0] === 'td' && $tdKey === '') qa_json(200, ['ok' => false, 'nokey' => true, 'error' => 'The Gold Bank chart for this market is switched on soon. Use the TradingView tab for now.']);
+$srcs = array_values(array_filter(cd_sources($sym), fn($x) => $x[0] !== 'td' || $tdKey !== ''));
+if (!cd_sources($sym)) qa_json(200, ['ok' => false, 'unsupported' => true, 'error' => 'The Gold Bank chart is not available for this market yet.']);
+if (!$srcs) qa_json(200, ['ok' => false, 'nokey' => true, 'error' => 'The Gold Bank chart for this market is switched on soon. Use the TradingView tab for now.']);
 
 /** Twelve Data budget: true if one more request is allowed now. */
 function cd_td_allow(): bool {
@@ -73,6 +90,31 @@ function cd_agg(array $bars, int $sec): array {
 /** Ask the provider. Returns candles oldest first, or null. */
 function cd_fetch(array $src, string $iv, string $tdKey): ?array {
     $out = [];
+    $ms = fn($v) => intdiv((int)$v, 1000);
+    if ($src[0] === 'bf' || $src[0] === 'bs') {
+        // Binance: oldest first [openTime ms, open, high, low, close, volume, …]
+        $base = $src[0] === 'bf' ? 'https://fapi.binance.com/fapi/v1/klines' : 'https://data-api.binance.vision/api/v3/klines';
+        $j = cd_get($base . '?symbol=' . rawurlencode($src[1]) . '&interval=' . ['1' => '1m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h', '240' => '4h', 'D' => '1d'][$iv] . '&limit=' . CD_KEEP);
+        if (!$j || !array_is_list($j)) return null;
+        foreach ($j as $c) if (is_array($c) && count($c) >= 6) $out[] = [$ms($c[0]), (float)$c[1], (float)$c[2], (float)$c[3], (float)$c[4], (float)$c[5]];
+        return $out ?: null;
+    }
+    if ($src[0] === 'by') {
+        // Bybit: newest first [start ms, open, high, low, close, volume, turnover]
+        $j = cd_get('https://api.bybit.com/v5/market/kline?category=linear&symbol=' . rawurlencode($src[1]) . '&interval=' . ['1' => '1', '5' => '5', '15' => '15', '30' => '30', '60' => '60', '240' => '240', 'D' => 'D'][$iv] . '&limit=' . CD_KEEP);
+        if (!$j || (int)($j['retCode'] ?? 1) !== 0) return null;
+        foreach ((array)($j['result']['list'] ?? []) as $c) if (is_array($c) && count($c) >= 6) $out[] = [$ms($c[0]), (float)$c[1], (float)$c[2], (float)$c[3], (float)$c[4], (float)$c[5]];
+        usort($out, fn($a, $b) => $a[0] <=> $b[0]);
+        return $out ?: null;
+    }
+    if ($src[0] === 'ok') {
+        // OKX: newest first [ts ms, open, high, low, close, vol, …]; 300 at most
+        $j = cd_get('https://www.okx.com/api/v5/market/candles?instId=' . rawurlencode($src[1]) . '&bar=' . ['1' => '1m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1H', '240' => '4H', 'D' => '1Dutc'][$iv] . '&limit=300');
+        if (!$j || (string)($j['code'] ?? '1') !== '0') return null;
+        foreach ((array)($j['data'] ?? []) as $c) if (is_array($c) && count($c) >= 6) $out[] = [$ms($c[0]), (float)$c[1], (float)$c[2], (float)$c[3], (float)$c[4], (float)$c[5]];
+        usort($out, fn($a, $b) => $a[0] <=> $b[0]);
+        return $out ?: null;
+    }
     if ($src[0] === 'cb') {
         // Coinbase has 1m, 5m, 15m, 1h and 1D (300 a request); 30m and 4H are joined from 15m and 1h.
         [$g, $pages, $join] = ['1' => [60, 1, 0], '5' => [300, 1, 0], '15' => [900, 1, 0], '30' => [900, 2, 1800], '60' => [3600, 1, 0], '240' => [3600, 4, 14400], 'D' => [86400, 1, 0]][$iv];
@@ -102,27 +144,34 @@ function cd_fetch(array $src, string $iv, string $tdKey): ?array {
     return $out ?: null;
 }
 
-/** Cached candles for one market and time frame; old candles are used when the provider can't be asked. */
-function cd_bars(array $src, string $iv, string $tdKey): ?array {
-    $file = qa_data_dir() . '/candles-' . substr(hash('sha256', $src[0] . '|' . $src[1] . '|' . $iv), 0, 16) . '.json';
+/** Cached candles for one market and time frame (tries each source in turn); old candles are used when no source answers.
+    Returns [bars, source code] or [null, '']. */
+function cd_bars(array $srcs, string $sym, string $iv, string $tdKey): array {
+    $file = qa_data_dir() . '/candles-' . substr(hash('sha256', $sym . '|' . $iv), 0, 16) . '.json';
     $c = is_file($file) ? json_decode((string)@file_get_contents($file), true) : null;
-    if (is_array($c) && time() - (int)($c['at'] ?? 0) < CD_TTL[$iv]) return $c['bars'];
+    $old = is_array($c) && is_array($c['bars'] ?? null) ? [$c['bars'], (string)($c['src'] ?? '')] : [null, ''];
+    if ($old[0] && time() - (int)($c['at'] ?? 0) < CD_TTL[$iv]) return $old;
     $lock = @fopen($file . '.lock', 'c');
-    if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) { fclose($lock); return $c['bars'] ?? null; }   // someone else is asking right now
-    $bars = cd_fetch($src, $iv, $tdKey);
-    if ($bars) @file_put_contents($file, json_encode(['at' => time(), 'bars' => array_slice($bars, -CD_KEEP)]), LOCK_EX);
+    if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) { fclose($lock); return $old; }   // someone else is asking right now
+    $bars = null; $used = '';
+    foreach ($srcs as $src) { $bars = cd_fetch($src, $iv, $tdKey); if ($bars) { $used = $src[0]; break; } }
+    if ($bars) { $bars = array_slice($bars, -CD_KEEP); @file_put_contents($file, json_encode(['at' => time(), 'src' => $used, 'bars' => $bars]), LOCK_EX); }
     if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
-    return $bars ? array_slice($bars, -CD_KEEP) : ($c['bars'] ?? null);
+    return $bars ? [$bars, $used] : $old;
 }
 
-$bars = cd_bars($src, $iv, $tdKey);
-if (!$bars) qa_json(200, ['ok' => false, 'error' => 'Prices could not be loaded right now. Please try again in a minute.']);
-$out = ['ok' => true, 'src' => $src[0] === 'cb' ? 'Coinbase' : 'Twelve Data', 's' => $sym, 'i' => $iv, 'bars' => $bars];
+[$bars, $used] = cd_bars($srcs, $sym, $iv, $tdKey);
+if (!$bars) {
+    $needsKey = $tdKey === '' && in_array('td', array_column(cd_sources($sym), 0), true);
+    qa_json(200, $needsKey ? ['ok' => false, 'nokey' => true, 'error' => 'The Gold Bank chart for this market is switched on soon. Use the TradingView tab for now.']
+                           : ['ok' => false, 'error' => 'Prices could not be loaded right now. Please try again in a minute.']);
+}
+$out = ['ok' => true, 'src' => CD_NAME[$used] ?? 'Market data', 's' => $sym, 'i' => $iv, 'bars' => $bars];
 if (!empty($_GET['mtf'])) {
-    $m15 = $iv === '15' ? $bars : cd_bars($src, '15', $tdKey);
-    $m60 = $iv === '60' ? $bars : cd_bars($src, '60', $tdKey);
+    $m15 = $iv === '15' ? $bars : cd_bars($srcs, $sym, '15', $tdKey)[0];
+    $m60 = $iv === '60' ? $bars : cd_bars($srcs, $sym, '60', $tdKey)[0];
     $out['mtf'] = ['15' => $m15 ? array_slice($m15, -300) : null, '60' => $m60 ? array_slice($m60, -300) : null,
-                   '240' => $iv === '240' ? $bars : ($m60 ? cd_agg($m60, 14400) : null), '1D' => $iv === 'D' ? $bars : cd_bars($src, 'D', $tdKey)];
+                   '240' => $iv === '240' ? $bars : cd_bars($srcs, $sym, '240', $tdKey)[0], '1D' => $iv === 'D' ? $bars : cd_bars($srcs, $sym, 'D', $tdKey)[0]];
 }
 header('Cache-Control: public, max-age=30');
 qa_json(200, $out);

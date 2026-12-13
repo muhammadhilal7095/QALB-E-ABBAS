@@ -113,6 +113,8 @@ if ($action === 'send') {
     if (!in_array($type, ['offer', 'answer', 'ice', 'chat', 'react', 'restart'], true)) qa_json(422, ['ok' => false, 'error' => 'Unknown message.']);
     $to = (string)($b['to'] ?? '*');
     $data = $b['data'] ?? null;
+    if ($type === 'chat') qa_rate_limit('live-room-chat', 20, 60);   // stop chat spam: 20 messages a minute per visitor
+    if ($type === 'react') qa_rate_limit('live-room-react', 60, 60);
     if ($type === 'chat') { $data = is_string($data) ? qa_text($data, 500) : ''; if ($data === '') qa_json(422, ['ok' => false, 'error' => 'Empty message.']); $to = '*'; }
     if ($type === 'react') { $data = in_array($data, ['👍', '👏', '❤️', '😂', '😮', '🎉', '🔥', '🙏'], true) ? $data : '👍'; $to = '*'; }
     if (in_array($type, ['offer', 'answer', 'ice', 'restart'], true) && !preg_match('/^[a-f0-9]{12}$/', $to)) qa_json(422, ['ok' => false, 'error' => 'Bad target.']);

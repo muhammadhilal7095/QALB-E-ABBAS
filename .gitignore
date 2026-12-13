@@ -5,3 +5,7 @@ node_modules/
 
 # Local preview data (python3 serve.py + PHP)
 .qa-local/
+
+# Data written by PHP when run from the command line (never commit)
+.qa-data/
+.env

@@ -102,9 +102,8 @@ window.SITE_CONFIG = {
     {
       id: "ecommerce", page: "/ecommerce-services", title: "E-commerce Services", icon: "cart", desc: "Launch and scale on the world's top marketplaces.",
       items: [
-        ["Amazon", "amazon", "/amazon-fba", "amazon"], ["TikTok Shop", "tiktok-shop", "/tiktok-shop", "tiktok"], ["eBay", "ebay", "/ebay", "ebay"],
-        ["Walmart", "walmart", "/walmart", "walmart"], ["Etsy", "etsy", "/etsy", "etsy"], ["Shopify", "shopify", "/shopify-development", "shopify"],
-        ["Ali Expo", "aliexpo", "/aliexpo", "aliexpo"]
+        ["Amazon", "amazon", "/amazon-fba", "amazon"], ["Ali Expo", "aliexpo", "/aliexpo", "aliexpo"], ["TikTok Shop", "tiktok-shop", "/tiktok-shop", "tiktok"], ["eBay", "ebay", "/ebay", "ebay"],
+        ["Walmart", "walmart", "/walmart", "walmart"], ["Etsy", "etsy", "/etsy", "etsy"], ["Shopify", "shopify", "/shopify-development", "shopify"]
       ]
     },
     {

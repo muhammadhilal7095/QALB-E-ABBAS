@@ -426,8 +426,8 @@
   var S = { lib: null, chart: null, main: null, vol: null, markers: null, ov: null, dr: null, sym: "", iv: "", timer: null, mtfAt: 0, mtf: null, ok: false, busy: false, type: "candles", last: null };
   // Switched off and taken out of the Indicators menu: fvg, pd, eq, lv, ema, st, vol (their code stays, unused).
   var IND_KEY = "qaGbInd2", IND = { ms: true, ob: true, obv: true, fvg: false, table: true, swl: true, pd: false, eq: false, lv: false, ema: false, st: false, vol: false, fvp: true };
-  var IND_LIST = [["ms", "Gold Bank: market structure (BOS / CHoCH)"], ["ob", "Gold Bank: order blocks + ▲ BUY / ▼ SELL"], ["obv", "Gold Bank: buy / sell volume in order blocks"],
-    ["table", "Gold Bank: trend table + pattern"], ["swl", "Gold Bank: swing points (HH / HL / LH / LL)"], ["fvp", "FVG Volume Profile [ChartPrime]"]];
+  var IND_LIST = [["ms", "Buy and Sell: market structure (BOS / CHoCH)"], ["ob", "Buy and Sell: order blocks + ▲ BUY / ▼ SELL"], ["obv", "Buy and Sell: buy / sell volume in order blocks"],
+    ["table", "Buy and Sell: trend table + pattern"], ["swl", "Buy and Sell: swing points (HH / HL / LH / LL)"], ["fvp", "FVG Indicator"]];
   try { var saved = JSON.parse(localStorage.getItem(IND_KEY) || "null"); if (saved) IND_LIST.forEach(function (x) { if (typeof saved[x[0]] === "boolean") IND[x[0]] = saved[x[0]]; }); } catch (e) {}
   try { S.type = localStorage.getItem("qaGbType") || "candles"; } catch (e) {}
   var TFS = [["1", "1m"], ["5", "5m"], ["15", "15m"], ["30", "30m"], ["60", "1h"], ["240", "4h"], ["D", "1D"]];
@@ -556,13 +556,13 @@
     var name = opt && opt.value === S.sym ? opt.textContent : S.sym.split(":").pop();
     var c = up ? "is-up" : "is-dn", st = S.stv[i];
     leg.innerHTML =
-      "<div class=\"se-gb__lg1\"><b>" + esc(name) + " · " + (TF[S.iv] || S.iv) + " · Gold Bank</b></div>" +
+      "<div class=\"se-gb__lg1\"><b>" + esc(name) + " · " + (TF[S.iv] || S.iv) + " · Buy and Sell</b></div>" +
       "<div>O<span class=\"" + c + "\">" + fmt(b[1]) + "</span> H<span class=\"" + c + "\">" + fmt(b[2]) + "</span> L<span class=\"" + c + "\">" + fmt(b[3]) + "</span> C<span class=\"" + c + "\">" + fmt(b[4]) + "</span> <span class=\"" + c + "\">" + (up ? "+" : "") + fmt(ch) + " (" + (up ? "+" : "") + (prev ? (ch / prev * 100).toFixed(2) : "0.00") + "%)</span></div>" +
       (IND.ema ? "<div>EMA <i>9 close</i> <span style=\"color:#5b8cff\">" + fmt(S.e9[i]) + "</span></div>" : "") +
       (IND.st && i >= 10 ? "<div>Supertrend <i>10 3</i> <span style=\"color:" + (st.up ? "#4CAF50" : "#FF5252") + "\">" + fmt(st.v) + "</span></div>" : "") +
       (IND.vol && b[5] > 0 ? "<div>Vol <span class=\"" + c + "\">" + vol + "</span></div>" : "") +
-      (IND.fvp && S.fvs ? "<div>FVG Volume Profile <i>[ChartPrime]</i> <span style=\"color:#1da370\">" + fvpNote() + "</span></div>" : "") +
-      (IND.ms || IND.ob || IND.fvg ? "<div>Gold Bank <i>" + [IND.ms && "BOS · CHoCH", IND.ob && "OB", IND.fvg && "FVG"].filter(Boolean).join(" · ") + "</i></div>" : "");
+      (IND.fvp && S.fvs ? "<div>FVG Indicator <span style=\"color:#1da370\">" + fvpNote() + "</span></div>" : "") +
+      (IND.ms || IND.ob || IND.fvg ? "<div>Buy and Sell <i>" + [IND.ms && "BOS · CHoCH", IND.ob && "OB", IND.fvg && "FVG"].filter(Boolean).join(" · ") + "</i></div>" : "");
   }
   // FVG Volume Profile (assets/js/gb-fvgvp.js, MPL-2.0 port of ChartPrime's indicator). Volume comes from
   // candles about 10 times smaller (e.g. 1m for a 15m chart), fetched at most once a minute.
@@ -598,7 +598,7 @@
   function fetchNow(fit) {
     var sym = S.sym, iv = S.iv, mtf = Date.now() - S.mtfAt > 300000 || fit;
     if (S.busy && !fit) return; S.busy = true;
-    if (fit) say("Loading the Gold Bank chart…");
+    if (fit) say("Loading the Buy and Sell chart…");
     return fetch(API + "?s=" + encodeURIComponent(sym) + "&i=" + iv + (mtf ? "&mtf=1" : ""), { headers: { Accept: "application/json" } })
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -607,7 +607,7 @@
         if (mtf && j.mtf) S.mtfAt = Date.now();
         S.ok = true; say(""); if (gb.hidden) show("gb", false); render(j, fit);
       })
-      .catch(function (e) { if (window.console) console.error("Gold Bank chart:", e); if (fit) say("Prices could not be loaded. Please check your internet."); })
+      .catch(function (e) { if (window.console) console.error("Buy and Sell chart:", e); if (fit) say("Prices could not be loaded. Please check your internet."); })
       .then(function () { S.busy = false; });
   }
   // No data for this market: the first time, quietly show the TradingView chart instead.
@@ -623,7 +623,7 @@
   }
   function start() {
     if (S.lib) return S.lib;
-    say("Loading the Gold Bank chart…");
+    say("Loading the Buy and Sell chart…");
     S.lib = load(LIB).then(function () { build(); follow(); fetchNow(true); })
       .catch(function () { say("The chart could not be loaded. Please refresh the page."); });
     clearInterval(S.timer);
@@ -670,7 +670,7 @@
       else setFull(true);
     } else if (b.hasAttribute("data-gb-cam") && S.chart) {
       var cv = S.chart.takeScreenshot(), a = document.createElement("a");
-      a.download = "gold-bank-" + S.sym.replace(/[^A-Z0-9]+/gi, "-").toLowerCase() + "-" + (TF[S.iv] || S.iv) + ".png";
+      a.download = "buy-and-sell-" + S.sym.replace(/[^A-Z0-9]+/gi, "-").toLowerCase() + "-" + (TF[S.iv] || S.iv) + ".png";
       a.href = cv.toDataURL("image/png"); document.body.appendChild(a); a.click(); a.remove();
     }
   });

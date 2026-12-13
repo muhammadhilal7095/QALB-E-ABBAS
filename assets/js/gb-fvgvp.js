@@ -113,7 +113,7 @@
         }
         // Name, so it is clear which indicator drew the box.
         ctx.font = "bold " + Math.round(10 * vr) + "px sans-serif";
-        var nm = "FVG Volume Profile", nw = ctx.measureText(nm).width + 10 * hr, nh = 15 * vr, ny = f.bull ? top - nh : top + h;
+        var nm = "FVG Indicator", nw = ctx.measureText(nm).width + 10 * hr, nh = 15 * vr, ny = f.bull ? top - nh : top + h;
         ctx.fillStyle = rgba(col, 1); ctx.fillRect(x1, ny, nw, nh);
         ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(nm, x1 + 5 * hr, ny + nh / 2 + 0.5 * vr);
         // Total volume of the gap, right-aligned inside the box (bottom for bullish, top for bearish).

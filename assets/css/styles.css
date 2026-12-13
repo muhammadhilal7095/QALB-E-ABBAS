@@ -7651,3 +7651,11 @@ html.se-noscroll { overflow: hidden; }
 .se-lv__submsg.is-ok { color: #86EFAC !important; } .se-lv__submsg.is-err { color: #FCA5A5 !important; }
 .se-lv__subnote { margin: 8px 0 0; color: #8C9AB0 !important; font-size: .8rem; }
 @media (max-width: 699px) { .se-lv__subrow, .lv-pre__btns { grid-template-columns: 1fr; } }
+
+/* Price forecast: market tabs (gold, silver, oil, BTC, ETH, ETC) */
+.se-gf__tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 18px; }
+.se-gf__tabs button { padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .04); color: #C9D3E3; font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; }
+.se-gf__tabs button:hover { border-color: rgba(250, 204, 21, .5); color: #fff; }
+.se-gf__tabs button[aria-pressed="true"] { background: #FACC15; border-color: #FACC15; color: #0B1424; }
+.se-gf-sec.is-loading .se-gf__wrap { opacity: .55; transition: opacity .2s; }
+@media (max-width: 599px) { .se-gf__tabs { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .se-gf__tabs button { flex: none; } }

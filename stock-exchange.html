@@ -28,9 +28,9 @@
   <link rel="preconnect" href="https://s3.tradingview.com" crossorigin>
   <link rel="preconnect" href="https://www.tradingview-widget.com" crossorigin>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/styles.min.css?v=21a19dab">
+  <link rel="stylesheet" href="assets/css/styles.min.css?v=3ebddbec">
   <script src="assets/js/site-config.min.js?v=05977436" defer></script>
-  <script src="assets/js/se-charts.min.js?v=af9b13ca" defer></script>
+  <script src="assets/js/se-charts.min.js?v=1a155f08" defer></script>
   <script src="assets/js/gb-fvgvp.min.js?v=878eeba9" defer></script>
   <script src="assets/js/gb-chart.min.js?v=34ad73ad" defer></script>
   <script src="assets/js/site.min.js?v=e132c188" defer></script>
@@ -567,12 +567,13 @@
         <p class="se-lf__date" data-lf-date></p>
       </div>
     </section>
-    <!-- GOLD FORECAST: our own month-by-month projection from live prices (api/gold-forecast.php, refreshes every 6 hours) -->
+    <!-- PRICE FORECAST: our own month-by-month projection for gold, silver, oil, BTC, ETH, ETC from live prices (api/gold-forecast.php?m=…, refreshes every 6 hours) -->
     <section class="section se-gf-sec" id="gold-forecast" aria-labelledby="gf-title" data-gf hidden>
       <div class="container">
-        <header class="section-head"><p class="eyebrow">Updates automatically</p><h2 id="gf-title" class="section-title">Gold price forecast: month by month</h2><p class="section-sub">Our model's projection for gold, worked out from live prices and past price moves. It updates by itself every few hours.</p></header>
+        <header class="section-head"><p class="eyebrow">Updates automatically</p><h2 id="gf-title" class="section-title">Price forecast: month by month</h2><p class="section-sub">Our model's projection for gold, silver, oil and crypto, worked out from live prices and past price moves. It updates by itself every few hours.</p></header>
+        <div class="se-gf__tabs" role="group" aria-label="Market" data-gf-tabs><button type="button" data-gf-m="gold" aria-pressed="true">Gold</button><button type="button" data-gf-m="silver" aria-pressed="false">Silver</button><button type="button" data-gf-m="oil" aria-pressed="false">Oil (WTI)</button><button type="button" data-gf-m="btc" aria-pressed="false">Bitcoin</button><button type="button" data-gf-m="eth" aria-pressed="false">Ethereum</button><button type="button" data-gf-m="etc" aria-pressed="false">Ethereum Classic</button></div>
         <div class="se-gf__bar">
-          <p class="se-gf__now">Gold now: <b data-gf-now>…</b></p>
+          <p class="se-gf__now"><span data-gf-name>Gold</span> now: <b data-gf-now>…</b></p>
           <div class="se-term__seg" role="group" aria-label="Price unit" data-gf-unit><button type="button" data-gf-u="oz" aria-pressed="true">Per ounce</button><button type="button" data-gf-u="g" aria-pressed="false">Per gram</button></div>
         </div>
         <div class="se-gf__wrap"><table class="se-gf"><thead><tr><th scope="col">Month</th><th scope="col">Open</th><th scope="col">Low – High</th><th scope="col">Close</th><th scope="col">Change</th></tr></thead><tbody data-gf-rows></tbody></table></div>
@@ -584,7 +585,7 @@
     <!-- Gold forecast popup: every month -->
     <dialog class="se-fcm se-gfm" data-gf-modal aria-labelledby="gfm-title">
       <div class="se-fcm__head">
-        <div class="se-fcm__name"><h2 id="gfm-title">Gold price forecast</h2><small data-gfm-sub></small></div>
+        <div class="se-fcm__name"><h2 id="gfm-title" data-gfm-title>Gold price forecast</h2><small data-gfm-sub></small></div>
         <button type="button" class="se-fcm__x" data-gf-close aria-label="Close">×</button>
       </div>
       <div class="se-gfm__body"><div class="se-gf__wrap"><table class="se-gf"><thead><tr><th scope="col">Month</th><th scope="col">Open</th><th scope="col">Low – High</th><th scope="col">Close</th><th scope="col">Change</th></tr></thead><tbody data-gfm-rows></tbody></table></div>

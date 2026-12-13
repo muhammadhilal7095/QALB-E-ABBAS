@@ -908,32 +908,56 @@
   // Gold forecast (api/gold-forecast.php): first 3 months on the page, every month in the "View more" popup.
   function initGoldForecast() {
     var sec = document.querySelector("[data-gf]"); if (!sec || !window.fetch) return;
-    var dlg = document.querySelector("[data-gf-modal]"), data = null, unit = "oz";
+    var dlg = document.querySelector("[data-gf-modal]"), data = null, unit = "oz", mk = "gold", cache = {};
+    var NAMES = { gold: ["Gold", "ounce"], silver: ["Silver", "ounce"], oil: ["Oil (WTI)", "barrel"], btc: ["Bitcoin", "coin"], eth: ["Ethereum", "coin"], etc: ["Ethereum Classic", "coin"] };
     var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    var money = function (v) { v = unit === "g" ? v / data.gram : v; return "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var money = function (v) {
+      v = unit === "g" && data.gram ? v / data.gram : v;
+      var d = v >= 100 ? 2 : v >= 1 ? 3 : 4;
+      return "$" + v.toLocaleString("en-US", { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d });
+    };
     var row = function (r) {
       var p = r.m.split("-"), cls = r.pct > 0 ? "is-up" : r.pct < 0 ? "is-down" : "is-side";
       return "<tr" + (r.now ? ' class="is-now"' : "") + '><th scope="row">' + MON[+p[1] - 1] + " " + p[0] + (r.now ? " <small>this month</small>" : "") + "</th><td>" + money(r.o) + "</td><td>" + money(r.l) + " – " + money(r.h) +
         "</td><td><b>" + money(r.c) + '</b></td><td class="' + cls + '">' + (r.pct > 0 ? "▲ +" : r.pct < 0 ? "▼ " : "◆ ") + r.pct.toFixed(1) + "%</td></tr>";
     };
+    var each = function (sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); };
     var draw = function () {
-      sec.querySelector("[data-gf-now]").textContent = money(data.now) + (unit === "g" ? " per gram" : " per ounce");
+      var nm = NAMES[mk], per = unit === "g" && data.gram ? "gram" : nm[1];
+      sec.querySelector("[data-gf-name]").textContent = nm[0];
+      sec.querySelector("[data-gf-now]").textContent = money(data.now) + " per " + per;
+      sec.querySelector("[data-gf-unit]").hidden = !data.gram;
       sec.querySelector("[data-gf-rows]").innerHTML = data.rows.slice(0, 3).map(row).join("");
-      if (dlg) dlg.querySelector("[data-gfm-rows]").innerHTML = data.rows.map(row).join("");
-      Array.prototype.forEach.call(document.querySelectorAll("[data-gf-u]"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-gf-u") === unit)); });
+      var at = new Date(data.at), when = isNaN(at) ? "" : at.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      var note = "Our own statistical projection for " + ({ gold: "gold", silver: "silver", oil: "WTI oil" }[mk] || nm[0]) + " from " + data.months + " months of prices, last worked out " + when + ". It is not a promise of future prices and not advice to buy or sell.";
+      sec.querySelector("[data-gf-note]").textContent = note;
+      sec.querySelector("[data-gf-open]").firstChild.textContent = "View all " + data.rows.length + " months";
+      if (dlg) {
+        dlg.querySelector("[data-gfm-rows]").innerHTML = data.rows.map(row).join("");
+        dlg.querySelector("[data-gfm-title]").textContent = nm[0] + " price forecast";
+        dlg.querySelector("[data-gfm-note]").textContent = note;
+        dlg.querySelector("[data-gfm-sub]").textContent = data.rows.length + " months · per " + per + " · updates automatically";
+      }
+      each("[data-gf-u]", function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-gf-u") === unit)); });
+      each("[data-gf-m]", function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-gf-m") === mk)); });
     };
-    fetch("/api/gold-forecast.php", { headers: { Accept: "application/json" } })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) {
-        if (!j || !j.ok || !j.rows || !j.rows.length) return;
-        data = j;
-        var at = new Date(j.at), when = isNaN(at) ? "" : at.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
-        var note = "Our own statistical projection from " + j.months + " months of gold prices, last worked out " + when + ". It is not a promise of future prices and not advice to buy or sell.";
-        sec.querySelector("[data-gf-note]").textContent = note;
-        sec.querySelector("[data-gf-open]").firstChild.textContent = "View all " + j.rows.length + " months";
-        if (dlg) { dlg.querySelector("[data-gfm-note]").textContent = note; dlg.querySelector("[data-gfm-sub]").textContent = j.rows.length + " months · updates automatically"; }
-        draw(); sec.hidden = false;
-      }).catch(function () {});
+    var load = function (m) {
+      mk = m; if (unit === "g" && !(NAMES[m][1] === "ounce")) unit = "oz";
+      if (cache[m]) { data = cache[m]; draw(); return; }
+      sec.classList.add("is-loading");
+      fetch("/api/gold-forecast.php?m=" + m, { headers: { Accept: "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (!j || !j.ok || !j.rows || !j.rows.length) return;
+          cache[m] = j; if (m !== mk) return;
+          data = j; draw(); sec.hidden = false;
+        }).catch(function () {})
+        .then(function () { sec.classList.remove("is-loading"); });
+    };
+    load("gold");
+    sec.querySelector("[data-gf-tabs]").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-gf-m]"); if (b) load(b.getAttribute("data-gf-m"));
+    });
     sec.querySelector("[data-gf-unit]").addEventListener("click", function (e) {
       var b = e.target.closest("[data-gf-u]"); if (!b || !data) return; unit = b.getAttribute("data-gf-u"); draw();
     });
@@ -944,6 +968,7 @@
     dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
     dlg.addEventListener("close", function () { document.documentElement.classList.remove("se-noscroll"); btn.focus(); });
   }
+
 
   function init() {
     initLiveRoom();

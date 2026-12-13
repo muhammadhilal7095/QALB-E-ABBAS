@@ -19,7 +19,8 @@ const LR_HISTORY = 100;    // sessions kept in the history
 const LR_HISTORY_CHAT = 3000;
 
 function lr_store(): string { return 'liveroom-' . (preg_replace('/[^a-z0-9-]/', '', strtolower((string)qa_settings()['liveRoom'])) ?: 'trading-room'); }
-function lr_mode(): string { return qa_settings()['liveMode'] === 'meeting' ? 'meeting' : 'show'; }
+// Always "show": only the host and the people the host allows ("Invite to speak") can use camera and microphone.
+function lr_mode(): string { return 'show'; }
 
 function lr_public(array $p): array {
     return ['id' => $p['id'], 'name' => $p['name'], 'host' => !empty($p['host']), 'speaker' => !empty($p['speaker']),

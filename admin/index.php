@@ -1915,7 +1915,7 @@ if ($tab === 'live') {
            . '<button class="btn btn--primary">' . ((string)$settings['tvChartUrl'] !== '' ? 'Save link' : 'Add link') . '</button>'
            . ((string)$settings['tvChartUrl'] !== '' ? ' <a href="' . h((string)$settings['tvChartUrl']) . '" target="_blank" rel="noopener">Test the link</a>' : '') . '</form>';
     echo '<form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="live_settings"><h2>Room settings</h2>'
-       . '<label>Room type<select name="liveMode"><option value="show"' . ($mode === 'show' ? ' selected' : '') . '>Live show: you (and people you invite) on camera, everyone else watches and chats. Up to about 25 viewers</option><option value="meeting"' . ($mode === 'meeting' ? ' selected' : '') . '>Meeting: everyone on camera. Best for up to 6–8 people</option></select></label>'
+       . '<p class="muted" style="margin:0"><b>Room type:</b> Live show. You (and only the people you allow with “Invite to speak”) can use camera and microphone. Guests&#8217; chat messages are seen by you only.</p><input type="hidden" name="liveMode" value="show">'
        . '<label>Most people allowed in the room<input type="number" name="liveCap" min="2" max="60" value="' . (int)$settings['liveCap'] . '"></label>'
        . '<label>Room name<input name="liveRoom" value="' . h($settings['liveRoom']) . '" maxlength="60"></label>'
        . '<label>Default session title<input name="liveTitle" value="' . h($settings['liveTitle']) . '" maxlength="120"></label>'

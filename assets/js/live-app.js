@@ -195,6 +195,9 @@
     if (!S.speaker) { S.mic = false; S.cam = false; var a = micTrack(); if (a) a.enabled = false; }
     $("[data-lv-rec]").hidden = !S.host;
     (j.chat || []).forEach(function (m) { addChat(m.name, m.data, m.at * 1000, false); });
+    var chatIn = $("[data-lv-chatform] input");
+    if (chatIn) chatIn.placeholder = S.host ? "Message everyone" : "Message the host";
+    if (!S.host) sysLine("Your chat messages are seen by the host only.");
     sync(j.peers || []);
     renderTools(); renderLocal(); pushState();
     S.timer = setInterval(tick, 1000);

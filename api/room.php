@@ -68,7 +68,8 @@ if ($action === 'join') {
         lr_log($room, 'join', ['id' => $id, 'name' => $room['peers'][$id]['name'], 'host' => $isHost, 'count' => count($room['peers'])]);
         $sinceSeq = (int)$room['seq'];
         lr_push($room, $id, '*', 'joined', null, $room['peers'][$id]['name']);
-        $chat = array_values(array_filter($room['msgs'], fn($m) => $m['type'] === 'chat'));
+        // chat so far: the host sees everything; guests see only the host's messages
+        $chat = array_values(array_filter($room['msgs'], fn($m) => $m['type'] === 'chat' && ($isHost || $m['to'] === '*')));
         $out = ['since' => $sinceSeq + 1, 'chat' => array_slice($chat, -LR_CHAT_KEEP), 'peers' => array_values(array_map('lr_public', $room['peers'])),
             'locked' => !empty($room['locked']), 'started' => $room['started']];
         return $room;
@@ -99,7 +100,7 @@ if ($action === 'poll') {
     $msgs = [];
     foreach ((array)$room['msgs'] as $m) {
         if ($m['seq'] < $since || $m['from'] === $me['id']) continue;
-        if ($m['to'] !== '*' && $m['to'] !== $me['id']) continue;
+        if ($m['to'] === 'hosts' ? empty($me['host']) : ($m['to'] !== '*' && $m['to'] !== $me['id'])) continue;
         $msgs[] = $m;
     }
     qa_json(200, ['ok' => true, 'next' => (int)$room['seq'] + 1, 'msgs' => $msgs, 'peers' => array_values(array_map('lr_public', $room['peers'])),
@@ -120,7 +121,8 @@ if ($action === 'send') {
         $id = (string)($b['id'] ?? '');
         $p = $room['peers'][$id] ?? null;
         if (!$p || !hash_equals($p['secret'], hash('sha256', (string)($b['secret'] ?? '')))) return $room;
-        if ($to !== '*' && !isset($room['peers'][$to])) return $room;
+        if ($type === 'chat' && empty($p['host'])) $to = 'hosts';   // guests' chat messages are seen by the host only
+        if ($to !== '*' && $to !== 'hosts' && !isset($room['peers'][$to])) return $room;
         lr_push($room, $id, $to, $type, $data, $p['name']);
         if ($type === 'chat') lr_log($room, 'chat', ['name' => $p['name'], 'text' => $data]);
         $room['peers'][$id]['seen'] = time();

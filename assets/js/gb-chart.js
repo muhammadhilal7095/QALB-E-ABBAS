@@ -430,7 +430,7 @@
     ["table", "Buy and Sell: trend table"], ["swl", "Buy and Sell: swing points (HH / HL / LH / LL)"], ["fvp", "FVG Indicator"]];
   try { var saved = JSON.parse(localStorage.getItem(IND_KEY) || "null"); if (saved) IND_LIST.forEach(function (x) { if (typeof saved[x[0]] === "boolean") IND[x[0]] = saved[x[0]]; }); } catch (e) {}
   try { S.type = localStorage.getItem("qaGbType") || "candles"; } catch (e) {}
-  var TFS = [["1", "1m"], ["5", "5m"], ["15", "15m"], ["30", "30m"], ["60", "1h"], ["240", "4h"], ["D", "1D"]];
+  var TFS = [["30", "30m"], ["60", "1h"], ["240", "4h"]];   // only these time frames on the chart
   var TF = {}; TFS.forEach(function (t) { TF[t[0]] = t[1]; });
 
   // TradingView-style top bar and left tool bar (made here so the page HTML stays short).
@@ -614,7 +614,7 @@
   function noData() { show("tv", false); }
   function markTf() { Array.prototype.forEach.call(gb.querySelectorAll("[data-gb-tf]"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-gb-tf") === S.iv ? "true" : "false"); }); }
   function follow() {
-    var sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD", iv = tv.getAttribute("data-interval") || "15";
+    var sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD", iv = tv.getAttribute("data-interval") || "30"; if (!TF[iv]) iv = "30";
     if (sym === S.sym && iv === S.iv) return;
     var symChanged = sym !== S.sym;
     S.sym = sym; S.iv = iv; S.mtfAt = 0; markTf();
@@ -705,7 +705,7 @@
   });
 
   new MutationObserver(follow).observe(tv, { attributes: true, attributeFilter: ["data-symbol", "data-interval"] });
-  S.sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD"; S.iv = tv.getAttribute("data-interval") || "15";
+  S.sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD"; S.iv = tv.getAttribute("data-interval") || "30"; if (!TF[S.iv]) S.iv = "30";
   markTf(); dLoad(); setTool("cursor"); applyInd();
   show("gb", false);
 })();

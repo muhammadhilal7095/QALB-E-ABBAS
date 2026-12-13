@@ -203,13 +203,16 @@ function lr_name_error(string $name): ?string {
     return null;
 }
 
-/** Save a person who joined: name, email and whether they want "we're live" emails. */
-function lr_person_save(string $name, string $email, bool $alerts, bool $joined = true): void {
+/** Save a person who joined: name, email and whether they want "we're live" emails.
+    $explicit: the Subscribe button (always subscribes). Joining subscribes automatically too,
+    but never re-subscribes someone who used the unsubscribe link. */
+function lr_person_save(string $name, string $email, bool $alerts, bool $joined = true, bool $explicit = false): void {
     $key = mb_strtolower($email);
-    qa_update('live-subs', function (array $d) use ($key, $name, $email, $alerts, $joined) {
+    qa_update('live-subs', function (array $d) use ($key, $name, $email, $alerts, $joined, $explicit) {
         $p = $d['people'][$key] ?? ['token' => bin2hex(random_bytes(16)), 'first' => time(), 'joins' => 0, 'alerts' => false, 'alertsAt' => null];
         $p['name'] = $name; $p['email'] = $email; $p['last'] = time(); if ($joined) $p['joins'] = (int)$p['joins'] + 1;
-        if ($alerts && empty($p['alerts'])) { $p['alerts'] = true; $p['alertsAt'] = time(); }   // ticking the box subscribes; not ticking never unsubscribes
+        if ($explicit) unset($p['unsub']);
+        if ($alerts && empty($p['alerts']) && empty($p['unsub'])) { $p['alerts'] = true; $p['alertsAt'] = time(); }   // subscribing never unsubscribes; an unsubscribe is respected
         $d['people'][$key] = $p;
         return $d;
     }, ['people' => [], 'lastSent' => 0]);

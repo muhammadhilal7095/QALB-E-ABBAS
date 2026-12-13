@@ -15,14 +15,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($err) qa_json(422, ['ok' => false, 'field' => 'name', 'error' => $err]);
     $email = trim(qa_text($b['email'] ?? '', 120));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) qa_json(422, ['ok' => false, 'field' => 'email', 'error' => 'Please enter your email address.']);
-    lr_person_save($name, $email, true, false);
+    lr_person_save($name, $email, true, false, true);
     qa_json(200, ['ok' => true, 'message' => "You're subscribed. We'll email you when we go live."]);
 }
 $t = preg_replace('/[^a-f0-9]/', '', (string)($_GET['u'] ?? ''));
 $done = false;
 if (strlen($t) === 32) {
     qa_update('live-subs', function (array $d) use ($t, &$done) {
-        foreach ($d['people'] ?? [] as $k => $p) if (hash_equals((string)$p['token'], $t)) { $d['people'][$k]['alerts'] = false; $done = true; }
+        foreach ($d['people'] ?? [] as $k => $p) if (hash_equals((string)$p['token'], $t)) { $d['people'][$k]['alerts'] = false; $d['people'][$k]['unsub'] = time(); $done = true; }
         return $d;
     }, ['people' => [], 'lastSent' => 0]);
 }

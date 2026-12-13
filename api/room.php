@@ -50,7 +50,7 @@ if ($action === 'join') {
         $email = trim(qa_text($b['email'] ?? '', 120));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) qa_json(422, ['ok' => false, 'field' => 'email', 'error' => 'Please enter your email address.']);
         $name = trim(preg_replace('/\s+/u', ' ', $name));
-        lr_person_save($name, $email, !empty($b['alerts']));
+        lr_person_save($name, $email, true);   // joining also subscribes to "we're live" emails (notice under the Join button)
     }
     $secret = bin2hex(random_bytes(16));
     $id = bin2hex(random_bytes(6));

@@ -1,6 +1,6 @@
 """Local preview server with clean URLs: python3 serve.py  →  http://localhost:8080
 /services serves services.html, and /services.html redirects to /services (like the live site)."""
-import http.server, os, socketserver, urllib.parse
+import http.server, os, re, socketserver, urllib.parse
 import serve_live  # /live room server for local testing when PHP is not installed
 import atexit, http.client, shutil, subprocess
 
@@ -41,7 +41,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "Locally you can still test the website and the live room: <a href='/live?host=1'>/live?host=1</a> (host) and <a href='/live'>/live</a> (viewer).</p></body>").encode()
             self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
-        if path.endswith(".html") and os.path.isfile(os.path.join(ROOT, path.lstrip("/"))):
+        if path.endswith(".html") and not re.match(r"^/(google[0-9a-f]+|yandex_[0-9a-f]+)\.html$", path) and os.path.isfile(os.path.join(ROOT, path.lstrip("/"))):
             clean = "/" if path in ("/index.html",) else path[:-5]
             self.send_response(301); self.send_header("Location", clean + (f"?{url.query}" if url.query else "")); self.end_headers(); return
         if path != "/" and "." not in os.path.basename(path) and os.path.isfile(os.path.join(ROOT, path.strip("/") + ".html")):

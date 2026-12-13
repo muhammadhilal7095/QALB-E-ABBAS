@@ -5,7 +5,7 @@ require __DIR__ . '/_lib.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') qa_json(405, ['ok' => false, 'error' => 'Method not allowed.']);
 qa_check_origin();
-if (qa_text($_POST['website'] ?? '', 200) !== '') qa_json(200, ['ok' => true]); // spam trap
+qa_guard_form(); // honeypot + anti-bot token
 
 $name    = qa_text($_POST['name'] ?? '', 120);
 $email   = qa_text($_POST['email'] ?? '', 200);
@@ -23,6 +23,12 @@ if ($errors) qa_json(422, ['ok' => false, 'error' => implode(' ', $errors)]);
 qa_rate_limit('enquiry', 8, 3600);
 
 $ref = qa_ref('ENQ');
+$spam = qa_spam_reason($name, "$subject\n$message");
+if ($spam !== '') { // kept in Admin → Enquiries → Spam, no emails sent
+    qa_insert('enquiries', ['id' => qa_id(), 'ref' => $ref, 'createdAt' => qa_now(), 'status' => 'spam', 'spamReason' => $spam, 'type' => 'contact', 'source' => $source,
+        'name' => $name, 'email' => $email, 'phone' => $phone, 'topic' => $topic, 'subject' => $subject, 'message' => $message]);
+    qa_json(200, ['ok' => true, 'ref' => $ref]);
+}
 qa_insert('enquiries', [
     'id' => qa_id(), 'ref' => $ref, 'createdAt' => qa_now(), 'status' => 'new', 'type' => 'contact', 'source' => $source,
     'name' => $name, 'email' => $email, 'phone' => $phone, 'topic' => $topic, 'subject' => $subject, 'message' => $message,

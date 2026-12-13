@@ -85,7 +85,7 @@ function badge(string $value, array $map): string {
 }
 const ORDER_STATUS = ['new' => ['New', 'blue'], 'confirmed' => ['Confirmed', 'teal'], 'in_progress' => ['In progress', 'amber'], 'completed' => ['Completed', 'green'], 'cancelled' => ['Cancelled', 'grey']];
 const PAYMENT_STATUS = ['paid' => ['Paid', 'green'], 'pending' => ['Card payment not finished', 'grey'], 'awaiting' => ['Awaiting payment', 'amber'], 'refunded' => ['Refunded', 'red']];
-const ENQ_STATUS = ['new' => ['New', 'blue'], 'replied' => ['Replied', 'teal'], 'closed' => ['Closed', 'grey']];
+const ENQ_STATUS = ['new' => ['New', 'blue'], 'replied' => ['Replied', 'teal'], 'closed' => ['Closed', 'grey'], 'spam' => ['Spam', 'red']];
 const REVIEW_STATUS = ['pending' => ['Waiting for approval', 'amber'], 'approved' => ['Live on website', 'green'], 'rejected' => ['Rejected', 'grey']];
 
 // Raise ADMIN_RESET to reset the login once (saved password and email are cleared,
@@ -322,6 +322,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 return $e;
             });
             flash('Enquiry updated.'); go('tab=enquiries&id=' . $id);
+
+        case 'spam_scan':
+            $moved = spam_sweep();
+            flash($moved ? number_format($moved) . ' enquiries moved to Spam.' : 'No new spam found.'); go('tab=enquiries&f=spam');
+
+        case 'spam_delete_all':
+            $n = 0;
+            qa_update('enquiries', function (array $l) use (&$n) {
+                $keep = [];
+                foreach ($l as $e) {
+                    if (($e['status'] ?? '') === 'spam') { $n++; if (!empty($e['photo'])) @unlink(qa_data_dir() . '/photos/' . basename($e['photo'])); }
+                    else $keep[] = $e;
+                }
+                return $keep;
+            });
+            flash(number_format($n) . ' spam enquiries deleted.'); go('tab=enquiries');
 
         case 'enquiry_delete':
             $del = qa_find('enquiries', $id);
@@ -1004,7 +1020,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=10"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=11"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -1094,6 +1110,25 @@ $count = [
     'enquiries' => count(array_filter($enquiries, fn($e) => $e['status'] === 'new')),
     'reviews' => count(array_filter($reviews, fn($r) => $r['status'] === 'pending')),
 ];
+/** Move new enquiries that look like spam (qa_spam_reason) to the Spam folder. Returns how many moved. */
+function spam_sweep(): int {
+    $n = 0;
+    qa_update('enquiries', function (array $l) use (&$n) {
+        foreach ($l as &$e) {
+            if (($e['status'] ?? '') !== 'new') continue;
+            $why = qa_spam_reason((string)($e['name'] ?? ''), ($e['subject'] ?? '') . "\n" . ($e['product'] ?? '') . "\n" . ($e['message'] ?? ''));
+            if ($why !== '') { $e['status'] = 'spam'; $e['spamReason'] = $why; $n++; }
+        }
+        return $l;
+    });
+    return $n;
+}
+// First visit after the spam filter was added: sort the existing enquiries once.
+if (empty($settings['spamSweep1'])) {
+    spam_sweep();
+    qa_update('settings', function (array $st) { $st['spamSweep1'] = qa_now(); return $st; });
+    $enquiries = qa_read('enquiries');
+}
 $count['investment'] = count(array_filter($enquiries, fn($e) => ($e['type'] ?? '') === 'investment' && $e['status'] === 'new'));
 $count['manufacturing'] = count(array_filter($enquiries, fn($e) => ($e['type'] ?? '') === 'manufacturing' && $e['status'] === 'new'));
 $assistLog = qa_read('assistant-log');
@@ -1188,7 +1223,7 @@ if ($tab === 'dashboard') {
         $m[] = $metric('/admin/?tab=orders&f=paid', 'Paid this month', $rev, $awaiting ? $awaiting . ' awaiting payment' : 'Last 14 days', $spark(array_values($d14)));
         $m[] = $metric('/admin/?tab=orders&f=new', 'New bookings &amp; orders', (string)$count['orders'], count($orders) . ' in total', $spark($count14($orders)));
     }
-    if (can('enquiries')) $m[] = $metric('/admin/?tab=enquiries&f=new', 'New enquiries', number_format($count['enquiries']), 'Last 14 days', $spark($count14($enquiries)));
+    if (can('enquiries')) $m[] = $metric('/admin/?tab=enquiries&f=new', 'New enquiries', number_format($count['enquiries']), 'Last 14 days', $spark($count14(array_filter($enquiries, fn($e) => ($e['status'] ?? '') !== 'spam'))));
     if (can('live')) {
         $lp = (array)(qa_read('live-subs')['people'] ?? []);
         $lpWeek = count(array_filter($lp, fn($p) => (int)($p['last'] ?? 0) >= time() - 7 * 86400));
@@ -1243,10 +1278,11 @@ if ($tab === 'dashboard') {
     }
     echo '</section>'; }
     if (can('enquiries')) { echo '<section class="card"><div class="card__head"><h2>Latest enquiries</h2><a href="/admin/?tab=enquiries">View all</a></div>';
-    if (!$enquiries) echo empty_state('No enquiries yet.');
+    $realEnq = array_values(array_filter($enquiries, fn($e) => ($e['status'] ?? '') !== 'spam'));
+    if (!$realEnq) echo empty_state('No enquiries yet.');
     else {
         echo '<ul class="list">';
-        foreach (array_slice($enquiries, 0, 6) as $e) {
+        foreach (array_slice($realEnq, 0, 6) as $e) {
             echo '<li><a href="/admin/?tab=enquiries&id=' . h($e['id']) . '"><span class="av av--ini av--sm" aria-hidden="true">' . h(mb_strtoupper(mb_substr(trim((string)$e['name']) ?: '?', 0, 1))) . '</span><span class="grow"><b>' . h($e['name']) . '</b><small>' . h($e['subject'] ?: ($e['topic'] ?: $e['source'])) . ' · ' . ago($e['createdAt']) . '</small></span>' . badge($e['status'], ENQ_STATUS) . '</a></li>';
         }
         echo '</ul>';
@@ -1339,6 +1375,7 @@ if ($tab === 'enquiries' && $id) {
     else {
         echo '<a class="back" href="/admin/?tab=enquiries">' . icon('back') . 'All enquiries</a>';
         echo '<header class="head"><div><h1>' . h($e['subject'] ?: ($e['topic'] ?: 'Enquiry')) . '</h1><p class="muted">' . h($e['ref']) . ' · ' . h($e['source']) . ' · ' . when($e['createdAt']) . '</p></div><div class="head__badges">' . badge($e['status'], ENQ_STATUS) . '</div></header>';
+        if (($e['status'] ?? '') === 'spam') echo '<div class="notice">' . icon('warn') . '<p><b>Marked as spam' . (!empty($e['spamReason']) ? ': ' . h($e['spamReason']) : '') . '.</b> If this is a real client, change the status to New below.</p></div>';
         echo '<div class="grid2 grid2--wide"><div class="stack"><section class="card"><h2>From</h2><dl class="dl"><dt>Name</dt><dd>' . h($e['name']) . '</dd><dt>Email</dt><dd><a href="mailto:' . h($e['email']) . '?subject=' . rawurlencode('Re: ' . ($e['subject'] ?: 'Your enquiry') . ' (' . $e['ref'] . ')') . '">' . h($e['email']) . '</a></dd>'
            . '<dt>Phone</dt><dd>' . ($e['phone'] ? '<a href="https://wa.me/' . h(preg_replace('/\D/', '', $e['phone'])) . '" target="_blank" rel="noopener">' . h($e['phone']) . '</a>' : '—') . '</dd>' . (!empty($e['country']) ? '<dt>Country</dt><dd>' . h($e['country']) . '</dd>' : '') . ($e['topic'] ? '<dt>Topic</dt><dd>' . h($e['topic']) . '</dd>' : '') . '</dl>'
            . (!empty($e['invest']) ? '<h3>Investment</h3><dl class="dl"><dt>Market</dt><dd>' . h($e['invest']['market'] ?? '') . '</dd><dt>Amount</dt><dd>' . h($e['invest']['amount'] ?? '') . '</dd><dt>Risk level</dt><dd>' . h($e['invest']['risk'] ?? '') . '</dd><dt>Time horizon</dt><dd>' . h($e['invest']['horizon'] ?? '') . '</dd><dt>Risk warning</dt><dd>' . (!empty($e['invest']['riskAcknowledged']) ? 'Accepted' : '—') . '</dd></dl>' : '')
@@ -1364,9 +1401,14 @@ if ($tab === 'enquiries' && $id) {
     }
 } elseif ($tab === 'enquiries') {
     echo '<header class="head"><div><h1>Enquiries</h1><p class="muted">Contact form messages, manufacturing requests, investment applications and assessment results.</p></div></header>';
-    echo toolbar('enquiries', ['' => 'All', 'new' => 'New', 'contact' => 'Contact form', 'assessment' => 'Assessments', 'manufacturing' => 'Manufacturing', 'investment' => 'Investing', 'replied' => 'Replied', 'closed' => 'Closed'], $filter, $q, 'Search name, email or text…');
+    echo toolbar('enquiries', ['' => 'All', 'new' => 'New', 'contact' => 'Contact form', 'assessment' => 'Assessments', 'manufacturing' => 'Manufacturing', 'investment' => 'Investing', 'replied' => 'Replied', 'closed' => 'Closed', 'spam' => 'Spam'], $filter, $q, 'Search name, email or text…');
+    $spamN = count(array_filter($enquiries, fn($e) => ($e['status'] ?? '') === 'spam'));
+    echo '<div class="spam-bar"><p class="muted">' . icon('check') . 'Bot protection is on: messages sent by bots are refused, and messages that look like spam go to <a href="/admin/?tab=enquiries&f=spam">Spam</a> (' . number_format($spamN) . ') without emailing you.</p><div class="btn-row">'
+       . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="spam_scan"><button class="btn btn--ghost btn--sm">Scan new enquiries for spam</button></form>'
+       . ($spamN ? '<form method="post" onsubmit="return confirm(\'Delete all ' . $spamN . ' spam enquiries permanently?\')">' . csrf_field() . '<input type="hidden" name="do" value="spam_delete_all"><button class="btn btn--ghost btn--sm btn--danger">Delete all spam</button></form>' : '')
+       . '</div></div>';
     $list = array_filter($enquiries, function ($e) use ($filter, $q) {
-        $ok = match ($filter) { 'new', 'replied', 'closed' => $e['status'] === $filter, 'contact', 'assessment', 'manufacturing', 'investment' => ($e['type'] ?? '') === $filter, default => true };
+        $ok = match ($filter) { 'new', 'replied', 'closed', 'spam' => $e['status'] === $filter, 'contact', 'assessment', 'manufacturing', 'investment' => ($e['type'] ?? '') === $filter && $e['status'] !== 'spam', default => $e['status'] !== 'spam' };
         return $ok && matches($e, $q, ['ref', 'name', 'email', 'subject', 'message', 'topic', 'product', 'country', 'phone']);
     });
     if (!$list) echo empty_state($enquiries ? 'Nothing matches.' : 'No enquiries yet.');

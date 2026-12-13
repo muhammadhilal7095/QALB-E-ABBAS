@@ -10,7 +10,7 @@ require __DIR__ . '/_lib.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') qa_json(405, ['ok' => false, 'error' => 'Method not allowed.']);
 qa_check_origin();
-if (qa_text($_POST['website'] ?? '', 200) !== '') qa_json(200, ['ok' => true]); // spam trap
+qa_guard_form(); // honeypot + anti-bot token
 
 $name    = qa_text($_POST['name'] ?? '', 80);
 $email   = qa_text($_POST['email'] ?? '', 120);
@@ -31,6 +31,7 @@ if (!$consent) $errors[] = 'Please confirm we may publish your review.';
 $hasPhoto = !empty($_FILES['photo']) && ($_FILES['photo']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
 if ($errors) qa_json(422, ['ok' => false, 'error' => implode(' ', $errors)]);
 qa_rate_limit('review', 5, 3600);
+if (qa_spam_reason($name, $text) !== '') qa_json(200, ['ok' => true]); // spam: not saved, not emailed
 
 $id = qa_id();
 $ref = qa_ref('REV');

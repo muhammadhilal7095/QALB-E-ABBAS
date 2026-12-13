@@ -9,7 +9,7 @@ require __DIR__ . '/_lib.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') qa_json(405, ['ok' => false, 'error' => 'Method not allowed.']);
 qa_check_origin();
-if (qa_text($_POST['website'] ?? '', 200) !== '') qa_json(200, ['ok' => true]); // spam trap
+qa_guard_form(); // honeypot + anti-bot token
 
 $name    = qa_text($_POST['name'] ?? '', 120);
 $phone   = qa_text($_POST['phone'] ?? '', 40);
@@ -30,6 +30,12 @@ $hasPhoto = !empty($_FILES['photo']) && ($_FILES['photo']['error'] ?? UPLOAD_ERR
 if (!$hasPhoto) $errors[] = 'Please add a picture of the product.';
 if ($errors) qa_json(422, ['ok' => false, 'error' => implode(' ', $errors)]);
 qa_rate_limit('manufacturing', 6, 3600);
+if (($spam = qa_spam_reason($name, "$title\n$desc")) !== '') { // kept in Admin → Enquiries → Spam, no emails sent
+    qa_insert('enquiries', ['id' => qa_id(), 'ref' => qa_ref('MFG'), 'createdAt' => qa_now(), 'status' => 'spam', 'spamReason' => $spam, 'type' => 'manufacturing',
+        'source' => 'Product manufacturing request', 'name' => $name, 'email' => $email, 'phone' => $phone, 'country' => $country,
+        'subject' => "Manufacturing ($origin): " . $title, 'product' => $title, 'message' => $desc]);
+    qa_json(200, ['ok' => true]);
+}
 
 $id = qa_id();
 $ref = qa_ref('MFG');

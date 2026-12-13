@@ -189,6 +189,49 @@ function qa_check_origin(): void {
     if ($origin !== '' && !preg_match('#^https://(www\.)?qalbeabbas\.com$#', $origin)) qa_json(403, ['ok' => false, 'error' => 'Not allowed.']);
 }
 
+/* ---- Bot protection for public forms ------------------------------------
+   site.js asks api/form-token.php for a signed, time-stamped token as soon as a
+   visitor starts filling in a form and sends it as "_ft". Scripts that post
+   straight to the API never have one, and a form sent within 3 seconds of
+   getting the token is too fast for a person. */
+function qa_form_token(): string {
+    $t = (string)time();
+    return $t . '.' . substr(hash_hmac('sha256', 'form|' . $t, qa_live_secret()), 0, 32);
+}
+/** '' when the token is fine, otherwise missing / invalid / fast / expired. */
+function qa_form_token_check(string $tok): string {
+    if (!preg_match('/^(\d{9,11})\.([a-f0-9]{32})$/', $tok, $m)) return 'missing';
+    if (!hash_equals(substr(hash_hmac('sha256', 'form|' . $m[1], qa_live_secret()), 0, 32), $m[2])) return 'invalid';
+    $age = time() - (int)$m[1];
+    if ($age < 3) return 'fast';
+    if ($age > 12 * 3600) return 'expired';
+    return '';
+}
+/** Run first in every public form endpoint: honeypot + token. Stops the request for bots. */
+function qa_guard_form(): void {
+    if (qa_text($_POST['website'] ?? '', 200) !== '') qa_json(200, ['ok' => true]); // spam trap: pretend it worked
+    $why = qa_form_token_check((string)($_POST['_ft'] ?? ''));
+    if ($why === '') return;
+    if ($why === 'fast') qa_json(429, ['ok' => false, 'error' => 'Please wait a few seconds and send again.']);
+    if ($why === 'expired') qa_json(400, ['ok' => false, 'error' => 'This page has been open for a long time. Please reload it and send again.']);
+    qa_json(400, ['ok' => false, 'error' => 'Please reload the page and send again. If it still fails, email us at ' . QA_ADMIN_EMAIL . '.']);
+}
+/** Why a message looks like spam ('' = looks fine). Spam is kept in Admin → Enquiries → Spam, never emailed. */
+function qa_spam_reason(string $name, string $text): string {
+    $all = $name . ' ' . $text;
+    if (preg_match('~https?://|www\.|\.(com|ru|buzz|xyz|top|site|online|shop)\b~i', $name)) return 'Link in the name';
+    if (preg_match('~\[url|\[link|<a\s+href~i', $text)) return 'Link code in the message';
+    if (preg_match('~(https?://|www\.)[^\s/]*\.(buzz|xyz|top|click|link|icu|ru|su|tk|ml|ga|cf|gq|pw|cyou|sbs|rest|bond|cfd)\b~i', $text)) return 'Suspicious link';
+    if (preg_match_all('~(https?://|www\.)\S+~i', $text) >= 3) return 'Too many links';
+    $letters = preg_match_all('/\p{L}/u', $all);
+    if ($letters >= 12) {
+        if (preg_match_all('/\p{Cyrillic}/u', $all) / $letters > 0.3) return 'Written in Cyrillic (Russian) script';
+        if (preg_match_all('/[\p{Han}\p{Hangul}\p{Hiragana}\p{Katakana}]/u', $all) / $letters > 0.3) return 'Written in Chinese/Korean/Japanese script';
+    }
+    if (preg_match('~\b(viagra|cialis|casino|porn|xxx|escort|sex\s?dating|onlyfans|1win|1xbet|pin-?up\s?casino)\b~i', $all)) return 'Spam words';
+    return '';
+}
+
 /** Simple rate limit per IP: at most $max hits per $seconds for $bucket. */
 function qa_rate_limit(string $bucket, int $max, int $seconds): void {
     $file = sys_get_temp_dir() . '/qa_rl_' . $bucket . '_' . hash('sha256', qa_ip());

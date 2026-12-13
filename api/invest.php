@@ -9,7 +9,7 @@ require __DIR__ . '/_lib.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') qa_json(405, ['ok' => false, 'error' => 'Method not allowed.']);
 qa_check_origin();
-if (qa_text($_POST['website'] ?? '', 200) !== '') qa_json(200, ['ok' => true]); // spam trap
+qa_guard_form(); // honeypot + anti-bot token
 
 $name    = qa_text($_POST['name'] ?? '', 120);
 $email   = qa_text($_POST['email'] ?? '', 200);
@@ -31,6 +31,12 @@ if ($market === '' || $amount === '' || $risk === '' || $horizon === '') $errors
 if (!$ack) $errors[] = 'Please confirm you understand the risks of investing.';
 if ($errors) qa_json(422, ['ok' => false, 'error' => implode(' ', $errors)]);
 qa_rate_limit('invest', 6, 3600);
+if (($spam = qa_spam_reason($name, $message)) !== '') { // kept in Admin → Enquiries → Spam, no emails sent
+    qa_insert('enquiries', ['id' => qa_id(), 'ref' => qa_ref('INV'), 'createdAt' => qa_now(), 'status' => 'spam', 'spamReason' => $spam, 'type' => 'investment',
+        'source' => 'Managed investing application', 'name' => $name, 'email' => $email, 'phone' => $phone, 'country' => $country,
+        'subject' => "Investment application: $amount, $market", 'message' => $message]);
+    qa_json(200, ['ok' => true]);
+}
 
 $id = qa_id();
 $ref = qa_ref('INV');

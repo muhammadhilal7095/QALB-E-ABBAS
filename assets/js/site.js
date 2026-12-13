@@ -678,6 +678,41 @@
     });
   }
 
+  /* ---------- Bot protection for forms sent to the PHP API -----------------
+     When a visitor starts filling in a form, ask the server for a signed,
+     time-stamped token and add it as a hidden "_ft" field. Bots that post
+     straight to the API have no token and are refused. */
+  function initFormGuard() {
+    if (!window.fetch) return;
+    var token = null, loading = false;
+    var isApiForm = function (f) { return f && f.tagName === "FORM" && /\/api\/[a-z-]+\.php/.test(f.getAttribute("action") || ""); };
+    var put = function (f) {
+      if (!token || !isApiForm(f)) return;
+      var el = f.querySelector('input[name="_ft"]');
+      if (!el) { el = document.createElement("input"); el.type = "hidden"; el.name = "_ft"; f.appendChild(el); }
+      el.value = token; el.defaultValue = token;
+    };
+    var load = function (f) {
+      if (token) { put(f); return; }
+      if (loading) return;
+      loading = true;
+      var api = String((CFG.links && CFG.links.api) || "/api").replace(/\/$/, "");
+      fetch(api + "/form-token.php", { headers: { Accept: "application/json" }, cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          loading = false;
+          if (!j || !j.t) return;
+          token = j.t;
+          document.querySelectorAll("form").forEach(put);
+        })
+        .catch(function () { loading = false; });
+    };
+    var onUse = function (e) { var f = e.target && e.target.closest && e.target.closest("form"); if (isApiForm(f)) load(f); };
+    document.addEventListener("focusin", onUse, true);
+    document.addEventListener("pointerdown", onUse, true);
+    document.addEventListener("submit", function (e) { if (isApiForm(e.target)) { if (token) put(e.target); else load(e.target); } }, true);
+  }
+
   /* ---------- Forms sent to the PHP API (contact form) --------------------
      <form action="/api/enquiry.php" data-api-form> posts in the background and
      shows the result. If the API can't be reached it falls back to email. */
@@ -923,6 +958,7 @@
   initStickyHeader();
   initHeaderFit();
   initMailtoForms();
+  initFormGuard();
   initApiForms();
   initLivePrices();
   initAssistant();

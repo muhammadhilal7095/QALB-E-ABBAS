@@ -591,3 +591,11 @@ td.num { font-weight: 500; }
   .spark { width: 56px; }
   .side.is-open .side__nav { grid-template-columns: 1fr; }
 }
+
+/* Enquiries: bot protection bar */
+.spam-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.spam-bar p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .84rem; }
+.spam-bar p .i { width: 16px; height: 16px; color: #15803D; flex: none; }
+.spam-bar form { margin: 0; }
+.btn--danger { color: #B42318 !important; }
+.btn--danger:hover { background: #FEF3F2 !important; border-color: #FECDCA !important; }

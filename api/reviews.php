@@ -6,9 +6,12 @@ require __DIR__ . '/_lib.php';
 $out = [];
 foreach (qa_read('reviews') as $r) {
     if (($r['status'] ?? '') !== 'approved') continue;
+    // Country shown with its proper name and flag, even if the visitor typed it in lower case or with a typo.
+    $code = ($r['flag'] ?? '') ?: qa_country_flag((string)($r['country'] ?? ''));
+    $country = $r['country'] ? qa_country_name($code, (string)$r['country']) : '';
     $out[$r['page'] ?: 'students'][] = [
-        'name' => $r['name'], 'country' => $r['country'] ?: null, 'flag' => $r['flag'] ?: null,
-        'service' => $r['service'] ?: null, 'rating' => (int)$r['rating'], 'text' => $r['text'],
+        'name' => $r['name'], 'country' => $country ?: null, 'flag' => $code ?: null,
+        'service' => $r['service'] ? qa_brand_case((string)$r['service']) : null, 'rating' => (int)$r['rating'], 'text' => $r['text'],
         'photo' => $r['photo'] ? '/api/review-photo.php?id=' . rawurlencode($r['id']) . '&v=' . substr(md5((string)$r['photo']), 0, 8) : null,
         'featured' => !empty($r['featured']),
     ];

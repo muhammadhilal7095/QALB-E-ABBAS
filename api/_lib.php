@@ -723,7 +723,28 @@ function qa_country_flag(string $country): string {
         'saudi arabia' => 'sa', 'ksa' => 'sa', 'malta' => 'mt', 'canada' => 'ca', 'australia' => 'au', 'india' => 'in', 'qatar' => 'qa',
         'germany' => 'de', 'france' => 'fr', 'ireland' => 'ie', 'italy' => 'it', 'spain' => 'es', 'netherlands' => 'nl', 'oman' => 'om',
         'kuwait' => 'kw', 'bahrain' => 'bh', 'bangladesh' => 'bd', 'turkey' => 'tr', 'malaysia' => 'my', 'new zealand' => 'nz', 'sweden' => 'se'];
-    return $map[$c] ?? '';
+    if (isset($map[$c])) return $map[$c];
+    // Small typing mistakes ("United Kingom", "Pakistn"): closest known name within 2 letters.
+    $best = ''; $dist = 3;
+    if (strlen($c) >= 5) foreach ($map as $k => $code) { if (strlen($k) < 5) continue; $d = levenshtein($c, $k); if ($d < $dist) { $dist = $d; $best = $code; } }
+    return $best;
+}
+
+/** Brand names written the official way in review labels ("Ebay" → "eBay", "tiktok shop" → "TikTok Shop"). */
+function qa_brand_case(string $s): string {
+    $brands = ['ebay' => 'eBay', 'tiktok' => 'TikTok', 'youtube' => 'YouTube', 'linkedin' => 'LinkedIn', 'whatsapp' => 'WhatsApp',
+        'aliexpress' => 'AliExpress', 'ppc' => 'PPC', 'seo' => 'SEO', 'fba' => 'FBA', 'llc' => 'LLC', 'ltd' => 'LTD', 'amazon' => 'Amazon',
+        'walmart' => 'Walmart', 'etsy' => 'Etsy', 'shopify' => 'Shopify'];
+    return trim((string)preg_replace_callback('/\b(' . implode('|', array_keys($brands)) . ')\b/i', fn($m) => $brands[strtolower($m[1])], $s));
+}
+
+/** Proper display name for a 2-letter code from qa_country_flag() (falls back to the visitor's own text). */
+function qa_country_name(string $code, string $typed = ''): string {
+    $names = ['gb' => 'United Kingdom', 'pk' => 'Pakistan', 'us' => 'United States', 'ae' => 'United Arab Emirates', 'sa' => 'Saudi Arabia',
+        'mt' => 'Malta', 'ca' => 'Canada', 'au' => 'Australia', 'in' => 'India', 'qa' => 'Qatar', 'de' => 'Germany', 'fr' => 'France',
+        'ie' => 'Ireland', 'it' => 'Italy', 'es' => 'Spain', 'nl' => 'Netherlands', 'om' => 'Oman', 'kw' => 'Kuwait', 'bh' => 'Bahrain',
+        'bd' => 'Bangladesh', 'tr' => 'Turkey', 'my' => 'Malaysia', 'nz' => 'New Zealand', 'se' => 'Sweden'];
+    return $names[$code] ?? trim($typed);
 }
 
 // ---------------------------------------------------------------------------

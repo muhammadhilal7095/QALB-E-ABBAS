@@ -51,11 +51,10 @@ for (const c of CATEGORIES.filter((x) => !x.own)) {
   const base = img[1], alt = img[2];
   const set = `${base}-800.webp 800w, ${base}.webp 1280w` + (existsSync(join(SITE, `${base}-1920.webp`)) ? `, ${base}-1920.webp 1920w` : "");
 
-  // The section as on services.html, without the "01 / 10" counter and with the title as the page's second heading.
+    // Only the cards: the side heading block is replaced by a heading for screen readers.
   const body = sec
-    .replace(/\s*<p class="svc-sec__num">[\s\S]*?<\/p>/, "")
-    .replace(/ class="svc-sec svc-sec--soft"/, ' class="svc-sec"')
-    .replace(/<h2 id="([a-z-]+)-h" class="svc-sec__title">[\s\S]*?<\/h2>/, `<h2 id="$1-h" class="svc-sec__title">Choose your service</h2>`);
+    .replace(/ class="svc-sec[^"]*"/, ' class="svc-sec svc-sec--only"')
+    .replace(/<header class="svc-sec__head">[\s\S]*?<\/header>/, `<h2 id="${c.id}-h" class="sr-only">${title}</h2>`);
 
   const html = head.replace(/<link rel="preload" as="image"[^>]*>/, "") + `
 <body>

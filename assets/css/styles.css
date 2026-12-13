@@ -7549,3 +7549,7 @@ html.se-noscroll { overflow: hidden; }
   background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23131722' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center; }
 .se-gb__top .se-pro__market select:hover { background-color: #F0F3FA; }
 @media (max-width: 599px) { .se-gb__top .se-pro__market select { width: 150px; } }
+
+/* Category pages (/ecommerce-services etc.): only the service cards, full width, three a row on wide screens. */
+.svc-sec--only > .container { display: block !important; }
+@media (min-width: 1024px) { .svc-sec--only .svc2-grid > * { flex-basis: calc((100% - 2 * var(--g)) / 3) !important; } }

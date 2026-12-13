@@ -607,7 +607,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash($on ? 'The website now shows “We\'re live now”. Open the room as host to start.' : 'The “We\'re live now” badge is off.'); go('tab=live');
         case 'live_alert_now':
             lr_alert_later(true);
-            flash('The “We\'re live now” email is being sent to everyone who ticked “Email me when you go live”.'); go('tab=live#live-people');
+            flash('The “We\'re live now” email is being sent to everyone who is subscribed.'); go('tab=live#live-people');
         case 'live_person_delete':
             $k = mb_strtolower(trim((string)($_POST['email'] ?? '')));
             qa_update('live-subs', function (array $d) use ($k) { unset($d['people'][$k]); return $d; }, ['people' => [], 'lastSent' => 0]);
@@ -1051,6 +1051,18 @@ if (!logged_in()) {
 
 // ---- Logged in: layout -----------------------------------------------------
 $tab = (string)($_GET['tab'] ?? 'dashboard');
+if ($tab === 'live' && ($_GET['export'] ?? '') === 'subs' && can('live')) {
+    $tz = lr_tz(); $t = fn($ts) => $ts ? (new DateTimeImmutable('@' . (int)$ts))->setTimezone($tz)->format('Y-m-d H:i') : '';
+    $people = array_values((array)(qa_read('live-subs')['people'] ?? []));
+    usort($people, fn($x, $y) => (int)$y['last'] <=> (int)$x['last']);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="live-room-people-' . date('Y-m-d') . '.csv"');
+    $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF");
+    $safe = fn($v) => preg_match('/^[=+\-@]/', (string)$v) ? "'" . $v : (string)$v;
+    fputcsv($out, ['Name', 'Email', 'Live alerts', 'Joins', 'First joined (UK)', 'Last joined (UK)', 'Unsubscribed (UK)'], ',', '"', '');
+    foreach ($people as $p) fputcsv($out, [$safe($p['name']), $safe($p['email']), !empty($p['alerts']) ? 'yes' : 'no', (int)$p['joins'], $t($p['first'] ?? 0), $t($p['last'] ?? 0), $t($p['unsub'] ?? 0)], ',', '"', '');
+    exit;
+}
 if ($tab === 'live' && isset($_GET['export']) && can('live')) {
     $sid = preg_replace('/[^a-f0-9]/', '', (string)($_GET['id'] ?? ''));
     $sess = null; foreach (qa_read('live-sessions') as $x) if (($x['id'] ?? '') === $sid) { $sess = $x; break; }
@@ -1061,10 +1073,10 @@ if ($tab === 'live' && isset($_GET['export']) && can('live')) {
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="live-attendees-' . $day . '.csv"');
         $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['Name', 'Role', 'Joined (UK)', 'Left (UK)', 'Minutes', 'Removed']);
+        fputcsv($out, ['Name', 'Role', 'Joined (UK)', 'Left (UK)', 'Minutes', 'Removed'], ',', '"', '');
         foreach ((array)$sess['people'] as $p) {
             $csvName = preg_match('/^[=+\-@]/', (string)$p['name']) ? "'" . $p['name'] : $p['name'];
-            fputcsv($out, [$csvName, !empty($p['host']) ? 'Host' : 'Guest', $t($p['joined']), $p['left'] ? $t($p['left']) : '', $p['left'] ? (int)round(($p['left'] - $p['joined']) / 60) : '', !empty($p['removed']) ? 'yes' : '']);
+            fputcsv($out, [$csvName, !empty($p['host']) ? 'Host' : 'Guest', $t($p['joined']), $p['left'] ? $t($p['left']) : '', $p['left'] ? (int)round(($p['left'] - $p['joined']) / 60) : '', !empty($p['removed']) ? 'yes' : ''], ',', '"', '');
         }
         exit;
     }
@@ -1150,6 +1162,11 @@ if ($tab === 'dashboard') {
     if (can('enquiries')) $stats[] = '<a class="stat" href="/admin/?tab=enquiries&f=manufacturing"><span class="stat__ic stat__ic--blue">' . icon('box') . '</span><span><b>' . $count['manufacturing'] . '</b>New manufacturing requests</span></a>';
     if (can('enquiries')) $stats[] = '<a class="stat" href="/admin/?tab=enquiries&f=investment"><span class="stat__ic stat__ic--green">' . icon('money') . '</span><span><b>' . $count['investment'] . '</b>New investment applications</span></a>';
     if (can('reviews')) $stats[] = '<a class="stat" href="/admin/?tab=reviews&f=pending"><span class="stat__ic stat__ic--amber">' . icon('star') . '</span><span><b>' . $count['reviews'] . '</b>Reviews to approve</span></a>';
+    if (can('live')) {
+        $lp = (array)(qa_read('live-subs')['people'] ?? []);
+        $lpWeek = count(array_filter($lp, fn($p) => (int)($p['last'] ?? 0) >= time() - 7 * 86400));
+        $stats[] = '<a class="stat" href="/admin/?tab=live#live-people"><span class="stat__ic stat__ic--teal">' . icon('users') . '</span><span><b>' . count($lp) . '</b>Live room people · ' . $lpWeek . ' this week</span></a>';
+    }
     if ($stats) echo '<div class="stats">' . implode('', $stats) . '</div>';
 
     $todo = [];
@@ -1853,14 +1870,16 @@ if ($tab === 'live') {
         usort($people, fn($x, $y) => (int)$y['last'] <=> (int)$x['last']);
         $nAlerts = count(array_filter($people, fn($p) => !empty($p['alerts'])));
         echo '<section class="card" id="live-people"><div class="card__head"><h2>People who joined &amp; live alerts</h2></div>'
-           . '<p class="muted" style="margin:0 0 12px">Everyone who joins <a href="/live" target="_blank" rel="noopener">/live</a> gives their full name and email. <b>' . $nAlerts . '</b> of <b>' . count($people) . '</b> ticked “Email me when you go live”. '
+           . '<p class="muted" style="margin:0 0 12px">Everyone who joins <a href="/live" target="_blank" rel="noopener">/live</a> gives their full name and email. Joining also subscribes them to “we\'re live” emails. <b>' . $nAlerts . '</b> of <b>' . count($people) . '</b> are subscribed (the rest unsubscribed). '
            . 'They get one email when you join the room as host or switch “We\'re live now” on (at most once every 12 hours). Last sent: <b>' . h(!empty($subs['lastSent']) ? (new DateTimeImmutable('@' . (int)$subs['lastSent']))->setTimezone(lr_tz())->format('j M Y, H:i') . ' UK' . (isset($subs['lastCount']) ? ' · ' . (int)$subs['lastCount'] . ((int)$subs['lastCount'] === 1 ? ' email' : ' emails') : '') : 'never') . '</b>.</p>'
            . '<form method="post" style="margin:0 0 14px" onsubmit="return confirm(\'Send the “We\\\'re live now” email to ' . $nAlerts . ' people now?\')">' . csrf_field() . '<input type="hidden" name="do" value="live_alert_now"><button class="btn btn--primary"' . ($nAlerts ? '' : ' disabled') . '>Send “We\'re live now” email now</button></form>';
         if (!$people) echo empty_state('Nobody has joined yet.');
         else {
-            echo '<div class="table"><table><thead><tr><th>Name</th><th>Email</th><th>Live alerts</th><th>Joins</th><th>Last joined (UK)</th><th></th></tr></thead><tbody>';
+            echo '<p style="margin:0 0 10px"><a class="btn btn--ghost" href="/admin/?tab=live&amp;export=subs">Download list (CSV)</a></p>';
+            echo '<div class="table"><table><thead><tr><th>Name</th><th>Email</th><th>Live alerts</th><th>Joins</th><th>First joined (UK)</th><th>Last joined (UK)</th><th></th></tr></thead><tbody>';
             foreach (array_slice($people, 0, 500) as $p) {
-                echo '<tr><td>' . h($p['name']) . '</td><td><a href="mailto:' . h($p['email']) . '">' . h($p['email']) . '</a></td><td>' . (!empty($p['alerts']) ? '✓ Yes' : 'No') . '</td><td>' . (int)$p['joins'] . '</td>'
+                echo '<tr><td>' . h($p['name']) . '</td><td><a href="mailto:' . h($p['email']) . '">' . h($p['email']) . '</a></td><td>' . (!empty($p['alerts']) ? '✓ Yes' : (!empty($p['unsub']) ? 'Unsubscribed' : 'No')) . '</td><td>' . (int)$p['joins'] . '</td>'
+                   . '<td>' . h((new DateTimeImmutable('@' . (int)($p['first'] ?? $p['last'])))->setTimezone(lr_tz())->format('j M Y')) . '</td>'
                    . '<td>' . h((new DateTimeImmutable('@' . (int)$p['last']))->setTimezone(lr_tz())->format('j M Y, H:i')) . '</td>'
                    . '<td><form method="post" onsubmit="return confirm(\'Remove ' . h(addslashes((string)$p['name'])) . ' from the list?\')">' . csrf_field() . '<input type="hidden" name="do" value="live_person_delete"><input type="hidden" name="email" value="' . h($p['email']) . '"><button class="linkbtn linkbtn--danger">Remove</button></form></td></tr>';
             }

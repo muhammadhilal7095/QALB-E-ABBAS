@@ -424,13 +424,12 @@
 
   /* ---------- the chart ---------- */
   var S = { lib: null, chart: null, main: null, vol: null, markers: null, ov: null, dr: null, sym: "", iv: "", timer: null, mtfAt: 0, mtf: null, ok: false, busy: false, type: "candles", last: null };
-  var IND_KEY = "qaGbInd2", IND = { ms: true, ob: true, obv: true, fvg: true, table: true, swl: true, pd: true, eq: true, lv: true, ema: true, st: true, vol: true, fvp: true };
-  try { var saved = JSON.parse(localStorage.getItem(IND_KEY) || "null"); if (saved) Object.keys(IND).forEach(function (k) { if (typeof saved[k] === "boolean") IND[k] = saved[k]; }); } catch (e) {}
-  try { S.type = localStorage.getItem("qaGbType") || "candles"; } catch (e) {}
+  // Switched off and taken out of the Indicators menu: fvg, pd, eq, lv, ema, st, vol (their code stays, unused).
+  var IND_KEY = "qaGbInd2", IND = { ms: true, ob: true, obv: true, fvg: false, table: true, swl: true, pd: false, eq: false, lv: false, ema: false, st: false, vol: false, fvp: true };
   var IND_LIST = [["ms", "Gold Bank: market structure (BOS / CHoCH)"], ["ob", "Gold Bank: order blocks + ▲ BUY / ▼ SELL"], ["obv", "Gold Bank: buy / sell volume in order blocks"],
-    ["fvg", "Gold Bank: fair value gaps"], ["table", "Gold Bank: trend table + pattern"], ["swl", "Gold Bank: swing points (HH / HL / LH / LL)"],
-    ["pd", "Gold Bank: strong / weak high & low, premium / discount"], ["eq", "Gold Bank: equal highs / lows (EQH / EQL)"],
-    ["lv", "Gold Bank: previous day / week / month / year high & low"], ["fvp", "FVG Volume Profile [ChartPrime]"], ["ema", "EMA 9"], ["st", "Supertrend 10 3"], ["vol", "Volume"]];
+    ["table", "Gold Bank: trend table + pattern"], ["swl", "Gold Bank: swing points (HH / HL / LH / LL)"], ["fvp", "FVG Volume Profile [ChartPrime]"]];
+  try { var saved = JSON.parse(localStorage.getItem(IND_KEY) || "null"); if (saved) IND_LIST.forEach(function (x) { if (typeof saved[x[0]] === "boolean") IND[x[0]] = saved[x[0]]; }); } catch (e) {}
+  try { S.type = localStorage.getItem("qaGbType") || "candles"; } catch (e) {}
   var TFS = [["1", "1m"], ["5", "5m"], ["15", "15m"], ["30", "30m"], ["60", "1h"], ["240", "4h"], ["D", "1D"]];
   var TF = {}; TFS.forEach(function (t) { TF[t[0]] = t[1]; });
 

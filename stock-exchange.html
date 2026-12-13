@@ -28,9 +28,9 @@
   <link rel="preconnect" href="https://s3.tradingview.com" crossorigin>
   <link rel="preconnect" href="https://www.tradingview-widget.com" crossorigin>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/css/styles.min.css?v=179fc40c">
+  <link rel="stylesheet" href="assets/css/styles.min.css?v=21a19dab">
   <script src="assets/js/site-config.min.js?v=05977436" defer></script>
-  <script src="assets/js/se-charts.min.js?v=c26611d8" defer></script>
+  <script src="assets/js/se-charts.min.js?v=af9b13ca" defer></script>
   <script src="assets/js/gb-fvgvp.min.js?v=878eeba9" defer></script>
   <script src="assets/js/gb-chart.min.js?v=34ad73ad" defer></script>
   <script src="assets/js/site.min.js?v=e132c188" defer></script>
@@ -343,6 +343,12 @@
             <p>Join our live trading sessions and shows: watch the charts on screen, then ask your questions on camera, by microphone or in the chat. Free to join from any phone or computer, no app to install.</p>
             <ul class="se-lv__up" data-lv-up hidden></ul>
             <div class="se-lv__btns"><a class="btn btn--accent" href="/live">Join the live room<svg class="icon btn__arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a><a class="btn btn--glass" href="#pricing">See signal plans</a></div>
+            <form class="se-lv__sub" data-lv-subform novalidate>
+              <p class="se-lv__subt"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b>Get an email when we go live</b></p>
+              <div class="se-lv__subrow"><input name="name" autocomplete="name" maxlength="40" placeholder="Full name, e.g. Ali Khan" aria-label="Full name" required><input name="email" type="email" autocomplete="email" maxlength="120" placeholder="Your email" aria-label="Email" required><button class="btn btn--accent" type="submit">Subscribe</button></div>
+              <p class="se-lv__submsg" role="status" hidden></p>
+              <p class="se-lv__subnote">One email per live session. Stop any time with the link in the email.</p>
+            </form>
           </div>
           <ul class="se-lv__feats"><li>Video &amp; audio</li><li>Screen sharing</li><li>Live chat</li><li>Raise hand</li><li>Reactions</li><li>Host controls</li></ul>
         </div>

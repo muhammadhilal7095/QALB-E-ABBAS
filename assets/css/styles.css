@@ -7634,3 +7634,20 @@ html.se-noscroll { overflow: hidden; }
 .lv-pre__go.is-loading { opacity: .7; pointer-events: none; }
 .lv-pre__privacy { margin: 10px 0 0; color: #8C9AB0; font-size: .8rem; }
 .lv-pre__privacy a { color: #93C5FD; }
+
+/* Subscribe to "we're live" emails: /live and the live room card on /stock-exchange */
+.lv-pre__btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.lv-pre__sub { justify-content: center; gap: 8px; }
+.lv-pre__sub .icon, .se-lv__subt .icon { width: 18px; height: 18px; }
+.lv-pre__subnote { margin: 10px 0 0; color: #9AA8BD; font-size: .84rem; }
+.lv-pre__ok { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(74, 222, 128, .12); color: #86EFAC; font-weight: 700; }
+.se-lv__sub { margin-top: 20px; padding: 16px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .09); }
+.se-lv__subt { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: #fff !important; }
+.se-lv__subt .icon { color: #FACC15; }
+.se-lv__subrow { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+.se-lv__subrow input { min-width: 0; padding: 11px 13px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .18); background: #0D1830; color: #fff; font: inherit; }
+.se-lv__subrow input:focus { outline: 2px solid var(--accent-light); outline-offset: 1px; }
+.se-lv__submsg { margin: 10px 0 0; font-weight: 700; font-size: .9rem; }
+.se-lv__submsg.is-ok { color: #86EFAC !important; } .se-lv__submsg.is-err { color: #FCA5A5 !important; }
+.se-lv__subnote { margin: 8px 0 0; color: #8C9AB0 !important; font-size: .8rem; }
+@media (max-width: 699px) { .se-lv__subrow, .lv-pre__btns { grid-template-columns: 1fr; } }

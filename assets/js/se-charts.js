@@ -746,6 +746,22 @@
       }).catch(function () {});
     }
     load(); setInterval(load, 60000);
+    // Subscribe to "We're live now" emails (api/live-alerts.php).
+    var sub = document.querySelector("[data-lv-subform]");
+    if (sub) sub.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var msg = sub.querySelector(".se-lv__submsg"), b = sub.querySelector("button");
+      var show = function (t, ok) { msg.textContent = t; msg.className = "se-lv__submsg" + (ok ? " is-ok" : " is-err"); msg.hidden = false; };
+      var name = sub.name.value.trim().replace(/\s+/g, " "), email = sub.email.value.trim();
+      if (name.split(" ").length < 2) { show("Please enter your first and last name, e.g. Ali Khan."); sub.name.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { show("Please enter your email address."); sub.email.focus(); return; }
+      b.disabled = true;
+      fetch("/api/live-alerts.php", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ name: name, email: email }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j.ok) { show("✓ " + j.message, true); sub.reset(); } else { show(j.error || "Sorry, that didn't work. Please try again."); if (j.field && sub[j.field]) sub[j.field].focus(); } })
+        .catch(function () { show("Sorry, we couldn't connect. Please try again."); })
+        .then(function () { b.disabled = false; });
+    });
   }
 
   // "Show my TradingView": the admin shares their own TradingView window from Admin → Live room;

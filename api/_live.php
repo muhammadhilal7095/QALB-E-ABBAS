@@ -204,11 +204,11 @@ function lr_name_error(string $name): ?string {
 }
 
 /** Save a person who joined: name, email and whether they want "we're live" emails. */
-function lr_person_save(string $name, string $email, bool $alerts): void {
+function lr_person_save(string $name, string $email, bool $alerts, bool $joined = true): void {
     $key = mb_strtolower($email);
-    qa_update('live-subs', function (array $d) use ($key, $name, $email, $alerts) {
+    qa_update('live-subs', function (array $d) use ($key, $name, $email, $alerts, $joined) {
         $p = $d['people'][$key] ?? ['token' => bin2hex(random_bytes(16)), 'first' => time(), 'joins' => 0, 'alerts' => false, 'alertsAt' => null];
-        $p['name'] = $name; $p['email'] = $email; $p['last'] = time(); $p['joins'] = (int)$p['joins'] + 1;
+        $p['name'] = $name; $p['email'] = $email; $p['last'] = time(); if ($joined) $p['joins'] = (int)$p['joins'] + 1;
         if ($alerts && empty($p['alerts'])) { $p['alerts'] = true; $p['alertsAt'] = time(); }   // ticking the box subscribes; not ticking never unsubscribes
         $d['people'][$key] = $p;
         return $d;

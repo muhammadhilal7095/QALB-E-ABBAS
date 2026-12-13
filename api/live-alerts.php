@@ -1,9 +1,23 @@
 <?php
-/* GET /api/live-alerts.php?u=<token>: stop the "We're live now" emails (link at the bottom of each email). */
+/* POST /api/live-alerts.php {name, email}: subscribe to "We're live now" emails.
+   GET  /api/live-alerts.php?u=<token>: stop them (link at the bottom of each email). */
 declare(strict_types=1);
 require __DIR__ . '/_live.php';
 
 qa_rate_limit('live-alerts', 30, 600);
+
+// POST {name, email}: the Subscribe button on /live and /stock-exchange → "We're live now" emails.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    qa_check_origin();
+    $b = qa_read_json_body(4000);
+    $name = trim(preg_replace('/\s+/u', ' ', preg_replace('/[<>]/', '', qa_text($b['name'] ?? '', 40))));
+    $err = lr_name_error($name);
+    if ($err) qa_json(422, ['ok' => false, 'field' => 'name', 'error' => $err]);
+    $email = trim(qa_text($b['email'] ?? '', 120));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) qa_json(422, ['ok' => false, 'field' => 'email', 'error' => 'Please enter your email address.']);
+    lr_person_save($name, $email, true, false);
+    qa_json(200, ['ok' => true, 'message' => "You're subscribed. We'll email you when we go live."]);
+}
 $t = preg_replace('/[^a-f0-9]/', '', (string)($_GET['u'] ?? ''));
 $done = false;
 if (strlen($t) === 32) {

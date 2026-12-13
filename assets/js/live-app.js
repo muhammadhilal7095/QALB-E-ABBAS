@@ -142,7 +142,26 @@
     if (n.split(/\s+/).some(function (x) { return BAD.test(x.replace(/^[.'-]+|[.'-]+$/g, "")); })) return "Please enter your own name, not the name of your phone or computer.";
     return "";
   }
-  function fail(msg, field) { err.textContent = msg; err.hidden = false; if (field && form[field]) form[field].focus(); }
+  var okMsg = $(".lv-pre__ok");
+  function fail(msg, field) { okMsg.hidden = true; err.textContent = msg; err.hidden = false; if (field && form[field]) form[field].focus(); }
+  // Subscribe: "We're live now" emails (api/live-alerts.php). Clicking the button is the visitor's own choice to get them.
+  var subBtn = $("[data-lv-sub]");
+  if (subBtn) subBtn.addEventListener("click", function () {
+    var name = String(form.name.value || "").trim().replace(/\s+/g, " "), email = String(form.email.value || "").trim();
+    err.hidden = true; okMsg.hidden = true;
+    var ne = nameError(name); if (ne) { fail(ne, "name"); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fail("Please enter your email address.", "email"); return; }
+    subBtn.disabled = true;
+    fetch("/api/live-alerts.php", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ name: name, email: email }) })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) { fail(j.error || "Sorry, that didn't work. Please try again.", j.field); return; }
+        try { localStorage.setItem("qa-live-name", name); localStorage.setItem("qa-live-email", email); } catch (x) { /* private mode */ }
+        okMsg.textContent = "✓ " + j.message; okMsg.hidden = false;
+      })
+      .catch(function () { fail("Sorry, we couldn't connect. Please check your internet and try again."); })
+      .then(function () { subBtn.disabled = false; });
+  });
   startPreview();
   $("[data-lv-pmic]").addEventListener("click", function () { S.mic = !S.mic; var a = micTrack(); if (a) a.enabled = S.mic; refreshPreview(); });
   $("[data-lv-pcam]").addEventListener("click", function () { S.cam = !S.cam; refreshPreview(); });
@@ -161,7 +180,7 @@
     if (!window.RTCPeerConnection) { err.textContent = "Your browser doesn't support live video. Please use the latest Chrome, Edge, Safari or Firefox."; err.hidden = false; return; }
     try { localStorage.setItem("qa-live-name", name); if (email) localStorage.setItem("qa-live-email", email); } catch (x) { /* private mode */ }
     go.disabled = true; go.classList.add("is-loading");
-    post({ action: "join", name: name, email: email, alerts: !!form.alerts.checked, host: hostToken }).then(function (j) {
+    post({ action: "join", name: name, email: email, host: hostToken }).then(function (j) {
       go.disabled = false; go.classList.remove("is-loading");
       if (!j.ok) { fail(j.error || "Sorry, we couldn't open the room. Please try again.", j.field); return; }
       S.me = j.id; S.secret = j.secret; S.host = j.host; S.speaker = j.speaker; S.mode = j.mode; S.ice = j.ice || []; S.since = j.since; S.title = j.title;

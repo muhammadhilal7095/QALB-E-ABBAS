@@ -7553,3 +7553,17 @@ html.se-noscroll { overflow: hidden; }
 /* Category pages (/ecommerce-services etc.): only the service cards, full width, three a row on wide screens. */
 .svc-sec--only > .container { display: block !important; }
 @media (min-width: 1024px) { .svc-sec--only .svc2-grid > * { flex-basis: calc((100% - 2 * var(--g)) / 3) !important; } }
+
+/* Stock exchange: candlestick patterns (3 cards + "View more" popup with every pattern) */
+.se-cp-sec .cp-card, .se-cpm .cp-card { color: #AEBBD0; text-align: left; }
+.se-cp-sec .cp-card__top h3, .se-cpm .cp-card__top h4 { margin: 0; color: #fff; font-size: 1.08rem; }
+.se-cp__more { display: flex; justify-content: center; margin-top: 26px; }
+.se-cpm { width: min(1180px, calc(100vw - 32px)); }
+.se-cpm .se-fcm__name h2 { margin: 0; font-size: 1.2rem; color: #fff; }
+.se-cpm__body { padding: 22px 22px 6px; }
+.se-cpm .cp-group + .cp-group { margin-top: 36px; }
+.se-cpm .cp-group__head h3 { margin: 0 0 4px; color: #fff; font-size: 1.15rem; }
+.se-cpm .cp-group__head p { margin: 0 0 16px; color: #9AA8BD; font-size: .92rem; }
+.se-cpm__foot { margin: 26px 0 18px; text-align: center; }
+.se-cpm__foot a { display: inline-flex; align-items: center; gap: 6px; color: #93C5FD; font-weight: 700; }
+@media (max-width: 759px) { .se-cpm__body { padding: 16px 14px 4px; } }

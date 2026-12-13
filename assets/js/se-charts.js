@@ -873,6 +873,19 @@
     status(); setInterval(status, 20000);
   }
 
+  // Candlestick patterns: "View more" opens a popup with every pattern.
+  function initPatternPopup() {
+    var dlg = document.querySelector("[data-cp-modal]"), btn = document.querySelector("[data-cp-open]");
+    if (!dlg || !btn) return;
+    if (typeof dlg.showModal !== "function") { btn.addEventListener("click", function () { location.href = "/candlestick-patterns"; }); return; }
+    btn.addEventListener("click", function () {
+      dlg.showModal(); dlg.scrollTop = 0; document.documentElement.classList.add("se-noscroll");
+    });
+    dlg.querySelector("[data-cp-close]").addEventListener("click", function () { dlg.close(); });
+    dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });   // click outside the box
+    dlg.addEventListener("close", function () { document.documentElement.classList.remove("se-noscroll"); btn.focus(); });
+  }
+
   function init() {
     initLiveRoom();
     initMyScreen();
@@ -884,6 +897,7 @@
     initLongForecast();
     initWidgets();
     initForecast();
+    initPatternPopup();
     initArrows();
     initQuoteFilter();
     initFFCal();

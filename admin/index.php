@@ -1020,7 +1020,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=11"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=12"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2395,4 +2395,4 @@ if ($tab === 'account' && ($m = current_member())) {
        . '<button class="btn btn--primary">Save password</button></form>';
 }
 
-echo '</main><script src="/assets/js/photo-crop.js?v=1" defer></script><script src="/admin/upload.js?v=2" defer></script></body></html>';
+echo '</main><script>/* Phones: label each table cell with its column name so rows can show as cards */document.querySelectorAll(".main .table table").forEach(function(t){var h=[].map.call(t.querySelectorAll("thead th"),function(th){return th.textContent.trim()});t.querySelectorAll("tbody tr").forEach(function(tr){[].forEach.call(tr.children,function(td,i){if(i&&h[i]&&!td.hasAttribute("data-label"))td.setAttribute("data-label",h[i])})})});</script><script src="/assets/js/photo-crop.js?v=1" defer></script><script src="/admin/upload.js?v=2" defer></script></body></html>';

@@ -257,15 +257,13 @@
         if (!j || !j.ok || !j.items || !j.items.length) { prices(); return; }
         var html = j.items.map(function (n) {
           var src = n.s ? '<small>' + esc(n.s) + '</small>' : "";
-          var safe = /^(https:\/\/|\/)/i.test(n.u || "");
-          var body = '<span class="se-news__dot" aria-hidden="true"></span>' + src + esc(n.t);
-          return '<li>' + (safe ? '<a href="' + esc(n.u) + '"' + (/^https/i.test(n.u) ? ' target="_blank" rel="noopener nofollow"' : "") + '>' + body + '</a>' : '<span>' + body + '</span>') + '</li>';
+          // Headlines are plain read-only text (no links out of the site).
+          return '<li><span><span class="se-news__dot" aria-hidden="true"></span>' + src + esc(n.t) + '</span></li>';
         }).join("");
         bar.classList.add("se-news");
         bar.innerHTML = '<ul class="se-news__track" data-news-track>' + html + '</ul>';
         var track = bar.firstChild, copy = track.cloneNode(true);
         copy.setAttribute("aria-hidden", "true"); copy.removeAttribute("data-news-track");
-        Array.prototype.forEach.call(copy.querySelectorAll("a"), function (x) { x.tabIndex = -1; });
         var wrap = document.createElement("div"); wrap.className = "se-news__move";
         wrap.appendChild(track); wrap.appendChild(copy); bar.appendChild(wrap);
         // Same reading speed for any number of headlines (about 70 px a second).

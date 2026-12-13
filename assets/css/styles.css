@@ -7787,3 +7787,4 @@ html.se-noscroll { overflow: hidden; }
 /* University crest sits on the left of the main logo */
 .header__uni { padding-left: 0 !important; border-left: 0 !important; padding-right: 12px; border-right: 1px solid var(--line, #e3e8f0); }
 @media (max-width: 1199px) { .header__uni { padding-right: 10px; } }
+.se-news, .se-news * { -webkit-user-select: none; user-select: none; cursor: default; }

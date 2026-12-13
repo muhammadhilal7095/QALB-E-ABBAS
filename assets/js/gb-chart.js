@@ -562,17 +562,19 @@
       (IND.ema ? "<div>EMA <i>9 close</i> <span style=\"color:#5b8cff\">" + fmt(S.e9[i]) + "</span></div>" : "") +
       (IND.st && i >= 10 ? "<div>Supertrend <i>10 3</i> <span style=\"color:" + (st.up ? "#4CAF50" : "#FF5252") + "\">" + fmt(st.v) + "</span></div>" : "") +
       (IND.vol && b[5] > 0 ? "<div>Vol <span class=\"" + c + "\">" + vol + "</span></div>" : "") +
+      (IND.fvp && S.fvs ? "<div>FVG Volume Profile <i>[ChartPrime]</i> <span style=\"color:#1da370\">" + fvpNote() + "</span></div>" : "") +
       (IND.ms || IND.ob || IND.fvg ? "<div>Gold Bank <i>" + [IND.ms && "BOS · CHoCH", IND.ob && "OB", IND.fvg && "FVG"].filter(Boolean).join(" · ") + "</i></div>" : "");
   }
   // FVG Volume Profile (assets/js/gb-fvgvp.js, MPL-2.0 port of ChartPrime's indicator). Volume comes from
   // candles about 10 times smaller (e.g. 1m for a 15m chart), fetched at most once a minute.
   var SEC = { "1": 60, "5": 300, "15": 900, "30": 1800, "60": 3600, "240": 14400, "D": 86400 };
   var LOWER = { "15": "1", "30": "1", "60": "5", "240": "15", "D": "60" };
+  function setFv(list) { S.fv.set(list); S.fvs = list; legend(null); }
   function fvp(B) {
     if (!S.fv) return;
-    if (!IND.fvp) { S.fv.set(null); return; }
+    if (!IND.fvp) { S.fv.set(null); S.fvs = null; legend(null); return; }
     var lo = LOWER[S.iv], key = S.sym + "|" + lo, have = S.fvLow && S.fvLow.key === key ? S.fvLow.bars : null;
-    S.fv.set(window.QA_FVGVP.compute(B, SEC[S.iv] || 60, have));
+    setFv(window.QA_FVGVP.compute(B, SEC[S.iv] || 60, have));
     if (!lo || (S.fvLow && S.fvLow.key === key && Date.now() - S.fvLow.at < 60000) || S.fvBusy) return;
     S.fvBusy = true;
     fetch(API + "?s=" + encodeURIComponent(S.sym) + "&i=" + lo, { headers: { Accept: "application/json" } })
@@ -580,10 +582,18 @@
       .then(function (j) {
         if (!j || !j.ok || key !== S.sym + "|" + LOWER[S.iv]) return;
         S.fvLow = { key: key, at: Date.now(), bars: j.bars };
-        if (S.B && IND.fvp) S.fv.set(window.QA_FVGVP.compute(S.B, SEC[S.iv] || 60, j.bars));
+        if (S.B && IND.fvp) setFv(window.QA_FVGVP.compute(S.B, SEC[S.iv] || 60, j.bars));
       })
       .catch(function () {})
       .then(function () { S.fvBusy = false; });
+  }
+  // "2 gaps · 1 below the screen": where the open gaps are compared with the visible prices.
+  function fvpNote() {
+    var n = S.fvs.length; if (!n) return "no open gaps on this time frame";
+    var r = S.chart && S.chart.timeScale().getVisibleLogicalRange(), B = S.B, lo = Infinity, hi = -Infinity;
+    if (r) for (var i = Math.max(0, Math.floor(r.from)); i <= Math.min(B.length - 1, Math.ceil(r.to)); i++) { lo = Math.min(lo, B[i][3]); hi = Math.max(hi, B[i][2]); }
+    var below = S.fvs.filter(function (f) { return f.top < lo; }).length, above = S.fvs.filter(function (f) { return f.bot > hi; }).length;
+    return n + (n === 1 ? " gap" : " gaps") + (below ? " · " + below + " below the screen" : "") + (above ? " · " + above + " above the screen" : "");
   }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[m]; }); }
   function fetchNow(fit) {

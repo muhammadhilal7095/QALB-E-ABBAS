@@ -7772,3 +7772,6 @@ html.se-noscroll { overflow: hidden; }
 }
 .tm-experts .tm3__media::after { transition: inset .45s var(--ease), background .45s; }
 @media (hover: hover) { .tm-experts .tm3:hover .tm3__media::after, .tm-experts .tm3:focus-within .tm3__media::after { inset: 0 !important; background: linear-gradient(180deg, rgba(6, 11, 26, .35) 0%, rgba(6, 11, 26, .82) 40%, rgba(6, 11, 26, .97) 100%) !important; } }
+@media (max-width: 599px) { .tm-experts .tm3__foot { display: none !important; } }
+.tm-experts .tm3__foot .tm3__link { flex: 0 1 auto !important; justify-content: flex-start !important; }
+.tm-experts .tm3__foot, .tm-experts .tm3__foot .tm3__link { align-self: flex-start !important; }

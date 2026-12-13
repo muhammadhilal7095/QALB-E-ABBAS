@@ -424,13 +424,13 @@
 
   /* ---------- the chart ---------- */
   var S = { lib: null, chart: null, main: null, vol: null, markers: null, ov: null, dr: null, sym: "", iv: "", timer: null, mtfAt: 0, mtf: null, ok: false, busy: false, type: "candles", last: null };
-  var IND_KEY = "qaGbInd2", IND = { ms: true, ob: true, obv: true, fvg: true, table: true, swl: true, pd: true, eq: true, lv: true, ema: true, st: true, vol: true };
+  var IND_KEY = "qaGbInd2", IND = { ms: true, ob: true, obv: true, fvg: true, table: true, swl: true, pd: true, eq: true, lv: true, ema: true, st: true, vol: true, fvp: true };
   try { var saved = JSON.parse(localStorage.getItem(IND_KEY) || "null"); if (saved) Object.keys(IND).forEach(function (k) { if (typeof saved[k] === "boolean") IND[k] = saved[k]; }); } catch (e) {}
   try { S.type = localStorage.getItem("qaGbType") || "candles"; } catch (e) {}
   var IND_LIST = [["ms", "Gold Bank: market structure (BOS / CHoCH)"], ["ob", "Gold Bank: order blocks + ▲ BUY / ▼ SELL"], ["obv", "Gold Bank: buy / sell volume in order blocks"],
     ["fvg", "Gold Bank: fair value gaps"], ["table", "Gold Bank: trend table + pattern"], ["swl", "Gold Bank: swing points (HH / HL / LH / LL)"],
     ["pd", "Gold Bank: strong / weak high & low, premium / discount"], ["eq", "Gold Bank: equal highs / lows (EQH / EQL)"],
-    ["lv", "Gold Bank: previous day / week / month / year high & low"], ["ema", "EMA 9"], ["st", "Supertrend 10 3"], ["vol", "Volume"]];
+    ["lv", "Gold Bank: previous day / week / month / year high & low"], ["fvp", "FVG Volume Profile [ChartPrime]"], ["ema", "EMA 9"], ["st", "Supertrend 10 3"], ["vol", "Volume"]];
   var TFS = [["1", "1m"], ["5", "5m"], ["15", "15m"], ["30", "30m"], ["60", "1h"], ["240", "4h"], ["D", "1D"]];
   var TF = {}; TFS.forEach(function (t) { TF[t[0]] = t[1]; });
 
@@ -500,7 +500,7 @@
   // The price series (candles, bars or line). Changing the type makes a new one and moves the drawings to it.
   function makeMain() {
     var L = window.LightweightCharts;
-    if (S.main) { S.main.detachPrimitive(S.ov); S.main.detachPrimitive(S.dr); if (S.markers) S.markers.detach(); S.chart.removeSeries(S.main); }
+    if (S.main) { S.main.detachPrimitive(S.ov); S.main.detachPrimitive(S.dr); if (S.fv) S.main.detachPrimitive(S.fv); if (S.markers) S.markers.detach(); S.chart.removeSeries(S.main); }
     var c = { upColor: UP, downColor: DN };
     S.main = S.type === "line" ? S.chart.addSeries(L.LineSeries, { color: "#2962FF", lineWidth: 2 })
       : S.type === "bars" ? S.chart.addSeries(L.BarSeries, c)
@@ -508,6 +508,7 @@
     S.markers = L.createSeriesMarkers(S.main, []);
     S.ov = S.ov || new Overlay(); S.dr = S.dr || new Drawings();
     S.main.attachPrimitive(S.ov); S.main.attachPrimitive(S.dr);
+    if (window.QA_FVGVP) { S.fv = S.fv || new window.QA_FVGVP.Primitive(); S.main.attachPrimitive(S.fv); }
     Array.prototype.forEach.call(gb.querySelectorAll("[data-gb-type]"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-gb-type") === S.type ? "true" : "false"); });
   }
   function applyInd() {
@@ -534,6 +535,7 @@
     // One line; the jump where the trend flips is drawn see-through.
     S.st.setData(B.map(function (b, i) { return { time: b[0], value: st[i].v, color: i <= 10 || st[i].up !== st[i - 1].up ? "rgba(0,0,0,0)" : st[i].up ? "#4CAF50" : "#FF5252" }; }));
     S.e9 = e9; S.stv = st; S.dp = dp; legend(null); S.dr.update();
+    fvp(B);
     if (fit) S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, B.length - 160), to: B.length + 45 });   // room on the right for the order block volume, like TradingView
     if (j.mtf) S.mtf = j.mtf;
     var rows = [["15m", "15"], ["1H", "60"], ["4H", "240"], ["1D", "1D"]].map(function (r) {
@@ -561,6 +563,27 @@
       (IND.st && i >= 10 ? "<div>Supertrend <i>10 3</i> <span style=\"color:" + (st.up ? "#4CAF50" : "#FF5252") + "\">" + fmt(st.v) + "</span></div>" : "") +
       (IND.vol && b[5] > 0 ? "<div>Vol <span class=\"" + c + "\">" + vol + "</span></div>" : "") +
       (IND.ms || IND.ob || IND.fvg ? "<div>Gold Bank <i>" + [IND.ms && "BOS · CHoCH", IND.ob && "OB", IND.fvg && "FVG"].filter(Boolean).join(" · ") + "</i></div>" : "");
+  }
+  // FVG Volume Profile (assets/js/gb-fvgvp.js, MPL-2.0 port of ChartPrime's indicator). Volume comes from
+  // candles about 10 times smaller (e.g. 1m for a 15m chart), fetched at most once a minute.
+  var SEC = { "1": 60, "5": 300, "15": 900, "30": 1800, "60": 3600, "240": 14400, "D": 86400 };
+  var LOWER = { "15": "1", "30": "1", "60": "5", "240": "15", "D": "60" };
+  function fvp(B) {
+    if (!S.fv) return;
+    if (!IND.fvp) { S.fv.set(null); return; }
+    var lo = LOWER[S.iv], key = S.sym + "|" + lo, have = S.fvLow && S.fvLow.key === key ? S.fvLow.bars : null;
+    S.fv.set(window.QA_FVGVP.compute(B, SEC[S.iv] || 60, have));
+    if (!lo || (S.fvLow && S.fvLow.key === key && Date.now() - S.fvLow.at < 60000) || S.fvBusy) return;
+    S.fvBusy = true;
+    fetch(API + "?s=" + encodeURIComponent(S.sym) + "&i=" + lo, { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok || key !== S.sym + "|" + LOWER[S.iv]) return;
+        S.fvLow = { key: key, at: Date.now(), bars: j.bars };
+        if (S.B && IND.fvp) S.fv.set(window.QA_FVGVP.compute(S.B, SEC[S.iv] || 60, j.bars));
+      })
+      .catch(function () {})
+      .then(function () { S.fvBusy = false; });
   }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[m]; }); }
   function fetchNow(fit) {

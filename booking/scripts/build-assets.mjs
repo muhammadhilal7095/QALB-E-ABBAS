@@ -41,7 +41,7 @@ const versions = {};
 let before = 0, after = 0;
 for (const a of assets) {
   const code = readFileSync(join(SITE, a.src), "utf8");
-  const out = await transform(code, { loader: a.loader, minify: true, target: a.loader === "js" ? "es2017" : undefined, legalComments: "none" });
+  const out = await transform(code, { loader: a.loader, minify: true, target: a.loader === "js" ? "es2017" : undefined, legalComments: code.includes("@license") ? "inline" : "none" });   // keep licence notices (e.g. the MPL-2.0 port in gb-fvgvp.js)
   const min = a.src.replace(/\.(css|js)$/, ".min.$1");
   writeFileSync(join(SITE, min), out.code);
   versions[a.src] = { min, v: hash(out.code) };

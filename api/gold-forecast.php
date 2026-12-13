@@ -1,0 +1,84 @@
+<?php
+declare(strict_types=1);
+/**
+ * GET /api/gold-forecast.php: our own month-by-month gold price projection (per ounce, US$),
+ * worked out from live prices and refreshed on its own every 6 hours. No key needed.
+ *
+ *  - History: monthly candles of PAXG (a token backed 1:1 by an ounce of gold) on Binance, since 2020.
+ *  - Today's price: Binance XAUUSDT futures (falls back to PAXG).
+ *  - Trend per month = half the 5-year average monthly change + half the last 12 months', capped at ±2.5 %.
+ *  - Each month: open = last month's close, close = open × trend, low/high = the typical monthly
+ *    range of the last 24 months spread around the open and close.
+ * It is a statistical projection from past prices, not a promise of future prices.
+ */
+require __DIR__ . '/_lib.php';
+
+const GF_TTL = 21600;      // 6 hours
+const GF_MONTHS = 24;      // months after the current one
+const GF_OZ_G = 31.1034768;
+
+qa_rate_limit('gold-forecast', 60, 600);
+if (!function_exists('curl_init')) qa_json(503, ['ok' => false, 'error' => 'Not available on this server.']);
+
+function gf_get(string $url): ?array {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 9, CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: qalbeabbas-site/1.0']]);
+    $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $j = json_decode($raw, true);
+    return $code === 200 && is_array($j) ? $j : null;
+}
+
+function gf_build(): ?array {
+    $k = gf_get('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1M&limit=120');
+    if (!$k || count($k) < 18) return null;
+    $m = array_map(fn($r) => ['t' => intdiv((int)$r[0], 1000), 'o' => (float)$r[1], 'h' => (float)$r[2], 'l' => (float)$r[3], 'c' => (float)$r[4]], $k);
+    $cur = array_pop($m);                                   // the month in progress
+    $done = array_slice($m, -60);                           // finished months, up to 5 years
+
+    $ret = [];
+    for ($i = 1; $i < count($done); $i++) $ret[] = log($done[$i]['c'] / $done[$i - 1]['c']);
+    $avg = fn(array $a) => $a ? array_sum($a) / count($a) : 0.0;
+    $mu = 0.5 * $avg($ret) + 0.5 * $avg(array_slice($ret, -12));
+    $mu = max(-0.025, min(0.025, $mu));
+    $range = $avg(array_map(fn($b) => log($b['h'] / $b['l']), array_slice($done, -24)));   // typical high/low spread
+
+    $fut = gf_get('https://fapi.binance.com/fapi/v1/ticker/price?symbol=XAUUSDT');
+    $now = $fut && (float)($fut['price'] ?? 0) > 0 ? (float)$fut['price'] : $cur['c'];
+    $scale = $now / $cur['c'];                              // PAXG → spot gold
+    $r2 = fn(float $v) => round($v, 2);
+
+    $rows = [];
+    // The current month: real open/low/high so far, projected close for the days left.
+    $start = $cur['t']; $end = strtotime(gmdate('Y-m-01', $start) . ' +1 month');
+    $left = max(0.0, ($end - time()) / max(1, $end - $start));
+    $close = $now * exp($mu * $left);
+    $pad = exp($range * $left / 2);
+    $rows[] = ['m' => gmdate('Y-m', $start), 'o' => $r2($cur['o'] * $scale), 'l' => $r2(min($cur['l'] * $scale, min($now, $close) / $pad)),
+               'h' => $r2(max($cur['h'] * $scale, max($now, $close) * $pad)), 'c' => $r2($close), 'now' => true];
+    $open = $close; $t = $end;
+    for ($i = 0; $i < GF_MONTHS; $i++) {
+        $c = $open * exp($mu);
+        $extra = exp(max(0.0, $range - abs($mu)) / 2);
+        $rows[] = ['m' => gmdate('Y-m', $t), 'o' => $r2($open), 'l' => $r2(min($open, $c) / $extra), 'h' => $r2(max($open, $c) * $extra), 'c' => $r2($c)];
+        $open = $c; $t = strtotime(gmdate('Y-m-01', $t) . ' +1 month');
+    }
+    foreach ($rows as &$r) $r['pct'] = round(($r['c'] / $r['o'] - 1) * 100, 1);
+    unset($r);
+    return ['ok' => true, 'now' => $r2($now), 'gram' => GF_OZ_G, 'trend' => round((exp($mu) - 1) * 100, 2), 'range' => round((exp($range) - 1) * 100, 1),
+            'months' => count($done), 'at' => gmdate('c'), 'rows' => $rows];
+}
+
+$file = qa_data_dir() . '/gold-forecast.json';
+$c = is_file($file) ? json_decode((string)@file_get_contents($file), true) : null;
+if (!is_array($c) || time() - strtotime((string)($c['at'] ?? '')) > GF_TTL) {
+    $lock = @fopen($file . '.lock', 'c');
+    if ($lock && flock($lock, LOCK_EX | LOCK_NB)) {
+        $fresh = gf_build();
+        if ($fresh) { @file_put_contents($file, json_encode($fresh), LOCK_EX); $c = $fresh; }
+        flock($lock, LOCK_UN);
+    }
+    if ($lock) fclose($lock);
+}
+if (!is_array($c) || empty($c['rows'])) qa_json(200, ['ok' => false, 'error' => 'The forecast could not be worked out right now.']);
+header('Cache-Control: public, max-age=600');
+qa_json(200, $c);

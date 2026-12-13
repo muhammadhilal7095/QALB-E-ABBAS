@@ -886,6 +886,46 @@
     dlg.addEventListener("close", function () { document.documentElement.classList.remove("se-noscroll"); btn.focus(); });
   }
 
+  // Gold forecast (api/gold-forecast.php): first 3 months on the page, every month in the "View more" popup.
+  function initGoldForecast() {
+    var sec = document.querySelector("[data-gf]"); if (!sec || !window.fetch) return;
+    var dlg = document.querySelector("[data-gf-modal]"), data = null, unit = "oz";
+    var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    var money = function (v) { v = unit === "g" ? v / data.gram : v; return "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    var row = function (r) {
+      var p = r.m.split("-"), cls = r.pct > 0 ? "is-up" : r.pct < 0 ? "is-down" : "is-side";
+      return "<tr" + (r.now ? ' class="is-now"' : "") + '><th scope="row">' + MON[+p[1] - 1] + " " + p[0] + (r.now ? " <small>this month</small>" : "") + "</th><td>" + money(r.o) + "</td><td>" + money(r.l) + " – " + money(r.h) +
+        "</td><td><b>" + money(r.c) + '</b></td><td class="' + cls + '">' + (r.pct > 0 ? "▲ +" : r.pct < 0 ? "▼ " : "◆ ") + r.pct.toFixed(1) + "%</td></tr>";
+    };
+    var draw = function () {
+      sec.querySelector("[data-gf-now]").textContent = money(data.now) + (unit === "g" ? " per gram" : " per ounce");
+      sec.querySelector("[data-gf-rows]").innerHTML = data.rows.slice(0, 3).map(row).join("");
+      if (dlg) dlg.querySelector("[data-gfm-rows]").innerHTML = data.rows.map(row).join("");
+      Array.prototype.forEach.call(document.querySelectorAll("[data-gf-u]"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-gf-u") === unit)); });
+    };
+    fetch("/api/gold-forecast.php", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.ok || !j.rows || !j.rows.length) return;
+        data = j;
+        var at = new Date(j.at), when = isNaN(at) ? "" : at.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+        var note = "Our own statistical projection from " + j.months + " months of gold prices, last worked out " + when + ". It is not a promise of future prices and not advice to buy or sell.";
+        sec.querySelector("[data-gf-note]").textContent = note;
+        sec.querySelector("[data-gf-open]").firstChild.textContent = "View all " + j.rows.length + " months";
+        if (dlg) { dlg.querySelector("[data-gfm-note]").textContent = note; dlg.querySelector("[data-gfm-sub]").textContent = j.rows.length + " months · updates automatically"; }
+        draw(); sec.hidden = false;
+      }).catch(function () {});
+    sec.querySelector("[data-gf-unit]").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-gf-u]"); if (!b || !data) return; unit = b.getAttribute("data-gf-u"); draw();
+    });
+    var btn = sec.querySelector("[data-gf-open]");
+    if (!dlg || typeof dlg.showModal !== "function") { btn.hidden = true; return; }
+    btn.addEventListener("click", function () { dlg.showModal(); dlg.scrollTop = 0; document.documentElement.classList.add("se-noscroll"); });
+    dlg.querySelector("[data-gf-close]").addEventListener("click", function () { dlg.close(); });
+    dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+    dlg.addEventListener("close", function () { document.documentElement.classList.remove("se-noscroll"); btn.focus(); });
+  }
+
   function init() {
     initLiveRoom();
     initMyScreen();
@@ -898,6 +938,7 @@
     initWidgets();
     initForecast();
     initPatternPopup();
+    initGoldForecast();
     initArrows();
     initQuoteFilter();
     initFFCal();

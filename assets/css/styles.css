@@ -7720,7 +7720,7 @@ html.se-noscroll { overflow: hidden; }
 .tm-experts .tm3-grid { display: flex !important; flex-wrap: wrap; justify-content: center; gap: 16px !important; }
 .tm-experts .tm3 { flex: 0 0 calc((100% - 16px) / 2); width: calc((100% - 16px) / 2); }
 @media (min-width: 700px) { .tm-experts .tm3-grid { gap: 22px !important; } .tm-experts .tm3 { flex-basis: calc((100% - 44px) / 3); width: calc((100% - 44px) / 3); } }
-@media (min-width: 1000px) { .tm-experts .tm3 { flex-basis: calc((100% - 66px) / 4); width: calc((100% - 66px) / 4); } }
+@media (min-width: 1000px) { .tm-experts .tm3-grid { gap: 28px !important; } .tm-experts .tm3 { flex-basis: calc((100% - 56px) / 3); width: calc((100% - 56px) / 3); } }
 .tm-experts .tm3[hidden] { display: none !important; }
 .tm-experts .tm3 {
   position: relative; display: block !important; aspect-ratio: 4 / 5; overflow: hidden; padding: 0 !important;

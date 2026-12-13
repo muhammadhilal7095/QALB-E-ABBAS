@@ -7588,3 +7588,8 @@ html.se-noscroll { overflow: hidden; }
 @media (max-width: 759px) { .se-gf th, .se-gf td { padding: 12px 12px; font-size: .9rem; } .se-gfm__body { padding: 12px 10px 16px; } }
 @media (max-width: 599px) { .se-gf { min-width: 0; } .se-gf th:nth-child(2), .se-gf td:nth-child(2) { display: none; } .se-gf th, .se-gf td { padding: 11px 8px; font-size: .8rem; } .se-gf tbody th small { display: block; width: max-content; margin: 4px 0 0; } }
 @media (max-width: 599px) { .se-gf td:nth-child(3) { white-space: normal; min-width: 92px; } .se-gf th, .se-gf td { padding: 11px 6px; } .se-gf th:first-child, .se-gf td:first-child { padding-left: 12px; } .se-gf th:last-child, .se-gf td:last-child { padding-right: 12px; } }
+
+/* Stock club price cards: which markets the live chart opens for each plan */
+.se-plan2__mk { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: rgba(250, 204, 21, .1); border: 1px solid rgba(250, 204, 21, .3); color: #FDE68A; font-size: .92rem; line-height: 1.45; }
+.se-plan2__mk .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: #FACC15; }
+.se-plan2__mk b { color: #fff; }

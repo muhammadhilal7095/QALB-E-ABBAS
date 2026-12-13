@@ -344,7 +344,8 @@
     ["FX:EURJPY", "EUR/JPY", 3, 3], ["FX:AUDJPY", "AUD/JPY", 3, 3], ["FX:EURCHF", "EUR/CHF", 3, 3], ["FX_IDC:USDINR", "USD/INR", 3, 3], ["FX_IDC:USDAED", "USD/AED", 3, 3],
     ["NYSE:V", "Visa (V)", 4, 3], ["NYSE:MA", "Mastercard (MA)", 4, 3], ["NASDAQ:WMT", "Walmart (WMT)", 4, 3], ["NYSE:KO", "Coca-Cola (KO)", 4, 3], ["NASDAQ:PYPL", "PayPal (PYPL)", 4, 3],
     ["NYSE:BA", "Boeing (BA)", 4, 3], ["NASDAQ:PEP", "PepsiCo (PEP)", 4, 3], ["NASDAQ:COST", "Costco (COST)", 4, 3], ["NYSE:NKE", "Nike (NKE)", 4, 3], ["NYSE:XOM", "Exxon Mobil (XOM)", 4, 3],
-    ["NASDAQ:ADBE", "Adobe (ADBE)", 4, 3], ["NYSE:ORCL", "Oracle (ORCL)", 4, 3], ["NYSE:UBER", "Uber (UBER)", 4, 3], ["NASDAQ:EBAY", "eBay (EBAY)", 4, 3], ["NYSE:BABA", "Alibaba (BABA)", 4, 3]
+    ["NASDAQ:ADBE", "Adobe (ADBE)", 4, 3], ["NYSE:ORCL", "Oracle (ORCL)", 4, 3], ["NYSE:UBER", "Uber (UBER)", 4, 3], ["NASDAQ:EBAY", "eBay (EBAY)", 4, 3], ["NYSE:BABA", "Alibaba (BABA)", 4, 3],
+    ["NASDAQ:AVGO", "Broadcom (AVGO)", 4, 3], ["NYSE:BRK.B", "Berkshire Hathaway (BRK.B)", 4, 3], ["NYSE:LLY", "Eli Lilly (LLY)", 4, 3], ["NYSE:UNH", "UnitedHealth (UNH)", 4, 3], ["NYSE:JNJ", "Johnson & Johnson (JNJ)", 4, 3], ["NYSE:PG", "Procter & Gamble (PG)", 4, 3], ["NYSE:HD", "Home Depot (HD)", 4, 3], ["NYSE:CVX", "Chevron (CVX)", 4, 3], ["NYSE:MRK", "Merck (MRK)", 4, 3], ["NYSE:ABBV", "AbbVie (ABBV)", 4, 3], ["NASDAQ:CSCO", "Cisco (CSCO)", 4, 3], ["NYSE:CRM", "Salesforce (CRM)", 4, 3], ["NASDAQ:QCOM", "Qualcomm (QCOM)", 4, 3], ["NYSE:IBM", "IBM", 4, 3], ["NYSE:GS", "Goldman Sachs (GS)", 4, 3], ["NYSE:BAC", "Bank of America (BAC)", 4, 3], ["NYSE:WFC", "Wells Fargo (WFC)", 4, 3], ["NASDAQ:SBUX", "Starbucks (SBUX)", 4, 3], ["NYSE:MCD", "McDonald's (MCD)", 4, 3], ["NYSE:T", "AT&T (T)", 4, 3]
   ];
   function initMarketAccess() {
     var pro = document.querySelector("[data-pro]"), sel = pro && pro.querySelector("[data-pro-symbol]"), acc = document.querySelector("[data-acc]");
@@ -372,10 +373,10 @@
       if (!ok && pbox.getAttribute("data-symbol") !== "OANDA:XAUUSD") open("OANDA:XAUUSD");
       any.hidden = lvl < 3;
       if (who) {
-        txt.innerHTML = "<b>" + esc(who.planName) + " member</b> · " + (lvl >= 3 ? "all markets" : count(lvl) === 1 ? "1 market" : count(lvl) + " markets") + ' <span>· Signed in as ' + esc(who.name || who.memberId) + "</span>";
+        txt.innerHTML = "<b>" + esc(who.planName) + " member</b> · " + (lvl >= 3 ? count(3) + " markets" : count(lvl) === 1 ? "1 market" : count(lvl) + " markets") + ' <span>· Signed in as ' + esc(who.name || who.memberId) + "</span>";
         btns.innerHTML = (lvl < 3 ? '<a class="btn btn--sm btn--primary" href="#pricing">Upgrade for more</a>' : "") + '<button type="button" class="btn btn--sm btn--glass" data-acc-out>Sign out</button>';
       } else {
-        txt.innerHTML = "<b>Free:</b> gold. <span>Basic: gold and silver · Advance: " + count(2) + " markets · Premium: all markets.</span>";
+        txt.innerHTML = "<b>Free:</b> gold. <span>Basic: gold and silver · Advance: " + count(2) + " markets · Premium: " + count(3) + " markets.</span>";
         btns.innerHTML = '<button type="button" class="btn btn--sm btn--glass" data-acc-in>Member sign in</button><a class="btn btn--sm btn--primary" href="#pricing">Unlock more markets</a>';
       }
     };

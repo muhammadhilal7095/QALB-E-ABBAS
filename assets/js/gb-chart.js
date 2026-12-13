@@ -601,6 +601,12 @@
   function show(which, remember) {
     var isGb = which === "gb";
     gb.hidden = !isGb; tv.hidden = isGb; pro.classList.toggle("is-gb", isGb);
+    // One line: on the Gold Bank chart the market list sits at the start of the chart's own toolbar.
+    var mk = pro.querySelector(".se-pro__market"), bar = pro.querySelector(".se-pro__bar");
+    if (mk && bar) {
+      if (isGb && mk.parentNode !== top) top.insertBefore(mk, top.firstChild);
+      if (!isGb && mk.parentNode !== bar) bar.insertBefore(mk, bar.firstChild);
+    }
     Array.prototype.forEach.call(tabs, function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-gb-tab") === which ? "true" : "false"); });
     if (remember) { S.userPicked = true; try { localStorage.setItem(PREF, which); } catch (e) {} }
     if (isGb) { start(); if (S.chart) fetchNow(!S.ok); }

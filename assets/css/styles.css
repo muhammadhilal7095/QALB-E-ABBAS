@@ -7541,3 +7541,11 @@ html.se-noscroll { overflow: hidden; }
 .se-pro:fullscreen .se-gb, .se-pro.is-full .se-gb { flex: 1; height: auto; min-height: 0; }
 .se-pro:fullscreen .se-tv--pro, .se-pro.is-full .se-tv--pro { flex: 1; height: auto; }
 .se-pro:fullscreen .se-acc, .se-pro.is-full .se-acc { display: none; }
+/* Market list inside the Gold Bank toolbar (one line) */
+.se-pro.is-gb .se-pro__bar { display: none; }
+.se-gb__top .se-pro__market { flex: none; width: auto; margin-right: 6px; }
+.se-gb__top .se-pro__market > span { display: none; }
+.se-gb__top .se-pro__market select { min-width: 0; width: 190px; height: 30px; padding: 0 28px 0 10px; border-radius: 6px; border: 1px solid #E0E3EB; color: #131722; font-size: .84rem; font-weight: 700;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23131722' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center; }
+.se-gb__top .se-pro__market select:hover { background-color: #F0F3FA; }
+@media (max-width: 599px) { .se-gb__top .se-pro__market select { width: 150px; } }

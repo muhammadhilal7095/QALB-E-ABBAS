@@ -464,9 +464,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($link !== '' && !preg_match('#^https://(chat\.whatsapp\.com|wa\.me|whatsapp\.com)/#i', $link)) { flash('Please paste a WhatsApp invite link (it starts with https://chat.whatsapp.com/).', 'err'); go('tab=members'); }
             $qk = preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['quotesKey'] ?? ''));
             $mk = preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['metalsKey'] ?? ''));
+            $oldMk = (string)(qa_settings()['metalsKey'] ?? '');
             qa_update('settings', function (array $s) use ($link, $qk, $mk) { $s['clubWhatsapp'] = $link; $s['quotesKey'] = $qk; $s['metalsKey'] = $mk; return $s; });
             @unlink(qa_data_dir() . '/quotes-cache.json');
-            flash('Saved. New members will receive the WhatsApp link automatically.'); go('tab=members');
+            $gbMsg = '';
+            if ($mk !== '' && $mk !== $oldMk && function_exists('curl_init')) {
+                // Check the new Twelve Data key once with gold and oil, so you know straight away if the Gold Bank chart will work.
+                $res = [];
+                foreach (['Gold' => 'XAU/USD', 'Oil' => 'WTI/USD'] as $nm => $tdSym) {
+                    $ch = curl_init('https://api.twelvedata.com/time_series?symbol=' . rawurlencode($tdSym) . '&interval=15min&outputsize=2&apikey=' . rawurlencode($mk));
+                    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8]);
+                    $j = json_decode((string)curl_exec($ch), true);
+                    $res[$nm] = is_array($j) && ($j['status'] ?? '') === 'ok' ? 'ok' : (string)($j['message'] ?? 'no answer');
+                }
+                if ($res['Gold'] === 'ok') $gbMsg = ' Twelve Data key works: the Gold Bank chart now shows gold' . ($res['Oil'] === 'ok' ? ', oil' : '') . ', silver and currencies.' . ($res['Oil'] === 'ok' ? '' : ' (Oil is not in your Twelve Data plan.)');
+                else { flash('Saved, but the Twelve Data key did not work: ' . mb_substr($res['Gold'], 0, 200) . ' Please copy the key again from twelvedata.com → API Keys.', 'err'); go('tab=members'); }
+            }
+            flash('Saved. New members will receive the WhatsApp link automatically.' . $gbMsg); go('tab=members');
         case 'forecast_set':
             $all = [];
             foreach (qa_forecast_list() as $k => $_) {
@@ -1520,6 +1534,11 @@ if ($tab === 'members') {
     $planText = implode(', ', array_map(fn($p) => $p['name'] . ' $' . ($cat[$p['sku']]['price'] ?? '?'), QA_CLUB_PLANS));
     echo '<header class="head"><div><h1>Stock Market Club members</h1><p class="muted">People who signed up on <a href="/stock-exchange-join" target="_blank" rel="noopener">/stock-exchange-join</a> for a monthly plan (' . h($planText) . ' a month). After the first payment they get a Member ID and the WhatsApp group link. PayPal renews each month automatically; see cancellations in your PayPal account under Subscriptions.</p></div>'
        . '<a class="btn btn--ghost" href="/admin/?tab=prices">Change the price</a></header>';
+    if ((string)($settings['metalsKey'] ?? '') === '') echo '<div class="notice">' . icon('warn') . '<p><b>Gold Bank chart: gold, silver, oil and currencies are waiting for a free Twelve Data key.</b> '
+       . '1) Open <a href="https://twelvedata.com/register" target="_blank" rel="noopener">twelvedata.com/register</a> and sign up (free, no card). '
+       . '2) Open <b>API Keys</b> in your Twelve Data account and copy the key. '
+       . '3) Paste it below in <b>Twelve Data API key</b> and press <b>Save</b>. The key is checked straight away. Crypto already works without a key.</p></div>';
+    else echo '<p class="muted">' . icon('check') . ' Gold Bank chart: Twelve Data key saved. Gold, silver, oil and currencies show on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a> (Gold Bank tab).</p>';
     if ($link === '') echo '<div class="notice">' . icon('warn') . '<p><b>Add your WhatsApp group link below.</b> Until then, paid members are told that your team will add them to the group within one working day.</p></div>';
     echo '<div class="stats">'
        . '<div class="stat"><span class="stat__ic stat__ic--green">' . icon('users') . '</span><span><b>' . count($active) . '</b>Active members</span></div>'

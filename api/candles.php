@@ -1,5 +1,5 @@
 <?php
-/* GET /api/candles.php?s=OANDA:XAUUSD&i=15[&mtf=1]
+/* GET /api/candles.php?s=OANDA:XAUUSD&i=15[&mtf=1]     i = 1, 5, 15, 30, 60, 240 (minutes) or D
    Price candles for the Gold Bank chart on /stock-exchange (our own chart and indicator).
      • Crypto (COINBASE:…): Coinbase Exchange public market data, no key needed.
      • Gold, silver, platinum, oil, currencies and US shares: Twelve Data, with the free key saved in
@@ -10,7 +10,7 @@
 declare(strict_types=1);
 require __DIR__ . '/_lib.php';
 
-const CD_TTL = ['1' => 60, '15' => 240, '60' => 900, '1D' => 3600];
+const CD_TTL = ['1' => 60, '5' => 120, '15' => 240, '30' => 300, '60' => 900, '240' => 1800, 'D' => 3600];
 const CD_KEEP = 500;          // candles sent for the chart
 const CD_TD_DAY = 600;        // Twelve Data requests a day for this chart (the arrows use the rest)
 const CD_TD_MIN = 6;          // … and a minute
@@ -18,7 +18,8 @@ const CD_TD_MIN = 6;          // … and a minute
 qa_rate_limit('candles', 120, 600);
 $sym = strtoupper(trim((string)($_GET['s'] ?? 'OANDA:XAUUSD')));
 $iv = (string)($_GET['i'] ?? '15');
-if (!isset(CD_TTL[$iv]) || $iv === '1D') qa_json(422, ['ok' => false, 'error' => 'Unknown time frame.']);
+if ($iv === '1D') $iv = 'D';
+if (!isset(CD_TTL[$iv])) qa_json(422, ['ok' => false, 'error' => 'Unknown time frame.']);
 if (!preg_match('/^[A-Z0-9_]{1,20}:[A-Z0-9_.\-]{1,20}$/', $sym)) qa_json(422, ['ok' => false, 'error' => 'Unknown market.']);
 if (!function_exists('curl_init')) qa_json(503, ['ok' => false, 'error' => 'Live prices are not available on this server.']);
 
@@ -49,27 +50,48 @@ function cd_td_allow(): bool {
     return $ok;
 }
 
-/** Ask the provider. Returns candles oldest first, or null. */
-function cd_fetch(array $src, string $iv, string $tdKey): ?array {
-    if ($src[0] === 'cb') {
-        $g = ['1' => 60, '15' => 900, '60' => 3600, '1D' => 86400][$iv];
-        $url = 'https://api.exchange.coinbase.com/products/' . rawurlencode($src[1]) . '/candles?granularity=' . $g;
-    } else {
-        if (!cd_td_allow()) return null;
-        $url = 'https://api.twelvedata.com/time_series?symbol=' . rawurlencode($src[1]) . '&interval=' . ['1' => '1min', '15' => '15min', '60' => '1h', '1D' => '1day'][$iv]
-             . '&outputsize=' . CD_KEEP . '&order=asc&timezone=UTC&apikey=' . rawurlencode($tdKey);
-    }
+function cd_get(string $url): ?array {
     $ch = curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 9, CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: qalbeabbas-site/1.0']]);
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $j = json_decode($raw, true);
-    if ($code !== 200 || !is_array($j)) return null;
+    return $code === 200 && is_array($j) ? $j : null;
+}
+
+/** Join candles into bigger ones of $sec seconds (UTC-aligned). */
+function cd_agg(array $bars, int $sec): array {
+    $out = [];
+    foreach ($bars as $b) {
+        $k = intdiv($b[0], $sec) * $sec;
+        $n = count($out);
+        if ($n && $out[$n - 1][0] === $k) { $o = &$out[$n - 1]; $o[2] = max($o[2], $b[2]); $o[3] = min($o[3], $b[3]); $o[4] = $b[4]; $o[5] += $b[5]; unset($o); }
+        else $out[] = [$k, $b[1], $b[2], $b[3], $b[4], $b[5]];
+    }
+    return $out;
+}
+
+/** Ask the provider. Returns candles oldest first, or null. */
+function cd_fetch(array $src, string $iv, string $tdKey): ?array {
     $out = [];
     if ($src[0] === 'cb') {
-        // newest first: [time, low, high, open, close, volume]
-        foreach ($j as $c) if (is_array($c) && count($c) >= 6) $out[] = [(int)$c[0], (float)$c[3], (float)$c[2], (float)$c[1], (float)$c[4], (float)$c[5]];
-        usort($out, fn($a, $b) => $a[0] <=> $b[0]);
+        // Coinbase has 1m, 5m, 15m, 1h and 1D (300 a request); 30m and 4H are joined from 15m and 1h.
+        [$g, $pages, $join] = ['1' => [60, 1, 0], '5' => [300, 1, 0], '15' => [900, 1, 0], '30' => [900, 2, 1800], '60' => [3600, 1, 0], '240' => [3600, 4, 14400], 'D' => [86400, 1, 0]][$iv];
+        $end = time();
+        for ($p = 0; $p < $pages; $p++) {
+            $q = $pages > 1 ? '&start=' . gmdate('c', $end - 300 * $g) . '&end=' . gmdate('c', $end) : '';
+            $j = cd_get('https://api.exchange.coinbase.com/products/' . rawurlencode($src[1]) . '/candles?granularity=' . $g . $q);
+            if (!$j) { if ($p === 0) return null; break; }
+            // newest first: [time, low, high, open, close, volume]
+            foreach ($j as $c) if (is_array($c) && count($c) >= 6) $out[(int)$c[0]] = [(int)$c[0], (float)$c[3], (float)$c[2], (float)$c[1], (float)$c[4], (float)$c[5]];
+            $end -= 300 * $g;
+        }
+        ksort($out); $out = array_values($out);
+        if ($join) $out = cd_agg($out, $join);
     } else {
+        if (!cd_td_allow()) return null;
+        $j = cd_get('https://api.twelvedata.com/time_series?symbol=' . rawurlencode($src[1]) . '&interval=' . ['1' => '1min', '5' => '5min', '15' => '15min', '30' => '30min', '60' => '1h', '240' => '4h', 'D' => '1day'][$iv]
+             . '&outputsize=' . CD_KEEP . '&order=asc&timezone=UTC&apikey=' . rawurlencode($tdKey));
+        if (!$j) return null;
         if (($j['status'] ?? '') !== 'ok' || !is_array($j['values'] ?? null)) return null;
         foreach ($j['values'] as $v) {
             $t = strtotime((string)($v['datetime'] ?? '') . ' UTC');
@@ -93,18 +115,6 @@ function cd_bars(array $src, string $iv, string $tdKey): ?array {
     return $bars ? array_slice($bars, -CD_KEEP) : ($c['bars'] ?? null);
 }
 
-/** Join 1-hour candles into 4-hour candles (UTC 00, 04, 08 …). */
-function cd_4h(array $h): array {
-    $out = [];
-    foreach ($h as $b) {
-        $k = intdiv($b[0], 14400) * 14400;
-        $n = count($out);
-        if ($n && $out[$n - 1][0] === $k) { $o = &$out[$n - 1]; $o[2] = max($o[2], $b[2]); $o[3] = min($o[3], $b[3]); $o[4] = $b[4]; $o[5] += $b[5]; unset($o); }
-        else $out[] = [$k, $b[1], $b[2], $b[3], $b[4], $b[5]];
-    }
-    return $out;
-}
-
 $bars = cd_bars($src, $iv, $tdKey);
 if (!$bars) qa_json(200, ['ok' => false, 'error' => 'Prices could not be loaded right now. Please try again in a minute.']);
 $out = ['ok' => true, 'src' => $src[0] === 'cb' ? 'Coinbase' : 'Twelve Data', 's' => $sym, 'i' => $iv, 'bars' => $bars];
@@ -112,7 +122,7 @@ if (!empty($_GET['mtf'])) {
     $m15 = $iv === '15' ? $bars : cd_bars($src, '15', $tdKey);
     $m60 = $iv === '60' ? $bars : cd_bars($src, '60', $tdKey);
     $out['mtf'] = ['15' => $m15 ? array_slice($m15, -300) : null, '60' => $m60 ? array_slice($m60, -300) : null,
-                   '240' => $m60 ? cd_4h($m60) : null, '1D' => cd_bars($src, '1D', $tdKey)];
+                   '240' => $iv === '240' ? $bars : ($m60 ? cd_agg($m60, 14400) : null), '1D' => $iv === 'D' ? $bars : cd_bars($src, 'D', $tdKey)];
 }
 header('Cache-Control: public, max-age=30');
 qa_json(200, $out);

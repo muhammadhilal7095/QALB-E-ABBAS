@@ -7474,8 +7474,8 @@ html.se-noscroll { overflow: hidden; }
 /* Gold Bank chart (our own chart + indicator, /stock-exchange) */
 .se-pro [hidden] { display: none !important; }
 .se-gb { position: relative; height: clamp(380px, 62vh, 640px); background: #09101E; }
-.se-gb__stage { position: absolute; inset: 0 0 26px; }
-.se-gb__table { position: absolute; top: 10px; right: 74px; z-index: 3; pointer-events: none; }
+.se-gb__stage { position: absolute; inset: 40px 0 26px 42px; }
+.se-gb__table { position: absolute; top: 48px; right: 74px; z-index: 3; pointer-events: none; }
 .se-gb__table table { border-collapse: collapse; background: rgba(11, 20, 36, .88); border: 1px solid rgba(255, 255, 255, .12); border-radius: 8px; font-size: .72rem; color: #B4C0D3; overflow: hidden; }
 .se-gb__table th, .se-gb__table td { padding: 4px 9px; text-align: left; border-top: 1px solid rgba(255, 255, 255, .06); font-weight: 600; }
 .se-gb__table tr:first-child th, .se-gb__table tr:first-child td { border-top: 0; }
@@ -7483,12 +7483,30 @@ html.se-noscroll { overflow: hidden; }
 .se-gb__table .is-up { color: #089981; }
 .se-gb__table .is-dn { color: #f23645; }
 .se-gb__mark { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 1; pointer-events: none; color: rgba(255, 255, 255, .035); font-size: clamp(1.2rem, 3vw, 2rem); font-weight: 800; white-space: nowrap; }
-.se-gb__note { position: absolute; inset: 0 0 26px; z-index: 4; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: #B4C0D3; font-size: .9rem; background: #09101E; }
+.se-gb__note { position: absolute; inset: 40px 0 26px 42px; z-index: 4; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: #B4C0D3; font-size: .9rem; background: #09101E; }
 .se-gb__src { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; margin: 0; padding: 0 12px; line-height: 26px; font-size: .68rem; color: #6F7C90; border-top: 1px solid rgba(255, 255, 255, .06); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 599px) { .se-gb__legend { font-size: .64rem; max-width: 62%; } .se-gb__legend div:nth-child(n+3) { display: none; } .se-gb__table { top: auto; bottom: 62px; left: 6px; right: auto; } .se-gb__table table { font-size: .64rem; } .se-gb__table th, .se-gb__table td { padding: 3px 6px; } }
-.se-gb__legend { position: absolute; top: 6px; left: 6px; z-index: 3; pointer-events: none; padding: 3px 7px; border-radius: 6px; background: rgba(9, 16, 30, .72); font-size: .74rem; line-height: 1.55; color: #D1D4DC; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #09101E; }
+.se-gb__legend { position: absolute; top: 46px; left: 48px; z-index: 3; pointer-events: none; padding: 3px 7px; border-radius: 6px; background: rgba(9, 16, 30, .72); font-size: .74rem; line-height: 1.55; color: #D1D4DC; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #09101E; }
 .se-gb__legend b { font-weight: 600; color: #fff; }
 .se-gb__legend i { font-style: normal; color: #8A97AB; }
 .se-gb__legend span { margin: 0 4px 0 1px; }
 .se-gb__legend .is-up { color: #089981; }
 .se-gb__legend .is-dn { color: #f23645; }
+.se-pro.has-gb.is-gb .se-pro__tf { display: none; }
+.se-gb__top { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: #0B1424; border-bottom: 1px solid rgba(255, 255, 255, .08); overflow-x: auto; overflow-y: visible; scrollbar-width: none; }
+.se-gb__top::-webkit-scrollbar { display: none; }
+.se-gb__grp { display: flex; gap: 2px; flex: none; }
+.se-gb__top button, .se-gb__side button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: #B4C0D3; font: 600 .82rem/1 var(--font, sans-serif); cursor: pointer; white-space: nowrap; }
+.se-gb__top button:hover, .se-gb__side button:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+.se-gb__top button[aria-pressed="true"], .se-gb__side button[aria-pressed="true"] { background: rgba(41, 98, 255, .22); color: #8DB2FF; }
+.se-gb__sep { flex: none; width: 1px; height: 20px; margin: 0 4px; background: rgba(255, 255, 255, .12); }
+.se-gb__fill { flex: 1; }
+.se-gb__ind { position: static; flex: none; }
+.se-gb__menu { position: absolute; top: 44px; left: 42px; z-index: 8; min-width: 260px; padding: 6px; border-radius: 10px; background: #131D30; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 16px 40px rgba(0, 0, 0, .55); }
+.se-gb__menu label { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 6px; color: #D1D4DC; font-size: .82rem; cursor: pointer; }
+.se-gb__menu label:hover { background: rgba(255, 255, 255, .06); }
+.se-gb__menu input { width: 16px; height: 16px; accent-color: #2962FF; }
+.se-gb__side { position: absolute; top: 40px; left: 0; bottom: 26px; width: 42px; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; background: #0B1424; border-right: 1px solid rgba(255, 255, 255, .08); overflow-y: auto; scrollbar-width: none; }
+.se-gb__side button { width: 32px; min-width: 32px; height: 32px; padding: 0; }
+.se-gb__hr { width: 24px; height: 1px; margin: 4px 0; background: rgba(255, 255, 255, .12); }
+.se-gb__mark { left: calc(50% + 21px); top: calc(45% + 20px); }
+@media (max-width: 599px) { .se-gb__menu { left: 8px; right: 8px; min-width: 0; } .se-gb__top button { padding: 0 6px; font-size: .76rem; } .se-gb__ind span { display: none; } .se-gb__legend { font-size: .64rem; max-width: 62%; } .se-gb__legend div:nth-child(n+3) { display: none; } .se-gb__table { top: auto; bottom: 62px; left: 48px; right: auto; } .se-gb__table table { font-size: .64rem; } .se-gb__table th, .se-gb__table td { padding: 3px 6px; } }

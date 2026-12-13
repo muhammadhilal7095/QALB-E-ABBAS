@@ -64,7 +64,7 @@ window.SITE_CONFIG = {
     linkedin: "https://www.linkedin.com/in/ch-qalb-e-abbas-business-consultant-821784356/",
     x: "https://x.com/CAbbas84704",
     reddit: "",
-    whatsapp: ""   // e.g. https://wa.me/<number> once confirmed
+    whatsapp: ""   // TODO (owner): e.g. https://wa.me/447700900000 (international format, digits only). Also turns on the floating WhatsApp button.
   },
 
   /* Analytics. Paste your Google Analytics 4 Measurement ID (e.g. "G-ABC123XYZ") to turn it on.
@@ -82,7 +82,14 @@ window.SITE_CONFIG = {
     phoneHref: "",
     phoneUSDisplay: "",
     phoneUSHref: "",       // e.g. "tel:+1XXXXXXXXXX"
-    email: "contact@qalbeabbas.com"
+    email: "contact@qalbeabbas.com",
+    // Shown in the footer and on /contact. Real booking hours (api/_catalog.json → availability).
+    hours: "Consultations Mon–Fri, 10:00–18:00 (UK time)",
+    // TODO (owner): fill these in. Empty values are simply not shown — never put placeholder text here.
+    legalName: "",         // e.g. "Qalb-E-Abbas Ltd"
+    companyNumber: "",     // Companies House number
+    registeredOffice: "",  // full registered office address
+    tradingAddress: ""     // only if different from the registered office
   },
 
   /* Main navigation (same data drives desktop nav and the mobile drawer). */

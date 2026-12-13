@@ -1,7 +1,7 @@
 // Writes the social profile links from assets/js/site-config.js (social: { … }) straight into
 // every page's <a data-social="…"> buttons, so the HTML has the real links even before JavaScript
 // runs (search engines and link checkers no longer see href="#"). Buttons whose profile is empty
-// are marked hidden. site.js still does the same at runtime, so changing site-config.js alone works;
+// are marked hidden and get no href (never a dead "#" link). site.js still does the same at runtime, so changing site-config.js alone works;
 // re-run this (part of `npm run site:build`) to update the HTML as well.
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -23,7 +23,7 @@ for (const f of readdirSync(SITE).filter((n) => n.endsWith(".html"))) {
     links++;
     let t = tag.replace(/\s(?:href|target|rel)="[^"]*"/g, "").replace(/\shidden(?=[\s>])/g, "");
     const url = social[key];
-    const add = url ? ` href="${esc(url)}" target="_blank" rel="noopener noreferrer"` : ` href="#" hidden`;
+    const add = url ? ` href="${esc(url)}" target="_blank" rel="noopener noreferrer"` : ` hidden`;
     return t.replace(/>$/, add + ">");
   });
   if (out !== html) { writeFileSync(p, out); pages++; }

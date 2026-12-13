@@ -254,17 +254,17 @@
   "privacy": {
     "title": "Privacy Policy: How We Protect Your Data | Qalb-E-Abbas",
     "description": "How Qalb-E-Abbas collects, uses, stores and protects your personal information, your rights under UK GDPR, and how to contact us about your data.",
-    "priority": "0.3"
+    "noindex": true
   },
   "terms": {
     "title": "Terms and Conditions of Service | Qalb-E-Abbas",
     "description": "The terms and conditions for using the Qalb-E-Abbas website and services, including bookings, payments, consultations, refunds and your responsibilities.",
-    "priority": "0.3"
+    "noindex": true
   },
   "disclaimer": {
     "title": "Website Disclaimer: Information & Advice | Qalb-E-Abbas",
     "description": "Important information about the content on the Qalb-E-Abbas website: general guidance only, not legal, tax or financial advice, and how to get advice for you.",
-    "priority": "0.3"
+    "noindex": true
   },
   "china-sourcing": {
     "title": "Product Sourcing from China | Suppliers, QC & Shipping",

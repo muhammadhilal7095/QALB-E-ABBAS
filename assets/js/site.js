@@ -518,7 +518,7 @@
         return '<li><a href="' + esc(resolveLink(l[1])) + '">' + esc(l[0]) + "</a></li>";
       }).join("");
     }
-    var socials = Object.keys(SOCIAL_LABELS).map(function (k) {
+    var socials = Object.keys(SOCIAL_LABELS).filter(function (k) { return !!CFG.social[k]; }).map(function (k) {
       return '<li><a class="social social--' + k + '" data-social="' + k + '" href="#">' + icon(k) +
         '<span class="sr-only">' + SOCIAL_LABELS[k] + "</span></a></li>";
     }).join("");
@@ -532,7 +532,13 @@
       '<a class="footer__logo fm-logo" href="' + esc(CFG.links.home) + '"><img src="' + esc(CFG.brand.logoOnDark || CFG.brand.logo) + '" alt="' + esc(CFG.brand.logoAlt) + '" title="Qalb-E-Abbas" width="720" height="147" loading="lazy"></a>' +
       '<p class="fm-tag">E-commerce, business and learning, done properly.</p>' +
       '<nav aria-label="Footer"><ul class="fm-nav">' + nav.map(function (l) { return '<li><a href="' + esc(l[1]) + '">' + esc(l[0]) + "</a></li>"; }).join("") + "</ul></nav>" +
-      '<p class="fm-contact"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a><span aria-hidden="true">·</span><span>' + esc(c.location) + "</span></p>" +
+      '<p class="fm-contact"><a href="mailto:' + esc(c.email) + '">' + esc(c.email) + "</a>" +
+        (c.phoneDisplay && c.phoneHref ? '<span aria-hidden="true">·</span><a href="' + esc(c.phoneHref) + '">' + esc(c.phoneDisplay) + "</a>" : "") +
+        '<span aria-hidden="true">·</span><span>' + esc(c.tradingAddress || c.location) + "</span>" +
+        (c.hours ? '<span aria-hidden="true">·</span><span>' + esc(c.hours) + "</span>" : "") + "</p>" +
+      (c.legalName || c.companyNumber || c.registeredOffice ? '<p class="fm-company">' +
+        [c.legalName ? esc(c.legalName) : "", c.companyNumber ? "Company number " + esc(c.companyNumber) : "",
+         c.registeredOffice ? "Registered office: " + esc(c.registeredOffice) : ""].filter(Boolean).join(" · ") + "</p>" : "") +
       '<div class="fm-social" data-social-group><ul class="social-list">' + socials + "</ul></div>" +
       '<div class="fm-bottom"><p>&copy; <span>' + year + "</span> " + esc(CFG.brand.name) + "</p>" +
       '<ul class="fm-legal">' + linkList(f.legal) +
@@ -565,6 +571,30 @@
     });
   }
 
+  /* ---------- Floating WhatsApp button (only when social.whatsapp is set) --- */
+  function initWhatsApp() {
+    var url = CFG.social && CFG.social.whatsapp;
+    if (!url || !/^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(url) || document.querySelector(".wa-float")) return;
+    var a = document.createElement("a");
+    a.className = "wa-float"; a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.setAttribute("aria-label", "Chat with Qalb-E-Abbas on WhatsApp (opens in a new tab)");
+    a.innerHTML = icon("whatsapp");
+    document.body.appendChild(a);
+  }
+
+  /* ---------- /contact: phone, WhatsApp and address once set in site-config -- */
+  function initContactDetails() {
+    var ul = document.querySelector("[data-contact-details]"); if (!ul) return;
+    var c = CFG.contact || {}, wa = CFG.social && CFG.social.whatsapp, rows = [];
+    if (c.phoneDisplay && c.phoneHref) rows.push(["phone", '<a href="' + esc(c.phoneHref) + '">' + esc(c.phoneDisplay) + "</a>"]);
+    if (wa) rows.push(["whatsapp", '<a href="' + esc(wa) + '" target="_blank" rel="noopener noreferrer">Chat on WhatsApp</a>']);
+    if (c.tradingAddress || c.registeredOffice) rows.push(["map-pin", "<span>" + esc(c.tradingAddress || c.registeredOffice) + "</span>"]);
+    if (c.registeredOffice && c.tradingAddress) rows.push(["building", "<span>Registered office: " + esc(c.registeredOffice) + "</span>"]);
+    if (c.legalName || c.companyNumber) rows.push(["file-check", "<span>" + esc([c.legalName, c.companyNumber ? "Company number " + c.companyNumber : ""].filter(Boolean).join(" · ")) + "</span>"]);
+    if (c.tradingAddress || c.registeredOffice) { var loc = ul.querySelector("li:nth-child(2)"); if (loc) loc.remove(); }
+    ul.insertAdjacentHTML("beforeend", rows.map(function (r) { return "<li>" + icon(r[0]) + r[1] + "</li>"; }).join(""));
+  }
+
   /* ---------- Links: data-link / data-social / placeholders --------------- */
   function hydrateLinks(root) {
     (root || document).querySelectorAll("[data-link]").forEach(function (a) {
@@ -583,7 +613,7 @@
         else a.querySelector(".sr-only").textContent = name + " (opens in a new tab)";
       } else {
         // No link configured yet (assets/js/site-config.js → social): hide the button rather than show a dead link.
-        a.href = "#";
+        a.removeAttribute("href");
         var hideEl = a.parentElement && a.parentElement.tagName === "LI" ? a.parentElement : a;
         hideEl.hidden = true;
         hideEl.style.display = "none";
@@ -881,6 +911,8 @@
   if (fm) renderFooter(fm);
   hydrateLinks();
   initPillMarquee();
+  initWhatsApp();
+  initContactDetails();
   initMega();
   initDrawer();
   initStickyHeader();

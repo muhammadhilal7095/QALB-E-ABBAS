@@ -7805,3 +7805,18 @@ html.se-noscroll { overflow: hidden; }
 /* Hero kicker is a <p> above the H1 (kept out of the heading so the H1 is only the page title). */
 p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.2; }
 .legal-updated { color: var(--muted, #5b6475); font-size: .95rem; }
+
+/* Floating WhatsApp button (bottom-left, so it never covers the chat launcher on the right). Shown only when a WhatsApp link is set. */
+.wa-float {
+  position: fixed; left: max(20px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 190;
+  display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%;
+  background: #1FAF5A; color: #fff; box-shadow: 0 10px 24px rgba(10, 30, 20, .28); transition: transform .15s, background .15s;
+}
+.wa-float:hover { background: #17964C; transform: translateY(-2px); }
+.wa-float:focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 6px #1FAF5A; }
+.wa-float .icon { width: 28px; height: 28px; }
+.fm-company { margin: 10px 0 0; text-align: center; font-size: .8rem; color: rgba(255, 255, 255, .6); }
+.cs-details { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.cs-details li { display: flex; gap: 10px; align-items: flex-start; }
+.cs-details .icon { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--accent); }
+@media print { .wa-float { display: none; } }

@@ -427,7 +427,7 @@
   // Switched off and taken out of the Indicators menu: fvg, pd, eq, lv, ema, st, vol (their code stays, unused).
   var IND_KEY = "qaGbInd2", IND = { ms: true, ob: true, obv: true, fvg: false, table: true, swl: true, pd: false, eq: false, lv: false, ema: false, st: false, vol: false, fvp: true };
   var IND_LIST = [["ms", "Buy and Sell: market structure (BOS / CHoCH)"], ["ob", "Buy and Sell: order blocks + ▲ BUY / ▼ SELL"], ["obv", "Buy and Sell: buy / sell volume in order blocks"],
-    ["table", "Buy and Sell: trend table + pattern"], ["swl", "Buy and Sell: swing points (HH / HL / LH / LL)"], ["fvp", "FVG Indicator"]];
+    ["table", "Buy and Sell: trend table"], ["swl", "Buy and Sell: swing points (HH / HL / LH / LL)"], ["fvp", "FVG Indicator"]];
   try { var saved = JSON.parse(localStorage.getItem(IND_KEY) || "null"); if (saved) IND_LIST.forEach(function (x) { if (typeof saved[x[0]] === "boolean") IND[x[0]] = saved[x[0]]; }); } catch (e) {}
   try { S.type = localStorage.getItem("qaGbType") || "candles"; } catch (e) {}
   var TFS = [["1", "1m"], ["5", "5m"], ["15", "15m"], ["30", "30m"], ["60", "1h"], ["240", "4h"], ["D", "1D"]];
@@ -541,8 +541,8 @@
       var t = S.mtf ? trendOf(S.mtf[r[1]]) : 0;
       return "<tr><th>" + r[0] + "</th><td class=\"" + (t > 0 ? "is-up" : t < 0 ? "is-dn" : "") + "\">" + (t > 0 ? "BULLISH" : t < 0 ? "BEARISH" : "—") + "</td></tr>";
     }).join("");
-    var pat = A.pat ? "<tr><td colspan=\"2\" class=\"" + (A.pat[1] === true ? "is-up" : A.pat[1] === false ? "is-dn" : "") + "\">" + A.pat[0] + "</td></tr>" : "<tr><td colspan=\"2\">None</td></tr>";
-    table.innerHTML = "<table><tbody>" + rows + "<tr><th colspan=\"2\" class=\"gb-tab__h\">Detected pattern</th></tr>" + pat + "</tbody></table>";
+    // var pat = A.pat ? "<tr><td colspan=\"2\" class=\"" + (A.pat[1] === true ? "is-up" : A.pat[1] === false ? "is-dn" : "") + "\">" + A.pat[0] + "</td></tr>" : "<tr><td colspan=\"2\">None</td></tr>";
+    table.innerHTML = "<table><tbody>" + rows + "</tbody></table>";   // the "Detected pattern" rows are hidden
     gb.querySelector("[data-gb-src]").textContent = j.src;
   }
   // TradingView-style legend: market, O H L C, EMA 9, Supertrend, volume (follows the crosshair).

@@ -758,7 +758,7 @@
               "price": 180,
               "unit": "per year",
               "fixedQty": true,
-              "note": "Without VAT · just £18.33/month"
+              "note": "Without VAT · just £15/month"
             }
           ]
         }
@@ -1218,7 +1218,7 @@
   },
   "quarterContent": {
     "Q1": "January–March: New-year demand, spring launches and fresh trends.",
-    "Q2": "April–June: Summer, outdoor and Prime Day–ready products.",
+    "Q2": "April–June: Summer, outdoor and mid-year sale products.",
     "Q3": "July–September: Back-to-school and early holiday stock planning.",
     "Q4": "October–December: Black Friday, Cyber Monday and gift products."
   },
@@ -1407,17 +1407,17 @@
       },
       {
         "code": "NH",
-        "name": "New hampshire",
+        "name": "New Hampshire",
         "fee": 100
       },
       {
         "code": "NJ",
-        "name": "New jersey",
+        "name": "New Jersey",
         "fee": 125
       },
       {
         "code": "NM",
-        "name": "New mexico",
+        "name": "New Mexico",
         "fee": 50,
         "note": "No annual report is required in New Mexico."
       },
@@ -1429,12 +1429,12 @@
       },
       {
         "code": "NC",
-        "name": "North carolina",
+        "name": "North Carolina",
         "fee": 125
       },
       {
         "code": "ND",
-        "name": "North dakota",
+        "name": "North Dakota",
         "fee": 135
       },
       {
@@ -1459,17 +1459,17 @@
       },
       {
         "code": "RI",
-        "name": "Rhode island",
+        "name": "Rhode Island",
         "fee": 150
       },
       {
         "code": "SC",
-        "name": "South carolina",
+        "name": "South Carolina",
         "fee": 110
       },
       {
         "code": "SD",
-        "name": "South dakota",
+        "name": "South Dakota",
         "fee": 150
       },
       {
@@ -1505,7 +1505,7 @@
       },
       {
         "code": "WV",
-        "name": "West virginia",
+        "name": "West Virginia",
         "fee": 100
       },
       {

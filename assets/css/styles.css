@@ -7801,3 +7801,7 @@ html.se-noscroll { overflow: hidden; }
 .ymyl__links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 10px; padding: 0; list-style: none; }
 .ymyl__links a, .ymyl__more a { color: #1F55E0; font-weight: 600; }
 .ymyl__more { margin: 0 !important; font-size: .84rem; color: #64748B; }
+
+/* Hero kicker is a <p> above the H1 (kept out of the heading so the H1 is only the page title). */
+p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.2; }
+.legal-updated { color: var(--muted, #5b6475); font-size: .95rem; }

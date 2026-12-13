@@ -30,12 +30,12 @@
     "priority": "0.8"
   },
   "company-formation": {
-    "title": "Company Formation: UK, USA, UAE & Malta | Qalb-E-Abbas",
+    "title": "Company Formation: UK, US, UAE, Malta & Pakistan | Qalb-E-Abbas",
     "description": "Register your company in the UK, USA, UAE, Malta or Pakistan. We handle the paperwork, registered address, bank account help and the first compliance steps.",
     "priority": "0.8"
   },
   "tax-filing": {
-    "title": "Tax Filing & Compliance: UK, USA, Pakistan | Qalb-E-Abbas",
+    "title": "Tax Filing in the UK, USA, Malta & Pakistan | Qalb-E-Abbas",
     "description": "Tax returns, VAT and company compliance in the UK, USA, Malta and Pakistan. We prepare and file on time so you stay compliant and avoid late penalties.",
     "priority": "0.8"
   },
@@ -50,7 +50,7 @@
     "priority": "0.8"
   },
   "web-development": {
-    "title": "Web Development: Websites, Shopify & Apps | Qalb-E-Abbas",
+    "title": "Web, Shopify, CRM & App Development | Qalb-E-Abbas",
     "description": "Websites, Shopify stores, CRMs and mobile apps built to load fast and convert. We design, build and support the systems behind your growing business.",
     "priority": "0.8"
   },
@@ -212,7 +212,7 @@
   "assessment": {
     "title": "Free E-commerce & Business Assessment | Qalb-E-Abbas",
     "description": "Take a free 2–10 minute assessment for Amazon, eBay, TikTok Shop, Shopify, company formation, tax or marketing and get an instant, personalised result.",
-    "priority": "0.7"
+    "noindex": true
   },
   "blog": {
     "title": "E-commerce, Amazon & Company Formation Blog | Qalb-E-Abbas",
@@ -254,17 +254,17 @@
   "privacy": {
     "title": "Privacy Policy: How We Protect Your Data | Qalb-E-Abbas",
     "description": "How Qalb-E-Abbas collects, uses, stores and protects your personal information, your rights under UK GDPR, and how to contact us about your data.",
-    "noindex": true
+    "priority": "0.3"
   },
   "terms": {
     "title": "Terms and Conditions of Service | Qalb-E-Abbas",
     "description": "The terms and conditions for using the Qalb-E-Abbas website and services, including bookings, payments, consultations, refunds and your responsibilities.",
-    "noindex": true
+    "priority": "0.3"
   },
   "disclaimer": {
     "title": "Website Disclaimer: Information & Advice | Qalb-E-Abbas",
     "description": "Important information about the content on the Qalb-E-Abbas website: general guidance only, not legal, tax or financial advice, and how to get advice for you.",
-    "noindex": true
+    "priority": "0.3"
   },
   "china-sourcing": {
     "title": "Product Sourcing from China | Suppliers, QC & Shipping",

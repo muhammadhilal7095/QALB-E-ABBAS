@@ -122,6 +122,9 @@
   }
 
   /* ---------- Header ----------------------------------------------------- */
+  function featIcon(h) {
+    return h.logo ? '<img src="' + esc(h.logo) + '" alt="" width="56" height="56" decoding="async">' : icon(h.icon);
+  }
   function navLinkHTML(item, file, extraClass) {
     var active = item.match.indexOf(file) !== -1;
     var attrs = '" href="' + esc(resolveLink(item.link)) + '"' + (active ? ' aria-current="page"' : "");
@@ -129,13 +132,13 @@
     if (h && extraClass === "nav__link") {
       // Featured link (Qalb-E-Abbas University): pill with icon + tag.
       return '<a class="nav__link nav__link--feature' + (active ? " is-active" : "") + attrs + ' aria-label="' + esc(item.label) + '" title="' + esc(item.label) + '">' +
-        '<span class="nav__feat-icon">' + icon(h.icon) + "</span>" +
+        '<span class="nav__feat-icon' + (h.logo ? " has-logo" : "") + '">' + featIcon(h) + "</span>" +
         "<span>" + esc(item.short || item.label) + "</span>" +
         (h.tag ? '<span class="nav__tag">' + esc(h.tag) + "</span>" : "") + "</a>";
     }
     if (h && extraClass === "drawer__link") {
       return '<a class="drawer__link drawer__link--feature' + (active ? " is-active" : "") + attrs + ">" +
-        '<span class="drawer__feat-icon">' + icon(h.icon) + "</span>" +
+        '<span class="drawer__feat-icon' + (h.logo ? " has-logo" : "") + '">' + featIcon(h) + "</span>" +
         '<span class="drawer__feat-text"><b>' + esc(item.label) + "</b>" + (h.sub ? "<small>" + esc(h.sub) + "</small>" : "") + "</span>" +
         icon("arrow-right", "drawer__feat-go") + "</a>";
     }
@@ -168,7 +171,7 @@
         '<li>' + icon("clock") + "<span>Consultations Mon–Fri</span></li>" +
       "</ul>" +
       '<div class="topbar__links">' +
-        (uni ? '<a class="topbar__uni" href="' + esc(resolveLink(uni.link)) + '">' + icon("graduation") + "<span><b>" + esc(uni.label) + "</b>: " + esc(uni.highlight.promo || uni.highlight.sub) + "</span>" + icon("arrow-right", "topbar__go") + "</a>" : "") +
+        (uni ? '<a class="topbar__uni" href="' + esc(resolveLink(uni.link)) + '">' + (uni.highlight.logo ? '<span class="topbar__uni-logo">' + featIcon(uni.highlight) + "</span>" : icon("graduation")) + "<span><b>" + esc(uni.label) + "</b>: " + esc(uni.highlight.promo || uni.highlight.sub) + "</span>" + icon("arrow-right", "topbar__go") + "</a>" : "") +
         '<a class="topbar__link" href="' + esc(assessmentLink()) + '">' + icon("check-circle") + "Free assessment</a>" +
       "</div>" +
     "</div></div>";
@@ -223,6 +226,14 @@
       '<img src="' + esc(CFG.brand.logo) + '" alt="' + esc(CFG.brand.logoAlt) + '" title="Qalb-E-Abbas" width="720" height="147" decoding="async"></a>';
   }
 
+  // University crest next to the main logo (links to the University page).
+  function uniLogoHTML() {
+    var uni = CFG.nav.filter(function (n) { return n.highlight && n.highlight.logo; })[0];
+    if (!uni) return "";
+    return '<a class="header__uni" href="' + esc(resolveLink(uni.link)) + '" aria-label="' + esc(uni.label) + '" title="' + esc(uni.label) + '">' +
+      '<img src="' + esc(uni.highlight.logo) + '" alt="" width="56" height="56" decoding="async"></a>';
+  }
+
   function renderHeader(mount) {
     var file = currentFile();
     var items = CFG.nav.map(function (item) {
@@ -248,7 +259,7 @@
     mount.outerHTML =
       topbarHTML() + '<header class="site-header" id="site-header">' +
       '<div class="container header__bar">' +
-      logoHTML("header__logo") +
+      '<div class="header__brand">' + logoHTML("header__logo") + uniLogoHTML() + "</div>" +
       '<nav class="header__nav" aria-label="Main"><ul class="nav__list">' + items + "</ul></nav>" +
       '<div class="header__actions">' +
       '<a class="header__cart" href="/cart" aria-label="Your cart" data-cart-link>' + icon("cart") + '<span class="header__cart-count" data-cart-count hidden></span></a>' +

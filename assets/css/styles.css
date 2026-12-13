@@ -3643,7 +3643,7 @@ main > :is(.section, .svc-sec, .svc-cat):last-child { padding-bottom: var(--sect
 .topbar__uni:hover .topbar__go { transform: translateX(3px); }
 .topbar__link { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .topbar__link .icon { width: 15px; height: 15px; color: var(--accent); }
-.topbar__uni span { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar__uni > span:not(.topbar__uni-logo) { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar__link { white-space: nowrap; }
 @media (max-width: 1239px) { .topbar__uni span { max-width: 330px; } }
 @media (max-width: 1339px) { .topbar__info li:nth-child(3) { display: none; } }
@@ -7659,3 +7659,16 @@ html.se-noscroll { overflow: hidden; }
 .se-gf__tabs button[aria-pressed="true"] { background: #FACC15; border-color: #FACC15; color: #0B1424; }
 .se-gf-sec.is-loading .se-gf__wrap { opacity: .55; transition: opacity .2s; }
 @media (max-width: 599px) { .se-gf__tabs { justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .se-gf__tabs button { flex: none; } }
+
+/* University logo in the featured nav pill / drawer link */
+.nav__feat-icon.has-logo, .drawer__feat-icon.has-logo { background: #fff; box-shadow: 0 0 0 1px rgba(15, 35, 75, .14); overflow: hidden; }
+.nav__feat-icon.has-logo img, .drawer__feat-icon.has-logo img { width: 84%; height: 84%; object-fit: contain; display: block; }
+.topbar__uni-logo { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: #fff; overflow: hidden; }
+.topbar__uni-logo img { width: 84%; height: 84%; object-fit: contain; display: block; }
+/* Main logo + University crest side by side */
+.header__brand { display: flex; align-items: center; gap: 12px; flex: none; min-width: 0; }
+.header__uni { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding-left: 12px; box-sizing: content-box; border-left: 1px solid var(--line, #e3e8f0); transition: transform .2s; }
+.header__uni img { width: 40px; height: 40px; object-fit: contain; display: block; }
+.header__uni:hover { transform: translateY(-1px); }
+@media (max-width: 1199px) { .header__brand { gap: 10px; } .header__uni, .header__uni img { width: 34px; height: 34px; } .header__uni { padding-left: 10px; } }
+@media (max-width: 359px) { .header__uni { display: none; } }

@@ -441,7 +441,9 @@
     ruler: '<path d="M3 15L15 3l4 4L7 19z"/><path d="M7 11l2 2M10 8l2 2M13 5l2 2"/>',
     trash: '<path d="M4 6h14M9 6V4h4v2M6 6l1 13h8l1-13"/>',
     ind: '<path d="M3 18h16M5 14l4-5 3 3 5-7"/>',
-    cam: '<path d="M4 7h3l2-2h4l2 2h3v11H4z"/><circle cx="11" cy="12" r="3"/>'
+    cam: '<path d="M4 7h3l2-2h4l2 2h3v11H4z"/><circle cx="11" cy="12" r="3"/>',
+    full: '<path d="M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5"/>',
+    exit: '<path d="M8 3v5H3M19 8h-5V3M14 19v-5h5M3 14h5v5"/>'
   };
   function svg(n) { return '<svg viewBox="0 0 22 22" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[n] + "</svg>"; }
   var top = document.createElement("div"); top.className = "se-gb__top";
@@ -456,7 +458,8 @@
     '<div class="se-gb__ind"><button type="button" data-gb-indbtn aria-expanded="false">' + svg("ind") + "<span>Indicators</span></button>" +
       '<div class="se-gb__menu" data-gb-menu hidden>' + IND_LIST.map(function (x) { return '<label><input type="checkbox" data-gb-ind="' + x[0] + '"> ' + x[1] + "</label>"; }).join("") + "</div></div>" +
     '<span class="se-gb__fill"></span>' +
-    '<button type="button" class="se-gb__cam" data-gb-cam title="Save a picture of the chart" aria-label="Save a picture of the chart">' + svg("cam") + "</button>";
+    '<button type="button" class="se-gb__cam" data-gb-cam title="Save a picture of the chart" aria-label="Save a picture of the chart">' + svg("cam") + "</button>" +
+    '<button type="button" data-gb-full title="Full screen" aria-label="Full screen">' + svg("full") + "<span>Full screen</span></button>";
   var side = document.createElement("div"); side.className = "se-gb__side"; side.setAttribute("role", "toolbar"); side.setAttribute("aria-label", "Drawing tools");
   side.innerHTML = [["cursor", "cursor", "Cross"], ["line", "line2", "Trend line"], ["hline", "hline", "Horizontal line"], ["rect", "rect", "Box"], ["text", "text", "Text"], ["ruler", "ruler", "Measure"]].map(function (t) {
     return '<button type="button" data-gb-tool="' + t[0] + '" title="' + t[2] + '" aria-label="' + t[2] + '">' + svg(t[1]) + "</button>";
@@ -564,13 +567,13 @@
         if (sym !== S.sym || iv !== S.iv) return;
         if (!j.ok) { S.ok = false; say(j.error || "Prices could not be loaded."); if (fit) noData(j); return; }
         if (mtf && j.mtf) S.mtfAt = Date.now();
-        S.ok = true; say(""); render(j, fit);
+        S.ok = true; say(""); if (gb.hidden) show("gb", false); render(j, fit);
       })
       .catch(function (e) { if (window.console) console.error("Gold Bank chart:", e); if (fit) say("Prices could not be loaded. Please check your internet."); })
       .then(function () { S.busy = false; });
   }
   // No data for this market: the first time, quietly show the TradingView chart instead.
-  function noData() { if (!S.userPicked) show("tv", false); }
+  function noData() { show("tv", false); }
   function markTf() { Array.prototype.forEach.call(gb.querySelectorAll("[data-gb-tf]"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-gb-tf") === S.iv ? "true" : "false"); }); }
   function follow() {
     var sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD", iv = tv.getAttribute("data-interval") || "15";
@@ -614,6 +617,13 @@
     else if (b.hasAttribute("data-gb-clear")) {
       if (D.items.length && window.confirm("Remove all your drawings on this market?")) { D.items = []; dSave(); }
       D.temp = null; D.first = null; if (S.dr) S.dr.update();
+    } else if (b.hasAttribute("data-gb-full")) {
+      var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else if (pro.classList.contains("is-full")) setFull(false);
+      else if (pro.requestFullscreen) pro.requestFullscreen().catch(function () { setFull(true); });
+      else if (pro.webkitRequestFullscreen) pro.webkitRequestFullscreen();
+      else setFull(true);
     } else if (b.hasAttribute("data-gb-cam") && S.chart) {
       var cv = S.chart.takeScreenshot(), a = document.createElement("a");
       a.download = "gold-bank-" + S.sym.replace(/[^A-Z0-9]+/gi, "-").toLowerCase() + "-" + (TF[S.iv] || S.iv) + ".png";
@@ -630,12 +640,28 @@
     var m = gb.querySelector("[data-gb-menu]");
     if (m && !m.hidden && !e.target.closest(".se-gb__ind") && !e.target.closest("[data-gb-menu]")) { m.hidden = true; gb.querySelector("[data-gb-indbtn]").setAttribute("aria-expanded", "false"); }
   });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && (D.first || D.temp || D.tool !== "cursor")) { setTool("cursor"); } });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && pro.classList.contains("is-full") && !document.fullscreenElement) setFull(false);
+    if (e.key === "Escape" && (D.first || D.temp || D.tool !== "cursor")) { setTool("cursor"); }
+  });
+  // Phones without the Fullscreen API: move the chart box to the top of the page (outside boxes that would trap it) and back.
+  var holder = null;
+  function setFull(on) {
+    if (on && !holder) { holder = document.createComment("gold-bank-chart"); pro.parentNode.insertBefore(holder, pro); document.body.appendChild(pro); }
+    if (!on && holder) { holder.parentNode.insertBefore(pro, holder); holder.remove(); holder = null; }
+    pro.classList.toggle("is-full", on); document.documentElement.classList.toggle("se-noscroll", on); fullBtn(on);
+  }
+  function fullBtn(on) {
+    var b = gb.querySelector("[data-gb-full]"); if (!b) return;
+    b.innerHTML = svg(on ? "exit" : "full") + "<span>" + (on ? "Exit full screen" : "Full screen") + "</span>";
+    b.setAttribute("aria-label", on ? "Exit full screen" : "Full screen"); b.title = on ? "Exit full screen" : "Full screen";
+  }
+  ["fullscreenchange", "webkitfullscreenchange"].forEach(function (ev) {
+    document.addEventListener(ev, function () { fullBtn(!!(document.fullscreenElement || document.webkitFullscreenElement) || pro.classList.contains("is-full")); });
+  });
 
   new MutationObserver(follow).observe(tv, { attributes: true, attributeFilter: ["data-symbol", "data-interval"] });
-  var pref = null; try { pref = localStorage.getItem(PREF); } catch (e) {}
-  if (pref) S.userPicked = true;
   S.sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD"; S.iv = tv.getAttribute("data-interval") || "15";
   markTf(); dLoad(); setTool("cursor"); applyInd();
-  show(pref === "tv" ? "tv" : "gb", false);
+  show("gb", false);
 })();

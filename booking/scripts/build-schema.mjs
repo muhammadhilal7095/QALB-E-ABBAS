@@ -73,7 +73,9 @@ for (const file of readdirSync(SITE).filter((f) => f.endsWith(".html") && !f.sta
   }
 
   // FAQs: <details><summary>Question</summary><div>Answer</div></details>
-  const faqs = [...html.matchAll(/<details[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>\s*<div[^>]*>([\s\S]*?)<\/div>\s*<\/details>/g)]
+  // Only real FAQ sections (<div class="faq…">), so other <details> panels on a page are never listed as FAQs.
+  const faqHtml = [...html.matchAll(/<div class="faq(?:-cols)?"[\s\S]*?<\/section>/g)].map((m) => m[0]).join("\n");
+  const faqs = [...faqHtml.matchAll(/<details[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>\s*<div[^>]*>([\s\S]*?)<\/div>\s*<\/details>/g)]
     .map((m) => ({ q: decode(m[1]), a: decode(m[2]) })).filter((x) => x.q && x.a);
   if (faqs.length) {
     graph.push({ "@type": "FAQPage", mainEntity: faqs.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) });
@@ -103,6 +105,25 @@ for (const file of readdirSync(SITE).filter((f) => f.endsWith(".html") && !f.sta
       publisher: { "@id": ORG_ID },
       ...(primaryImage ? { image: primaryImage.url } : {}), inLanguage: "en-GB",
     });
+  }
+
+  // Team page: a Person for the founder and each team member (taken from the cards on the page).
+  // Only real profile links go in sameAs: the founder's LinkedIn from site-config (social.linkedin).
+  // TODO (owner): add each team member's LinkedIn URL to their card to include it here.
+  if (file === "team.html") {
+    const founder = html.match(/<article class="founder" id="([^"]+)">[\s\S]*?<img src="([^"]+)"[\s\S]*?class="founder__name">([^<]+)</);
+    if (founder) {
+      const li = (cfg.match(/linkedin:\s*"(https:\/\/[^"]+)"/) || [])[1];
+      graph.push({ "@type": "Person", "@id": `${url}#${founder[1]}`, name: decode(founder[3]), jobTitle: "Founder & CEO", image: `${SITE_URL}/${founder[2]}`, worksFor: { "@id": ORG_ID }, ...(li ? { sameAs: [li] } : {}) });
+    }
+    for (const m of html.matchAll(/<article class="tm3" id="([^"]+)"[\s\S]*?<\/article>/g)) {
+      const a = m[0];
+      const name = (a.match(/class="tm3__name"[^>]*>([^<]+)/) || [])[1], role = (a.match(/class="tm3__role"[^>]*>([^<]+)/) || [])[1];
+      const img = (a.match(/<img[^>]+src="([^"]+)"/) || [])[1];
+      if (!name) continue;
+      const links = [...a.matchAll(/href="(https:\/\/(?:www\.)?linkedin\.com\/[^"]+)"/g)].map((x) => x[1]);
+      graph.push({ "@type": "Person", "@id": `${url}#${m[1]}`, name: decode(name), ...(role ? { jobTitle: decode(role) } : {}), ...(img ? { image: `${SITE_URL}/${img}` } : {}), worksFor: { "@id": ORG_ID }, ...(links.length ? { sameAs: links } : {}) });
+    }
   }
 
   graph.push({ "@type": "WebPage", "@id": `${url}#webpage`, url, name: title, description: desc, isPartOf: { "@id": `${SITE_URL}/#website` }, about: { "@id": ORG_ID }, ...(primaryImage ? { primaryImageOfPage: primaryImage } : {}) });

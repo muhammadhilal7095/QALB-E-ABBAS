@@ -29,6 +29,7 @@ const LASTMOD_FILE = join(HERE, "seo-lastmod.json");
 const lastmod = existsSync(LASTMOD_FILE) ? JSON.parse(readFileSync(LASTMOD_FILE, "utf8")) : {};
 const site = data._site || {};
 const sitemap = [];
+const blogPages = [];
 const warnings = [];
 
 for (const page of pages) {
@@ -99,9 +100,17 @@ for (const page of pages) {
   writeFileSync(file, html);
   // Photos on the page (not logos/icons), listed in the sitemap so Google Images can index them.
   const images = [...new Set([...main.matchAll(/<img[^>]+src="(assets\/img\/[^"]+\.(?:jpe?g|png|webp))"/g)].map((m) => `${SITE_URL}/${m[1]}`))];
-  const hash = createHash("sha1").update(main.replace(/\?v=\d+/g, "").replace(/\.(webp|jpe?g)/g, "")).digest("hex").slice(0, 12);
-  if (!lastmod[page] || lastmod[page].hash !== hash) lastmod[page] = { hash, date: today };
-  if (!seo.noindex) sitemap.push({ url, priority: seo.priority || "0.5", images, date: lastmod[page].date });
+  // Hash only what a visitor reads (text, links, image alt text), so asset versions (?v=…), markup tweaks
+  // and build-time attributes never move the date. v2 = this text-only hash; older entries keep their date.
+  const visible = main.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/g, " ")
+    .replace(/<(?:a|img)\b[^>]*?(?:href|alt)="([^"]*)"[^>]*>/g, " $1 ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const hash = "v2:" + createHash("sha1").update(visible).digest("hex").slice(0, 12);
+  if (!lastmod[page]) lastmod[page] = { hash, date: today };
+  else if (lastmod[page].hash !== hash) lastmod[page] = { hash, date: String(lastmod[page].hash).startsWith("v2:") ? today : lastmod[page].date };
+  // Blog articles are listed in sitemap-blog.xml (api/sitemap-blog.php), so they are not repeated here.
+  const isArticle = /^(?:blog-.+|beginners-guide)$/.test(page);
+  if (!seo.noindex && isArticle) blogPages.push({ url, date: lastmod[page].date });
+  else if (!seo.noindex) sitemap.push({ url, priority: seo.priority || "0.5", images, date: lastmod[page].date });
 }
 
 sitemap.sort((a, b) => b.priority - a.priority || a.url.localeCompare(b.url));
@@ -111,6 +120,8 @@ writeFileSync(join(SITE, "sitemap.xml"),
     s.images.map((i) => `\n    <image:image><image:loc>${i}</image:loc></image:image>`).join("") +
     (s.images.length ? "\n  " : "") + `</url>`).join("\n") +
   `\n</urlset>\n`);
+// Static blog articles for the blog sitemap (read by api/sitemap-blog.php).
+writeFileSync(join(SITE, "api/_blog-pages.json"), JSON.stringify(blogPages, null, 1) + "\n");
 writeFileSync(LASTMOD_FILE, JSON.stringify(lastmod, null, 1) + "\n");
 writeFileSync(join(SITE, "robots.txt"),
   // Pages like /cart are kept out with "noindex" (not Disallow), so Google can still read that tag.

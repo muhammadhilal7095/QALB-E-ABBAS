@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var LOGO_V = "251c02c7"; // logo version, set by `npm run assets:build`
-  var ASSIST_V = "946f2384"; // website assistant version, set by `npm run assets:build`
+  var ASSIST_V = "09b5e2a3"; // website assistant version, set by `npm run assets:build`
 
   var CFG = window.SITE_CONFIG;
   var DESKTOP_MQ = window.matchMedia("(min-width: 1200px)");
@@ -568,6 +568,11 @@
       copy.setAttribute("aria-hidden", "true"); copy.removeAttribute("aria-label");
       copy.querySelectorAll("a").forEach(function (a) { a.tabIndex = -1; });
       t.appendChild(copy);
+    });
+    // Moving risk-warning bar: the second copy (for a seamless loop) is added here, not in the HTML.
+    document.querySelectorAll(".se-warn__text").forEach(function (p) {
+      var first = p.querySelector("span"); if (!first || p.children.length > 1) return;
+      var copy = first.cloneNode(true); copy.setAttribute("aria-hidden", "true"); p.appendChild(copy);
     });
   }
 

@@ -36,7 +36,7 @@
     var c = chosen();
     if (!c) {
       sumEl.innerHTML = '<p class="cart-muted">Choose a course to see the fee.</p>';
-      totalEl.textContent = "—"; btn.disabled = true; btn.textContent = "Choose a course"; return;
+      totalEl.textContent = "Select a course"; btn.disabled = true; btn.textContent = "Choose a course"; return;
     }
     var price = Number(c.getAttribute("data-price"));
     sumEl.innerHTML = '<p class="en-sum__name">' + c.getAttribute("data-name") + "</p>" +
@@ -48,7 +48,7 @@
 
   function renderGateways() {
     if (!gateways || !gateways.length) {
-      gwEl.innerHTML = '<div class="cart-notice cart-notice--warn"><p>Online payment isn\'t available right now. Please <a href="/contact">contact us</a> to enrol.</p></div>';
+      gwEl.innerHTML = '<div class="cart-notice cart-notice--warn"><p>Online payment isn\'t available right now. Book a short call and we\'ll enrol you.</p><p><a class="btn btn--primary btn--sm" href="/book-consultation?topic=university">Book a call to enrol</a></p></div>';
     } else {
       gwEl.innerHTML = '<div class="cart-options">' + gateways.map(function (g, i) {
         var l = LABEL[g] || [g, ""];

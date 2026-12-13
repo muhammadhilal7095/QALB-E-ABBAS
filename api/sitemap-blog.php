@@ -13,10 +13,11 @@ foreach (blog_posts() as $p) {
     if (!empty($p['cover'])) echo "    <image:image><image:loc>" . blog_e(blog_cover_url($p, true)) . "</image:loc></image:image>\n";
     echo "  </url>\n";
 }
-// The written guides that live as pages (/blog-…, /beginners-guide) are listed here too, so the blog sitemap
-// covers every article. They come from sitemap.xml (built by booking/scripts/build-seo.mjs).
-$main = (string)@file_get_contents(QA_ROOT . '/sitemap.xml');
-if (preg_match_all('~<url><loc>(https://[^<]+/(?:blog-[a-z0-9-]+|beginners-guide))</loc>(?:<lastmod>([0-9-]+)</lastmod>)?~', $main, $m, PREG_SET_ORDER)) {
-    foreach ($m as $u) echo "  <url>\n    <loc>" . blog_e($u[1]) . "</loc>\n" . (!empty($u[2]) ? "    <lastmod>" . blog_e($u[2]) . "</lastmod>\n" : '') . "    <priority>0.6</priority>\n  </url>\n";
+// The written guides that live as pages (/blog-…, /beginners-guide) are listed here (and only here), so the
+// blog sitemap covers every article. api/_blog-pages.json is written by booking/scripts/build-seo.mjs.
+$static = json_decode((string)@file_get_contents(__DIR__ . '/_blog-pages.json'), true);
+foreach (is_array($static) ? $static : [] as $u) {
+    if (empty($u['url']) || !preg_match('~^https://~', (string)$u['url'])) continue;
+    echo "  <url>\n    <loc>" . blog_e((string)$u['url']) . "</loc>\n" . (!empty($u['date']) ? "    <lastmod>" . blog_e((string)$u['date']) . "</lastmod>\n" : '') . "    <priority>0.6</priority>\n  </url>\n";
 }
 echo "</urlset>\n";

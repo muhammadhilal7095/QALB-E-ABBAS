@@ -543,7 +543,8 @@
     }).join("");
     // var pat = A.pat ? "<tr><td colspan=\"2\" class=\"" + (A.pat[1] === true ? "is-up" : A.pat[1] === false ? "is-dn" : "") + "\">" + A.pat[0] + "</td></tr>" : "<tr><td colspan=\"2\">None</td></tr>";
     table.innerHTML = "<table><tbody>" + rows + "</tbody></table>";   // the "Detected pattern" rows are hidden
-    gb.querySelector("[data-gb-src]").textContent = j.src;
+    gb.querySelector("[data-gb-src]").textContent = j.src || "";
+    var srcWrap = gb.querySelector("[data-gb-src-wrap]"); if (srcWrap) srcWrap.hidden = !j.src;
   }
   // TradingView-style legend: market, O H L C, EMA 9, Supertrend, volume (follows the crosshair).
   var leg = document.createElement("div"); leg.className = "se-gb__legend"; gb.appendChild(leg);

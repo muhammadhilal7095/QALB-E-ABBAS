@@ -1003,7 +1003,7 @@
             },
             {
               "sku": "course-aliexpo",
-              "name": "Ali Expo seller programme (course)",
+              "name": "AliExpress seller programme (course)",
               "price": 150,
               "note": "24 live classes · 1 hour a day, 5 days a week"
             },
@@ -1045,7 +1045,7 @@
         "minutes": 60,
         "price": 50,
         "currency": "USD",
-        "desc": "Amazon, eBay, TikTok Shop, Walmart, Etsy, Shopify or Ali Expo: plan your e-commerce business in the right order.",
+        "desc": "Amazon, eBay, TikTok Shop, Walmart, Etsy, Shopify or AliExpress: plan your e-commerce business in the right order.",
         "topics": [
           "amazon",
           "ebay",

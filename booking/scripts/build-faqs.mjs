@@ -18,7 +18,7 @@ const END = "<!-- FAQ:END -->";
 const chevron = '<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"></use></svg>';
 
 // Two columns: first half on the left, second half on the right (stacks on phones).
-const item = ([q, a]) => `<details><summary>${esc(q)}${chevron}</summary><div><p>${esc(a)}</p></div></details>`;
+const item = ([q, a]) => `<details><summary><h3 class="faq__q">${esc(q)}</h3>${chevron}</summary><div><p>${esc(a)}</p></div></details>`;
 const list = (faqs) => {
   const half = Math.ceil(faqs.length / 2);
   return `${START}<div class="faq-cols"><div class="faq">${faqs.slice(0, half).map(item).join("")}</div>` +

@@ -18,7 +18,7 @@ Prices are shown on each service page as plain text (no login needed). Examples:
 - [Walmart Marketplace Seller Services & WFS](https://www.qalbeabbas.com/walmart): Walmart Marketplace seller services: application and approval, Listing Quality optimisation, WFS setup, Sponsored Search ads and Buy Box strategy for US sellers.
 - [Etsy Shop Management & Etsy SEO Services](https://www.qalbeabbas.com/etsy): Etsy shop setup, Etsy SEO and tags, listing photos, Etsy Ads and Star Seller support for handmade, vintage and print-on-demand sellers in the UK and US.
 - [Shopify Store Development, SEO & Ads](https://www.qalbeabbas.com/shopify-development): Custom Shopify store development, Shopify SEO, conversion optimisation and Meta, TikTok and Google Ads management to build and grow your own brand.
-- [Ali Expo Dropshipping & Seller Services](https://www.qalbeabbas.com/aliexpo): Ali Expo dropshipping and seller services: product research, supplier checks, Shopify store setup, order automation and Ali Expo seller account setup.
+- [AliExpress Dropshipping & Seller Services](https://www.qalbeabbas.com/aliexpress): AliExpress dropshipping and seller services: product research, supplier checks, Shopify store setup, order automation and AliExpress seller account setup.
 
 ## Company formation, tax and trademarks
 

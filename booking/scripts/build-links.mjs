@@ -68,7 +68,7 @@ for (const file of readdirSync(SITE).filter((f) => f.endsWith(".html") && !f.sta
     continue;
   }
   const same = [...all.entries()].filter(([p, v]) => v.cat === cat && p !== page).map(([p]) => p);
-  const related = [...new Set([...same, ...(EXTRA[cat] || [])])].filter((p) => p !== page).slice(0, 6);
+  const related = [...new Set([...same, ...(EXTRA[cat] || [])])].filter((p) => p !== page).slice(0, 8);
   const src = sources[page.slice(1)] || [];
 
   const rel = related.map((p) => `<li><a href="${p}"><span class="rl__icon">${icon(iconFor(p))}</span><span>${esc(label(p))}</span>${icon("arrow-right")}</a></li>`).join("");

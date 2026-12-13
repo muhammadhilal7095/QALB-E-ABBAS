@@ -355,8 +355,8 @@
     "Most states charge an annual report fee or franchise tax, and you need to renew your registered agent each year. The amount depends on the state. We tell you exactly what applies before you form."
    ],
    [
-    "Can I register a US trademark myself if I live outside the United States?",
-    "No. Under USPTO mandate 37 CFR § 2.11, foreign-domiciled individuals and entities are legally required to be represented by a US-licensed attorney admitted to a state bar. Self-represented foreign applications are automatically rejected."
+    "Do I also need a US trademark for my brand?",
+    "A US LLC does not protect your brand name. A trademark is a separate filing with the USPTO, and it is needed for Amazon Brand Registry in the US. If you live outside the US, it must be filed by a US-licensed attorney. See our US & UK trademark registration service on the Trademark Registration page."
    ]
   ]
  },
@@ -507,8 +507,8 @@
     "No. Trademarks are territorial, so a UK trademark only protects you in the UK and a US trademark only in the US. If you sell in both countries, you need both."
    ],
    [
-    "Do I need a US attorney to file a US trademark?",
-    "Yes, if you live outside the US. USPTO rules require foreign-domiciled applicants to be represented by a US-licensed attorney. Our US service is filed through accredited US attorneys."
+    "Can I register a US trademark myself if I live outside the United States?",
+    "No. Under the USPTO rule 37 CFR § 2.11, applicants and registrants whose domicile is outside the United States must be represented by an attorney licensed to practise law in a US state. Without one, the USPTO requires you to appoint an attorney and the application cannot go ahead. Our US service is filed through accredited US attorneys."
    ],
    [
     "How long does US trademark registration take?",
@@ -1187,7 +1187,7 @@
    ],
    [
     "How long is each programme and what does it cost?",
-    "Every programme is 24 live classes of one hour, five days a week, so about five weeks in total. Course fees: Amazon $650, Shopify $250, Ali Expo $150, and eBay, TikTok Shop, Walmart, Etsy and Digital Marketing (Meta, TikTok & Google Ads) $300 each."
+    "Every programme is 24 live classes of one hour, five days a week, so about five weeks in total. Course fees: Amazon $650, Shopify $250, AliExpress $150, and eBay, TikTok Shop, Walmart, Etsy and Digital Marketing (Meta, TikTok & Google Ads) $300 each."
    ],
    [
     "Which programme should I start with?",
@@ -1530,16 +1530,16 @@
    ]
   ]
  },
- "aliexpo": {
-  "title": "Ali Expo FAQs",
+ "aliexpress": {
+  "title": "AliExpress FAQs",
   "faqs": [
    [
-    "What is Ali Expo dropshipping?",
+    "What is AliExpress dropshipping?",
     "You sell products in your own online store, and when a customer orders, the supplier ships the item directly to your customer. You don't need to buy or store stock upfront."
    ],
    [
-    "Can I sell my own products on Ali Expo?",
-    "Yes. We help you set up your Ali Expo seller account, prepare your documents and list your products."
+    "Can I sell my own products on AliExpress?",
+    "Yes. We help you set up your AliExpress seller account, prepare your documents and list your products."
    ],
    [
     "Which platform is best for a dropshipping store?",
@@ -1570,8 +1570,8 @@
     "We set up clear store policies and show you how to handle returns, refunds and supplier disputes fairly."
    ],
    [
-    "Do you offer an Ali Expo course?",
-    "Yes. Qalb-E-Abbas University runs a live Ali Expo seller programme: 24 live classes, one hour a day, five days a week."
+    "Do you offer an AliExpress course?",
+    "Yes. Qalb-E-Abbas University runs a live AliExpress seller programme: 24 live classes, one hour a day, five days a week."
    ]
   ]
  }

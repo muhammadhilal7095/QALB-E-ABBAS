@@ -8,6 +8,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HUB_CONTENT } from "./hub-content.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SITE = join(HERE, "..", "..");
@@ -41,6 +42,12 @@ const bar = (current) =>
   CATEGORIES.map((c) => `<li><a href="/${c.page}"${c.page === current ? ' aria-current="page"' : ""}><svg class="icon" aria-hidden="true"><use href="#i-${iconOf(c.id)}"></use></svg>${c.label}</a></li>`).join("") +
   "</ul></div>\n    </nav>\n";
 
+// Extra guide content (comparison table / service notes) from hub-content.mjs, after the cards.
+const guide = (id) => {
+  const g = HUB_CONTENT[id]; if (!g) return "";
+  return `\n    <section class="section hub-guide" aria-labelledby="${id}-guide-h">\n      <div class="container">\n        <h2 id="${id}-guide-h" class="section-title">${g.title}</h2>${g.html}\n      </div>\n    </section>`;
+};
+
 let built = 0;
 for (const c of CATEGORIES.filter((x) => !x.own)) {
   const sec = pick(new RegExp(`<section class="svc-sec[^"]*" id="${c.id}"[\\s\\S]*?<\\/section>`), `section #${c.id}`)[0];
@@ -67,7 +74,8 @@ for (const c of CATEGORIES.filter((x) => !x.own)) {
       <div class="container uni-hero__grid">
         <div class="uni-hero__text">
           <ol class="breadcrumb breadcrumb--light" aria-label="Breadcrumb"><li><a href="/">Home</a></li><li><a href="/services">Services</a></li><li aria-current="page">${title}</li></ol>
-          <h1 id="svh-h1" class="uni-hero__title">${title} <span class="uni-hero__hl">${c.hl}</span></h1>
+          <h1 id="svh-h1" class="uni-hero__title">${title}</h1>
+          <p class="uni-hero__hl svh__sub">${c.hl}</p>
           <p class="uni-hero__lead">${intro}</p>
           <div class="uni-hero__actions">
             <a class="btn btn--accent" href="/book-consultation">Book Consultation<svg class="icon btn__arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a><a class="btn btn--glass" href="#${c.id}">See the services</a>
@@ -83,7 +91,7 @@ for (const c of CATEGORIES.filter((x) => !x.own)) {
     </section>
 
 ${bar(c.page)}
-    ${body}${howAndCta}
+    ${body}${guide(c.id)}${howAndCta}
   </main>
 
   <div id="footer-mount"></div>

@@ -84,10 +84,11 @@ window.SITE_CONFIG = {
     phoneUSHref: "",       // e.g. "tel:+1XXXXXXXXXX"
     email: "contact@qalbeabbas.com",
     // Shown in the footer and on /contact. Real booking hours (api/_catalog.json → availability).
-    hours: "Consultations Mon–Fri, 10:00–18:00 (UK time)",
+    hours: "Mon–Fri, 10:00–18:00 UK time",
     // TODO (owner): fill these in. Empty values are simply not shown — never put placeholder text here.
     legalName: "",         // e.g. "Qalb-E-Abbas Ltd"
     companyNumber: "",     // Companies House number
+    registeredIn: "England & Wales", // shown only with a company number; check it matches the Companies House certificate
     registeredOffice: "",  // full registered office address
     tradingAddress: ""     // only if different from the registered office
   },

@@ -7820,3 +7820,4 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 .cs-details li { display: flex; gap: 10px; align-items: flex-start; }
 .cs-details .icon { flex: none; width: 18px; height: 18px; margin-top: 3px; color: var(--accent); }
 @media print { .wa-float { display: none; } }
+.legal-company { padding: 14px 18px; border-left: 3px solid var(--accent); background: rgba(31, 85, 224, .05); border-radius: 6px; line-height: 1.7; }

@@ -914,10 +914,12 @@
       var d = v >= 100 ? 2 : v >= 1 ? 3 : 4;
       return "$" + v.toLocaleString("en-US", { minimumFractionDigits: Math.min(d, 2), maximumFractionDigits: d });
     };
-    var row = function (r) {
+    var card = function (r) {   // one box per month
       var p = r.m.split("-"), cls = r.pct > 0 ? "is-up" : r.pct < 0 ? "is-down" : "is-side";
-      return "<tr" + (r.now ? ' class="is-now"' : "") + '><th scope="row">' + MON[+p[1] - 1] + " " + p[0] + (r.now ? " <small>this month</small>" : "") + "</th><td>" + money(r.o) + "</td><td>" + money(r.l) + " – " + money(r.h) +
-        "</td><td><b>" + money(r.c) + '</b></td><td class="' + cls + '">' + (r.pct > 0 ? "▲ +" : r.pct < 0 ? "▼ " : "◆ ") + r.pct.toFixed(1) + "%</td></tr>";
+      var cell = function (k, v) { return "<div><dt>" + k + "</dt><dd>" + money(v) + "</dd></div>"; };
+      return '<article class="se-gfc' + (r.now ? " is-now" : "") + '"><p class="se-gfc__tag">' + (r.now ? "This month" : "Next month") + '</p><h3 class="se-gfc__m">' + MON[+p[1] - 1] + " " + p[0] + "</h3>" +
+        '<p class="se-gfc__lbl">Expected close</p><p class="se-gfc__close"><b>' + money(r.c) + '</b> <span class="' + cls + '">' + (r.pct > 0 ? "▲ +" : r.pct < 0 ? "▼ " : "◆ ") + r.pct.toFixed(1) + "%</span></p>" +
+        '<dl class="se-gfc__dl">' + cell("Open", r.o) + cell("Low", r.l) + cell("High", r.h) + "</dl></article>";
     };
     var each = function (sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); };
     var draw = function () {
@@ -926,7 +928,7 @@
       sec.querySelector("[data-gf-now]").textContent = money(data.now) + " per " + per;
       sec.querySelector("[data-gf-unit]").hidden = !data.gram;
       var i = 0; data.rows.some(function (r, k) { if (r.now) { i = k; return true; } });   // this month + next month only
-      sec.querySelector("[data-gf-rows]").innerHTML = data.rows.slice(i, i + 2).map(row).join("");
+      sec.querySelector("[data-gf-rows]").innerHTML = data.rows.slice(i, i + 2).map(card).join("");
       var at = new Date(data.at), when = isNaN(at) ? "" : at.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
       var note = "Our own statistical projection for " + ({ gold: "gold", silver: "silver", oil: "WTI oil" }[mk] || nm[0]) + " from " + data.months + " months of prices, last worked out " + when + ". It is not a promise of future prices and not advice to buy or sell.";
       sec.querySelector("[data-gf-note]").textContent = note;

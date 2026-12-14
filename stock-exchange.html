@@ -30,9 +30,9 @@
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
-  <link rel="stylesheet" href="assets/css/styles.min.css?v=0a0ee06b">
+  <link rel="stylesheet" href="assets/css/styles.min.css?v=0e4d5ff0">
   <script src="assets/js/site-config.min.js?v=5c7af9f6" defer></script>
-  <script src="assets/js/se-charts.min.js?v=ed2eda39" defer></script>
+  <script src="assets/js/se-charts.min.js?v=da4aeba5" defer></script>
   <script src="assets/js/gb-fvgvp.min.js?v=878eeba9" defer></script>
   <script src="assets/js/gb-chart.min.js?v=4e2fee5a" defer></script>
   <script src="assets/js/site.min.js?v=b4b4cf55" defer></script>
@@ -450,13 +450,13 @@
     <!-- PRICE FORECAST: our own month-by-month projection for gold, silver, oil, BTC, ETH, ETC from live prices (api/gold-forecast.php?m=…, refreshes every 6 hours) -->
     <section class="section se-gf-sec" id="gold-forecast" aria-labelledby="gf-title" data-gf hidden>
       <div class="container">
-        <header class="section-head"><p class="eyebrow">Updates automatically</p><h2 id="gf-title" class="section-title">Price forecast: month by month</h2><p class="section-sub">Our model's projection for gold, silver, oil and crypto, worked out from live prices and past price moves. It updates by itself every few hours.</p></header>
+        <header class="section-head"><p class="eyebrow">Updates automatically</p><h2 id="gf-title" class="section-title">Price forecast: month by month</h2><p class="section-sub">Our model's projection for gold, silver, oil and crypto, worked out from live prices and past price moves. It updates by itself.</p></header>
         <div class="se-gf__tabs" role="group" aria-label="Market" data-gf-tabs><button type="button" data-gf-m="gold" aria-pressed="true">Gold</button><button type="button" data-gf-m="silver" aria-pressed="false">Silver</button><button type="button" data-gf-m="oil" aria-pressed="false">Oil (WTI)</button><button type="button" data-gf-m="btc" aria-pressed="false">Bitcoin</button><button type="button" data-gf-m="eth" aria-pressed="false">Ethereum</button><button type="button" data-gf-m="etc" aria-pressed="false">Ethereum Classic</button></div>
         <div class="se-gf__bar">
           <p class="se-gf__now"><span data-gf-name>Gold</span> now: <b data-gf-now>…</b></p>
           <div class="se-term__seg" role="group" aria-label="Price unit" data-gf-unit><button type="button" data-gf-u="oz" aria-pressed="true">Per ounce</button><button type="button" data-gf-u="g" aria-pressed="false">Per gram</button></div>
         </div>
-        <div class="se-gf__wrap"><table class="se-gf"><thead><tr><th scope="col">Month</th><th scope="col">Open</th><th scope="col">Low – High</th><th scope="col">Close</th><th scope="col">Change</th></tr></thead><tbody data-gf-rows></tbody></table></div>
+        <div class="se-gf__cards" data-gf-rows></div>
         <p class="se-gf__note" data-gf-note></p>
       </div>
     </section>

@@ -919,7 +919,8 @@
       var cell = function (k, v) { return "<div><dt>" + k + "</dt><dd>" + money(v) + "</dd></div>"; };
       return '<article class="se-gfc' + (r.now ? " is-now" : "") + '"><p class="se-gfc__tag">' + (r.now ? "This month" : "Next month") + '</p><h3 class="se-gfc__m">' + MON[+p[1] - 1] + " " + p[0] + "</h3>" +
         '<p class="se-gfc__lbl">Expected close</p><p class="se-gfc__close"><b>' + money(r.c) + '</b> <span class="' + cls + '">' + (r.pct > 0 ? "▲ +" : r.pct < 0 ? "▼ " : "◆ ") + r.pct.toFixed(1) + "%</span></p>" +
-        '<dl class="se-gfc__dl">' + cell("Open", r.o) + cell("Low", r.l) + cell("High", r.h) + "</dl></article>";
+        '<dl class="se-gfc__dl">' + (r.now ? cell("Open", r.o) + cell("Low so far", r.l) + cell("High so far", r.h)
+        : cell("Expected open", r.o) + cell("Expected low", r.l) + cell("Expected high", r.h)) + "</dl></article>";
     };
     var each = function (sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); };
     var draw = function () {

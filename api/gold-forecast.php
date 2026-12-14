@@ -12,6 +12,7 @@ declare(strict_types=1);
  *    weaker when there are less than 3 years of prices, and fading by 10 % each month further out.
  *  - Each month: open = last month's close, close = open × trend, low/high = the typical monthly
  *    range of the last 24 months spread around the open and close.
+ * This month's open/low/high are real prices so far; only its close and later months are projected.
  * The projection is kept for a minute, so today's price on the page stays in step with the chart.
  * It is a statistical projection from past prices, not a promise of future prices.
  */
@@ -96,9 +97,9 @@ function gf_build(string $mk): ?array {
     $start = $cur['t']; $end = strtotime(gmdate('Y-m-01', $start) . ' +1 month');
     $left = max(0.0, ($end - time()) / max(1, $end - $start));
     $close = $now * exp($mu * $left);
-    $pad = exp($range * $left / 2);
-    $rows[] = ['m' => gmdate('Y-m', $start), 'o' => $r2($cur['o'] * $scale), 'l' => $r2(min($cur['l'] * $scale, min($now, $close) / $pad)),
-               'h' => $r2(max($cur['h'] * $scale, max($now, $close) * $pad)), 'c' => $r2($close), 'now' => true];
+    // open/low/high are the real prices so far this month (only stretched to take in today's live price)
+    $rows[] = ['m' => gmdate('Y-m', $start), 'o' => $r2($cur['o'] * $scale), 'l' => $r2(min($cur['l'] * $scale, $now)),
+               'h' => $r2(max($cur['h'] * $scale, $now)), 'c' => $r2($close), 'now' => true];
     $open = $close; $t = $end;
     for ($i = 0; $i < GF_MONTHS; $i++) {
         $muM = $mu * pow(GF_FADE, $i + 1);                   // the trend fades month by month

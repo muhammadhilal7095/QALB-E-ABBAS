@@ -628,7 +628,7 @@
     S.lib = load(LIB).then(function () { build(); follow(); fetchNow(true); })
       .catch(function () { say("The chart could not be loaded. Please refresh the page."); });
     clearInterval(S.timer);
-    S.timer = setInterval(function () { if (!document.hidden && S.chart && !gb.hidden && !pro.hidden) fetchNow(false); }, 30000);
+    S.timer = setInterval(function () { if (!document.hidden && S.chart && !gb.hidden && !pro.hidden) fetchNow(false); }, 15000);
     return S.lib;
   }
   function show(which, remember) {

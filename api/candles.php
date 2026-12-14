@@ -12,6 +12,7 @@ declare(strict_types=1);
 require __DIR__ . '/_lib.php';
 
 const CD_TTL = ['1' => 60, '5' => 120, '15' => 240, '30' => 300, '60' => 900, '240' => 1800, 'D' => 3600];
+const CD_LIVE = 15;           // seconds: free sources (Binance, Bybit, OKX, Coinbase) are refreshed this often so the last candle moves live
 const CD_KEEP = 500;          // candles sent for the chart
 const CD_TD_DAY = 600;        // Twelve Data requests a day for this chart (the arrows use the rest)
 const CD_TD_MIN = 6;          // … and a minute
@@ -150,7 +151,8 @@ function cd_bars(array $srcs, string $sym, string $iv, string $tdKey): array {
     $file = qa_data_dir() . '/candles-' . substr(hash('sha256', $sym . '|' . $iv), 0, 16) . '.json';
     $c = is_file($file) ? json_decode((string)@file_get_contents($file), true) : null;
     $old = is_array($c) && is_array($c['bars'] ?? null) ? [$c['bars'], (string)($c['src'] ?? '')] : [null, ''];
-    if ($old[0] && time() - (int)($c['at'] ?? 0) < CD_TTL[$iv]) return $old;
+    $ttl = ($c['src'] ?? '') === 'td' ? CD_TTL[$iv] : min(CD_TTL[$iv], CD_LIVE);   // Twelve Data has a daily quota; the others don't
+    if ($old[0] && time() - (int)($c['at'] ?? 0) < $ttl) return $old;
     $lock = @fopen($file . '.lock', 'c');
     if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) { fclose($lock); return $old; }   // someone else is asking right now
     $bars = null; $used = '';
@@ -174,5 +176,5 @@ if (!empty($_GET['mtf'])) {
     $out['mtf'] = ['15' => $m15 ? array_slice($m15, -300) : null, '30' => $m30 ? array_slice($m30, -300) : null, '60' => $m60 ? array_slice($m60, -300) : null,
                    '240' => $iv === '240' ? $bars : cd_bars($srcs, $sym, '240', $tdKey)[0], '1D' => $iv === 'D' ? $bars : cd_bars($srcs, $sym, 'D', $tdKey)[0]];
 }
-header('Cache-Control: public, max-age=30');
+header('Cache-Control: public, max-age=10');
 qa_json(200, $out);

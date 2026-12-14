@@ -477,6 +477,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qa_update('settings', function (array $s) use ($name) { unset($s['verifyFiles'][$name]); return $s; });
             flash('Verification file removed.'); go('tab=seo');
 
+        case 'oanda_settings':
+            if (!is_owner()) { flash('Only the owner can change this.', 'err'); go('tab=members'); }
+            if (!empty($_POST['remove'])) {
+                qa_update('settings', function (array $st) { $st['oandaToken'] = ''; $st['oandaAccount'] = ''; return $st; });
+                flash('OANDA token removed. The Gold Bank chart uses the free sources again.'); go('tab=members#oanda');
+            }
+            $env = ($_POST['oandaEnv'] ?? '') === 'live' ? 'live' : 'practice';
+            $tok = preg_replace('/[^A-Za-z0-9\-]/', '', (string)($_POST['oandaToken'] ?? ''));
+            $tok = $tok !== '' ? $tok : (string)qa_settings()['oandaToken'];
+            if ($tok === '') { flash('Paste your OANDA API token first.', 'err'); go('tab=members#oanda'); }
+            $err = '';
+            $j = qa_oanda_get('/v3/accounts', $err, $tok, $env);
+            $acc = (string)($j['accounts'][0]['id'] ?? '');
+            if ($acc === '') { flash('OANDA did not accept this token (' . ($err ?: 'no account found') . '). Check the token and whether it is a Demo (practice) or Live account.', 'err'); go('tab=members#oanda'); }
+            qa_update('settings', function (array $st) use ($tok, $env, $acc) { $st['oandaToken'] = $tok; $st['oandaEnv'] = $env; $st['oandaAccount'] = $acc; return $st; });
+            foreach (glob(qa_data_dir() . '/candles-*.json') ?: [] as $f) @unlink($f);   // redraw the charts from OANDA straight away
+            $px = qa_oanda_get('/v3/accounts/' . rawurlencode($acc) . '/pricing?instruments=XAU_USD');
+            $gold = $px['prices'][0]['bids'][0]['price'] ?? null;
+            flash('OANDA connected (' . ($env === 'live' ? 'live' : 'demo') . ' account). ' . ($gold ? 'Gold right now: ' . $gold . '. ' : '') . 'The Gold Bank chart now shows OANDA prices for gold, silver and currency pairs.');
+            go('tab=members#oanda');
+
         case 'club_settings':
             $link = qa_text($_POST['clubWhatsapp'] ?? '', 300);
             if ($link !== '' && !preg_match('#^https://(chat\.whatsapp\.com|wa\.me|whatsapp\.com)/#i', $link)) { flash('Please paste a WhatsApp invite link (it starts with https://chat.whatsapp.com/).', 'err'); go('tab=members'); }
@@ -1672,6 +1693,17 @@ if ($tab === 'members') {
        . '<label>Gold Bank chart (other currencies and shares) and arrows on gold, silver, platinum and oil: Twelve Data API key (optional; gold, metals, oil and crypto work without it)<input name="metalsKey" value="' . h((string)($settings['metalsKey'] ?? '')) . '" placeholder="Free key from twelvedata.com" maxlength="80" autocomplete="off"></label>'
        . '<p class="muted" style="margin:0"><small>With a key, the company cards on /stock-exchange show a blinking green ▲ or red ▼ for today\'s move. Without one, the arrows stay hidden.</small></p>'
        . '<button class="btn btn--primary">Save</button></form>';
+    if (is_owner()) {
+        $oaOn = trim((string)$settings['oandaToken']) !== '';
+        echo '<form method="post" class="card stack narrow" id="oanda" autocomplete="off">' . csrf_field() . '<input type="hidden" name="do" value="oanda_settings"><div class="card__head"><h2>Gold Bank chart: OANDA prices</h2>' . ($oaOn ? '<span class="badge badge--green">Connected</span>' : '<span class="badge badge--grey">Off</span>') . '</div>'
+           . '<p class="muted" style="margin:0">With an OANDA API token, the Gold Bank chart on /stock-exchange uses the <b>same OANDA feed as TradingView\'s OANDA:XAUUSD</b>: the same candles, no weekend candles, and the price updates every second. Without it, the chart uses Binance futures prices (24/7, a few dollars away from spot gold).</p>'
+           . '<ol class="steps" style="margin:0"><li>Open a free <b>Demo</b> account at oanda.com (no money needed).</li><li>In OANDA: <b>My Account → Manage API Access</b> → <b>Generate</b>, and copy the token.</li><li>Paste it below and press <b>Connect</b>. It is checked with OANDA straight away.</li></ol>'
+           . '<label>Account type<select name="oandaEnv"><option value="practice"' . ($settings['oandaEnv'] !== 'live' ? ' selected' : '') . '>Demo (practice): free</option><option value="live"' . ($settings['oandaEnv'] === 'live' ? ' selected' : '') . '>Live (real money account)</option></select></label>'
+           . '<label>API token<input type="password" name="oandaToken" value="" placeholder="' . ($oaOn ? 'Saved: leave empty to keep it' : 'Paste your OANDA API token') . '" maxlength="120" autocomplete="new-password" spellcheck="false"></label>'
+           . '<small class="muted">The token is kept only on the server and is never shown again or sent to visitors. It can only read prices here: the website never places trades.</small>'
+           . '<div class="btn-row"><button class="btn btn--primary">' . ($oaOn ? 'Save &amp; test again' : 'Connect') . '</button>'
+           . ($oaOn ? '<button class="btn btn--ghost btn--danger" name="remove" value="1" onclick="return confirm(\'Remove the OANDA token?\')">Remove token</button>' : '') . '</div></form>';
+    }
     echo '<form method="post" class="card stack narrow" id="news">' . csrf_field() . '<input type="hidden" name="do" value="news_set"><h2>News bar headlines</h2>'
        . '<p class="muted" style="margin:0">These scroll in the bar under the red risk warning on /stock-exchange, first in line. One headline per line. To make one clickable, add <b>|</b> and a link, e.g. <code>Gold falls after US jobs data | https://…</code>. '
        . 'The latest Yahoo Finance headlines follow automatically (no key needed). With no headlines at all, the bar shows live prices.</p>'

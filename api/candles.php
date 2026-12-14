@@ -29,6 +29,12 @@ if (!function_exists('curl_init')) qa_json(503, ['ok' => false, 'error' => 'Live
     bf = Binance futures, bs = Binance spot, by = Bybit, ok = OKX (all public, no key), cb = Coinbase, td = Twelve Data (key). */
 function cd_sources(string $sym): array {
     [$ex, $t] = explode(':', $sym, 2);
+    // OANDA markets: the official OANDA feed first (same prices as TradingView's OANDA charts) when a token is saved.
+    if (($oa = qa_oanda_instrument($sym)) !== '' && qa_oanda_on()) return array_merge([['oa', $oa]], cd_sources_free($sym));
+    return cd_sources_free($sym);
+}
+function cd_sources_free(string $sym): array {
+    [$ex, $t] = explode(':', $sym, 2);
     if ($ex === 'COINBASE' && preg_match('/^([A-Z0-9]{2,10})USD$/', $t, $m)) return [['cb', $m[1] . '-USD']];
     if ($ex === 'BINANCE' && preg_match('/^[A-Z0-9]{2,12}USDT$/', $t)) return [['bs', $t]];
     $metal = ['XAUUSD' => 'XAU', 'XAGUSD' => 'XAG', 'XPTUSD' => 'XPT', 'XPDUSD' => 'XPD'];
@@ -49,7 +55,7 @@ function cd_sources(string $sym): array {
     if (in_array($ex, ['NASDAQ', 'NYSE'], true) && preg_match('/^[A-Z.]{1,8}$/', $t)) return [['td', $t]];
     return [];
 }
-const CD_NAME = ['cb' => 'Coinbase', 'bs' => 'Binance', 'bf' => 'Binance futures', 'by' => 'Bybit futures', 'ok' => 'OKX futures', 'td' => 'Twelve Data'];
+const CD_NAME = ['oa' => 'OANDA', 'cb' => 'Coinbase', 'bs' => 'Binance', 'bf' => 'Binance futures', 'by' => 'Bybit futures', 'ok' => 'OKX futures', 'td' => 'Twelve Data'];
 $tdKey = trim((string)(qa_settings()['metalsKey'] ?? '')) ?: trim((string)getenv('TWELVEDATA_KEY'));
 $srcs = array_values(array_filter(cd_sources($sym), fn($x) => $x[0] !== 'td' || $tdKey !== ''));
 if (!cd_sources($sym)) qa_json(200, ['ok' => false, 'unsupported' => true, 'error' => 'The Gold Bank chart is not available for this market yet.']);
@@ -92,6 +98,16 @@ function cd_agg(array $bars, int $sec): array {
 function cd_fetch(array $src, string $iv, string $tdKey): ?array {
     $out = [];
     $ms = fn($v) => intdiv((int)$v, 1000);
+    if ($src[0] === 'oa') {
+        // OANDA: bid prices (what TradingView shows), oldest first, the last candle still forming; no weekend candles.
+        $g = ['1' => 'M1', '5' => 'M5', '15' => 'M15', '30' => 'M30', '60' => 'H1', '240' => 'H4', 'D' => 'D'][$iv];
+        $j = qa_oanda_get('/v3/instruments/' . rawurlencode($src[1]) . '/candles?granularity=' . $g . '&count=' . CD_KEEP . '&price=B');
+        foreach ((array)($j['candles'] ?? []) as $c) {
+            if (!isset($c['bid']['o'])) continue;
+            $out[] = [(int)floor((float)$c['time']), (float)$c['bid']['o'], (float)$c['bid']['h'], (float)$c['bid']['l'], (float)$c['bid']['c'], (float)($c['volume'] ?? 0)];
+        }
+        return $out ?: null;
+    }
     if ($src[0] === 'bf' || $src[0] === 'bs') {
         // Binance: oldest first [openTime ms, open, high, low, close, volume, …]
         $base = $src[0] === 'bf' ? 'https://fapi.binance.com/fapi/v1/klines' : 'https://data-api.binance.vision/api/v3/klines';
@@ -171,6 +187,7 @@ if (!$bars) {
 $out = ['ok' => true, 'src' => CD_NAME[$used] ?? 'Market data', 's' => $sym, 'i' => $iv, 'bars' => $bars];
 // Binance markets: the browser also follows the public kline stream so the last candle moves every second.
 foreach ($srcs as $x) if ($x[0] === $used && in_array($used, ['bf', 'bs'], true)) { $out['live'] = ['ex' => $used, 'sym' => $x[1]]; break; }
+if ($used === 'oa') $out['live'] = ['ex' => 'oa', 'sym' => $sym];   // OANDA: the browser asks /api/live-price.php every second
 if (!empty($_GET['mtf'])) {
     $m15 = $iv === '15' ? $bars : cd_bars($srcs, $sym, '15', $tdKey)[0];
     $m60 = $iv === '60' ? $bars : cd_bars($srcs, $sym, '60', $tdKey)[0];

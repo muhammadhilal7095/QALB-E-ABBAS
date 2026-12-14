@@ -117,6 +117,9 @@ function qa_settings(): array {
         'arrowsDay'      => '',   // the day (Europe/London) they were set; they clear themselves after it
         'metalsKey'      => '',   // Twelve Data API key: arrows on gold, silver, platinum, oil (Admin → Members)
         'quotesKey'      => '',   // Finnhub API key for the up/down arrows on the stock page (Admin → Members)
+        'oandaToken'     => '',   // OANDA v20 API token: Gold Bank chart uses the same OANDA prices as TradingView's OANDA:… charts (Admin → Members)
+        'oandaEnv'       => 'practice',   // practice (free demo account) or live
+        'oandaAccount'   => '',   // account id found with the token (needed for live prices)
         // Live room (own WebRTC app at /live) — Admin → Members → Live room
         'liveRoom'       => 'trading-room',
         'liveTitle'      => 'Live trading session',
@@ -230,6 +233,40 @@ function qa_spam_reason(string $name, string $text): string {
     }
     if (preg_match('~\b(viagra|cialis|casino|porn|xxx|escort|sex\s?dating|onlyfans|1win|1xbet|pin-?up\s?casino)\b~i', $all)) return 'Spam words';
     return '';
+}
+
+/* ---- OANDA (official v20 REST API) ------------------------------------------
+   Used by the Gold Bank chart for OANDA:… markets, so its candles and live price are the
+   same feed TradingView shows for OANDA:XAUUSD. The token stays on the server. */
+function qa_oanda_on(): bool { return trim((string)qa_settings()['oandaToken']) !== ''; }
+/** OANDA:XAUUSD → XAU_USD (metals and currency pairs), or '' when OANDA doesn't have it. */
+function qa_oanda_instrument(string $sym): string {
+    if (!preg_match('/^OANDA:([A-Z]{3})([A-Z]{3})$/', $sym, $m)) return '';
+    return $m[1] . '_' . $m[2];
+}
+/** GET from the OANDA API; returns the JSON or null. $err gets OANDA's message when it fails. */
+function qa_oanda_get(string $path, ?string &$err = null, ?string $token = null, ?string $env = null): ?array {
+    $s = qa_settings();
+    $token = trim($token ?? (string)$s['oandaToken']);
+    $env = $env ?? (string)$s['oandaEnv'];
+    if ($token === '' || !function_exists('curl_init')) { $err = 'No OANDA token.'; return null; }
+    $ch = curl_init(($env === 'live' ? 'https://api-fxtrade.oanda.com' : 'https://api-fxpractice.oanda.com') . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_HTTPHEADER => [
+        'Authorization: Bearer ' . $token, 'Accept-Datetime-Format: UNIX', 'Accept: application/json', 'User-Agent: qalbeabbas-site/1.0']]);
+    $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $j = json_decode($raw, true);
+    if ($code === 200 && is_array($j)) return $j;
+    $err = is_array($j) && !empty($j['errorMessage']) ? (string)$j['errorMessage'] : ($code ? "OANDA answered $code." : 'OANDA could not be reached.');
+    return null;
+}
+/** The account id that belongs to the token (looked up once, then kept in the settings). */
+function qa_oanda_account(): string {
+    $id = (string)qa_settings()['oandaAccount'];
+    if ($id !== '') return $id;
+    $j = qa_oanda_get('/v3/accounts');
+    $id = (string)($j['accounts'][0]['id'] ?? '');
+    if ($id !== '') qa_update('settings', function (array $s) use ($id) { $s['oandaAccount'] = $id; return $s; });
+    return $id;
 }
 
 /** Simple rate limit per IP: at most $max hits per $seconds for $bucket. */

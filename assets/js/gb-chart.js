@@ -618,7 +618,7 @@
   }
   function later() { if (!S.raf) S.raf = (window.requestAnimationFrame || setTimeout)(draw); }
   function tick() {   // countdown to the candle close, under the last price (like TradingView)
-    var B = S.B, live = S.ws && S.ws.readyState === 1 && S.main && B && B.length && SEC[S.iv];
+    var B = S.B, live = S.ws && S.ws.readyState === 1 && !S.closed && S.main && B && B.length && SEC[S.iv];
     if (!live) { clock.hidden = true; return; }
     var bar = B[B.length - 1], left = Math.max(0, bar[0] + SEC[S.iv] - Math.floor(Date.now() / 1000));
     var y = S.main.priceToCoordinate(bar[4]), w = S.chart.priceScale("right").width(), h = stage.clientHeight - 28;
@@ -647,13 +647,35 @@
     S.lb = B[B.length - 1].slice(); S.lbKey = S.wsKey;
     later();
   }
+  // OANDA markets: the latest OANDA price from our server every second (same feed as TradingView's OANDA charts).
+  function poll(key, sym) {
+    var fails = 0, busy = false, api = API.replace("candles.php", "live-price.php");
+    var p = { readyState: 1, close: function () { clearInterval(p.t); p.readyState = 3; } };
+    p.t = setInterval(function () {
+      if (busy || document.hidden || S.wsKey !== key) return;
+      busy = true;
+      fetch(api + "?s=" + encodeURIComponent(sym), { cache: "no-store", headers: { Accept: "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.ok) { if (++fails > 20) p.close(); return; }
+          fails = 0; S.closed = !d.open;
+          if (d.open) onTick({ e: "aggTrade", T: d.t * 1000, p: d.p, q: 0 });
+          else tick();
+        })
+        .catch(function () { if (++fails > 20) p.close(); })
+        .then(function () { busy = false; });
+    }, 1000);
+    S.ws = p;
+    var el = gb.querySelector("[data-gb-src]"); if (el && !/ · live$/.test(el.textContent)) el.textContent += " · live";
+  }
   function live(j) {
     var key = j.live && WSIV[S.iv] && window.WebSocket ? S.sym + "|" + S.iv : "";
     S.hasVol = j.bars.some(function (b) { return b[5] > 0; });
     if (key && S.wsKey === key && S.ws && S.ws.readyState <= 1) return;
     if (S.ws) { S.ws.onclose = null; try { S.ws.close(); } catch (e) {} S.ws = null; }
-    clearTimeout(S.wsRetry); S.wsKey = key; clock.hidden = true;
+    clearTimeout(S.wsRetry); S.wsKey = key; S.closed = false; clock.hidden = true;
     if (!key) return;
+    if (j.live.ex === "oa") { poll(key, j.live.sym); return; }
     var s = String(j.live.sym).toLowerCase();
     var url = (j.live.ex === "bf" ? "wss://fstream.binance.com/market/stream?streams=" : "wss://data-stream.binance.vision/stream?streams=") + s + "@kline_" + WSIV[S.iv] + "/" + s + "@aggTrade";
     var ws; try { ws = new WebSocket(url); } catch (e) { return; }

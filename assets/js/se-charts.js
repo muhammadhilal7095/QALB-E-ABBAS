@@ -926,6 +926,7 @@
     var draw = function () {
       var nm = NAMES[mk], per = unit === "g" && data.gram ? "gram" : nm[1];
       sec.querySelector("[data-gf-name]").textContent = nm[0];
+      sec.setAttribute("data-gf-c", mk);   // each market's own text colour in the boxes (gold, silver, oil…)
       sec.querySelector("[data-gf-now]").textContent = money(data.now) + " per " + per;
       sec.querySelector("[data-gf-unit]").hidden = !data.gram;
       var i = 0; data.rows.some(function (r, k) { if (r.now) { i = k; return true; } });   // this month + next month only

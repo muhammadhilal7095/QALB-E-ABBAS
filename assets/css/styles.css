@@ -7585,6 +7585,17 @@ html.se-noscroll { overflow: hidden; }
 .se-gfc__dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .se-gfc__dl dt { color: #8C9AB0; font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
 .se-gfc__dl dd { margin: 3px 0 0; color: #E2E8F0; font-weight: 600; font-size: .95rem; overflow-wrap: anywhere; }
+/* each market's own colour: gold, silver, oil, bitcoin, ethereum, ethereum classic */
+.se-gf-sec[data-gf-c="gold"] { --gfc: #FACC15; --gfc2: #C9A227; }
+.se-gf-sec[data-gf-c="silver"] { --gfc: #E5E7EB; --gfc2: #A3ACB9; }
+.se-gf-sec[data-gf-c="oil"] { --gfc: #E0A86A; --gfc2: #A47A4D; }
+.se-gf-sec[data-gf-c="btc"] { --gfc: #F7931A; --gfc2: #C07A2C; }
+.se-gf-sec[data-gf-c="eth"] { --gfc: #A5B4FC; --gfc2: #7C87C4; }
+.se-gf-sec[data-gf-c="etc"] { --gfc: #6EE7A0; --gfc2: #4FA977; }
+.se-gf-sec[data-gf-c] .se-gfc__m, .se-gf-sec[data-gf-c] .se-gfc__close b, .se-gf-sec[data-gf-c] .se-gfc__dl dd, .se-gf-sec[data-gf-c] .se-gf__now b { color: var(--gfc); }
+.se-gf-sec[data-gf-c] .se-gfc__lbl, .se-gf-sec[data-gf-c] .se-gfc__dl dt { color: var(--gfc2); }
+.se-gf-sec[data-gf-c] .se-gfc.is-now { border-color: var(--gfc2); }
+.se-gf-sec[data-gf-c] .se-gfc.is-now .se-gfc__tag { color: var(--gfc); background: color-mix(in srgb, var(--gfc) 16%, transparent); }
 @media (max-width: 699px) { .se-gf__cards { grid-template-columns: 1fr; gap: 12px; } .se-gfc { padding: 18px 16px; } .se-gfc__close b { font-size: 1.5rem; } }
 .se-gf__note { margin: 14px 0 0; color: #8C9AB0; font-size: .84rem; text-align: center; }
 

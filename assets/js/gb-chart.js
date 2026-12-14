@@ -519,7 +519,12 @@
   }
   function digits(p) { return p >= 1000 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : 6; }
   function render(j, fit) {
-    var B = j.bars, A = analyse(B);
+    var B = j.bars;
+    if (S.lb && S.lbKey === S.sym + "|" + S.iv && B.length) {   // keep the second-by-second candle when the 15-second data arrives
+      var lt = B[B.length - 1][0];
+      if (S.lb[0] === lt) B[B.length - 1] = S.lb.slice(); else if (S.lb[0] > lt) B.push(S.lb.slice());
+    }
+    var A = analyse(B);
     var dp = digits(B[B.length - 1][4]);
     S.last = j; S.B = B;
     S.main.applyOptions({ priceFormat: { type: "price", precision: dp, minMove: Math.pow(10, -dp) } });
@@ -543,7 +548,8 @@
     }).join("");
     // var pat = A.pat ? "<tr><td colspan=\"2\" class=\"" + (A.pat[1] === true ? "is-up" : A.pat[1] === false ? "is-dn" : "") + "\">" + A.pat[0] + "</td></tr>" : "<tr><td colspan=\"2\">None</td></tr>";
     table.innerHTML = "<table><tbody>" + rows + "</tbody></table>";   // the "Detected pattern" rows are hidden
-    gb.querySelector("[data-gb-src]").textContent = j.src || "";
+    gb.querySelector("[data-gb-src]").textContent = (j.src || "") + (S.ws && S.ws.readyState === 1 ? " · live" : "");
+    live(j); tick();
     var srcWrap = gb.querySelector("[data-gb-src-wrap]"); if (srcWrap) srcWrap.hidden = !j.src;
   }
   // TradingView-style legend: market, O H L C, EMA 9, Supertrend, volume (follows the crosshair).
@@ -555,11 +561,11 @@
     var vol = b[5] >= 1e6 ? (b[5] / 1e6).toFixed(2) + " M" : b[5] >= 1e3 ? (b[5] / 1e3).toFixed(2) + " K" : (+b[5]).toFixed(2);
     var sel = pro.querySelector("[data-pro-symbol]"), opt = sel && sel.selectedOptions && sel.selectedOptions[0];
     var name = opt && opt.value === S.sym ? opt.textContent : S.sym.split(":").pop();
-    var c = up ? "is-up" : "is-dn", st = S.stv[i];
+    var c = up ? "is-up" : "is-dn", st = S.stv[i] || S.stv[S.stv.length - 1];
     leg.innerHTML =
       "<div class=\"se-gb__lg1\"><b>" + esc(name) + " · " + (TF[S.iv] || S.iv) + " · Buy and Sell</b></div>" +
       "<div>O<span class=\"" + c + "\">" + fmt(b[1]) + "</span> H<span class=\"" + c + "\">" + fmt(b[2]) + "</span> L<span class=\"" + c + "\">" + fmt(b[3]) + "</span> C<span class=\"" + c + "\">" + fmt(b[4]) + "</span> <span class=\"" + c + "\">" + (up ? "+" : "") + fmt(ch) + " (" + (up ? "+" : "") + (prev ? (ch / prev * 100).toFixed(2) : "0.00") + "%)</span></div>" +
-      (IND.ema ? "<div>EMA <i>9 close</i> <span style=\"color:#5b8cff\">" + fmt(S.e9[i]) + "</span></div>" : "") +
+      (IND.ema ? "<div>EMA <i>9 close</i> <span style=\"color:#5b8cff\">" + fmt(S.e9[i] != null ? S.e9[i] : S.e9[S.e9.length - 1]) + "</span></div>" : "") +
       (IND.st && i >= 10 ? "<div>Supertrend <i>10 3</i> <span style=\"color:" + (st.up ? "#4CAF50" : "#FF5252") + "\">" + fmt(st.v) + "</span></div>" : "") +
       (IND.vol && b[5] > 0 ? "<div>Vol <span class=\"" + c + "\">" + vol + "</span></div>" : "") +
       (IND.fvp && S.fvs ? "<div>FVG Indicator <span style=\"color:#1da370\">" + fvpNote() + "</span></div>" : "") +
@@ -596,6 +602,71 @@
     return n + (n === 1 ? " gap" : " gaps") + (below ? " · " + below + " below the screen" : "") + (above ? " · " + above + " above the screen" : "");
   }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[m]; }); }
+  /* Live like TradingView: Binance's public streams (no key, no login): every trade moves the last candle
+     and the price label, the kline stream keeps open/high/low/volume exact, and a countdown under the
+     price shows when the candle closes. Indicators are redrawn with the 15-second data. If the stream
+     can't connect, the chart simply keeps the 15-second updates. */
+  var WSIV = { "1": "1m", "5": "5m", "15": "15m", "30": "30m", "60": "1h", "240": "4h", "D": "1d" };
+  var clock = document.createElement("div"); clock.className = "se-gb__clock"; clock.hidden = true; stage.appendChild(clock);
+  function draw() {
+    S.raf = 0;
+    var B = S.B; if (!B || !B.length || !S.main) return;
+    var bar = B[B.length - 1];
+    S.main.update(S.type === "line" ? { time: bar[0], value: bar[4] } : { time: bar[0], open: bar[1], high: bar[2], low: bar[3], close: bar[4] });
+    if (S.hasVol) S.vol.update({ time: bar[0], value: bar[5], color: bar[4] >= bar[1] ? "rgba(8,153,129,.3)" : "rgba(242,54,69,.3)" });
+    legend(null); tick();
+  }
+  function later() { if (!S.raf) S.raf = (window.requestAnimationFrame || setTimeout)(draw); }
+  function tick() {   // countdown to the candle close, under the last price (like TradingView)
+    var B = S.B, live = S.ws && S.ws.readyState === 1 && S.main && B && B.length && SEC[S.iv];
+    if (!live) { clock.hidden = true; return; }
+    var bar = B[B.length - 1], left = Math.max(0, bar[0] + SEC[S.iv] - Math.floor(Date.now() / 1000));
+    var y = S.main.priceToCoordinate(bar[4]), w = S.chart.priceScale("right").width(), h = stage.clientHeight - 28;
+    if (y == null || y < 0 || y > h || !w) { clock.hidden = true; return; }
+    var hh = Math.floor(left / 3600), mm = Math.floor(left % 3600 / 60), ss = left % 60, p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+    clock.textContent = (hh ? (S.iv === "D" ? hh + "h " + p2(mm) + "m" : p2(hh) + ":" + p2(mm) + ":" + p2(ss)) : p2(mm) + ":" + p2(ss));
+    clock.style.cssText = "top:" + Math.round(y + 10) + "px;width:" + w + "px;background:" + (bar[4] >= bar[1] ? "#089981" : "#F23645");
+    clock.hidden = false;
+  }
+  setInterval(function () { if (!document.hidden) tick(); }, 1000);
+  function onTick(d) {
+    if (S.wsKey !== S.sym + "|" + S.iv || !S.B || !S.B.length) return;
+    var B = S.B, last = B[B.length - 1], len = SEC[S.iv];
+    if (d.e === "kline" && d.k) {
+      var k = d.k, bar = [Math.floor(k.t / 1000), +k.o, +k.h, +k.l, +k.c, +k.v];
+      if (bar[0] < last[0]) return;
+      if (bar[0] === last[0]) { bar[2] = Math.max(bar[2], last[2]); bar[3] = Math.min(bar[3], last[3]); B[B.length - 1] = bar; } else B.push(bar);
+    } else if (d.e === "aggTrade") {
+      var t = Math.floor(d.T / 1000), p = +d.p, q = +d.q;
+      if (!(p > 0) || t < last[0]) return;
+      if (t >= last[0] + len) {   // a new candle starts before the kline stream says so
+        var open = last[0] + Math.floor((t - last[0]) / len) * len;
+        B.push([open, p, p, p, p, q]);
+      } else { last[4] = p; if (p > last[2]) last[2] = p; if (p < last[3]) last[3] = p; }
+    } else return;
+    S.lb = B[B.length - 1].slice(); S.lbKey = S.wsKey;
+    later();
+  }
+  function live(j) {
+    var key = j.live && WSIV[S.iv] && window.WebSocket ? S.sym + "|" + S.iv : "";
+    S.hasVol = j.bars.some(function (b) { return b[5] > 0; });
+    if (key && S.wsKey === key && S.ws && S.ws.readyState <= 1) return;
+    if (S.ws) { S.ws.onclose = null; try { S.ws.close(); } catch (e) {} S.ws = null; }
+    clearTimeout(S.wsRetry); S.wsKey = key; clock.hidden = true;
+    if (!key) return;
+    var s = String(j.live.sym).toLowerCase();
+    var url = (j.live.ex === "bf" ? "wss://fstream.binance.com/market/stream?streams=" : "wss://data-stream.binance.vision/stream?streams=") + s + "@kline_" + WSIV[S.iv] + "/" + s + "@aggTrade";
+    var ws; try { ws = new WebSocket(url); } catch (e) { return; }
+    S.ws = ws; S.wsFails = S.wsFails || 0;
+    ws.onopen = function () { S.wsFails = 0; var el = gb.querySelector("[data-gb-src]"); if (el && S.last && !/ · live$/.test(el.textContent)) el.textContent += " · live"; tick(); };
+    ws.onmessage = function (m) { var d; try { d = JSON.parse(m.data); } catch (e) { return; } if (d && d.data) onTick(d.data); };
+    ws.onclose = function () {
+      clock.hidden = true;
+      var el = gb.querySelector("[data-gb-src]"); if (el) el.textContent = el.textContent.replace(/ · live$/, "");
+      if (S.ws !== ws || ++S.wsFails > 5) return;   // gave up: the 15-second updates carry on
+      S.wsRetry = setTimeout(function () { if (S.ws === ws && S.last) { S.ws = null; S.wsKey = ""; live(S.last); } }, 3000 * S.wsFails);
+    };
+  }
   function fetchNow(fit) {
     var sym = S.sym, iv = S.iv, mtf = Date.now() - S.mtfAt > 300000 || fit;
     if (S.busy && !fit) return; S.busy = true;
@@ -618,7 +689,7 @@
     var sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD", iv = tv.getAttribute("data-interval") || "30"; if (!TF[iv]) iv = "30";
     if (sym === S.sym && iv === S.iv) return;
     var symChanged = sym !== S.sym;
-    S.sym = sym; S.iv = iv; S.mtfAt = 0; markTf();
+    S.sym = sym; S.iv = iv; S.mtfAt = 0; S.lb = null; markTf();
     if (symChanged) { S.mtf = null; dLoad(); }
     if (S.chart) { S.markers.setMarkers([]); S.ov.set(null); S.B = null; S.last = null; legend(null); S.dr.update(); fetchNow(true); }
   }

@@ -7852,3 +7852,6 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 .hub-more a:hover, .svc-sec__hub a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .hub-more .icon, .svc-sec__hub .icon { width: 16px; height: 16px; }
 .svc-sec__hub { margin: 8px 0 0; font-size: .95rem; }
+
+/* Gold Bank chart: countdown to the candle close under the live price (like TradingView) */
+.se-gb__clock { position: absolute; right: 0; z-index: 4; padding: 1px 0; border-radius: 0 0 2px 2px; color: #fff; font: 500 11px/16px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }

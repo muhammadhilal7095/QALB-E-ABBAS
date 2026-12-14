@@ -169,6 +169,8 @@ if (!$bars) {
                            : ['ok' => false, 'error' => 'Prices could not be loaded right now. Please try again in a minute.']);
 }
 $out = ['ok' => true, 'src' => CD_NAME[$used] ?? 'Market data', 's' => $sym, 'i' => $iv, 'bars' => $bars];
+// Binance markets: the browser also follows the public kline stream so the last candle moves every second.
+foreach ($srcs as $x) if ($x[0] === $used && in_array($used, ['bf', 'bs'], true)) { $out['live'] = ['ex' => $used, 'sym' => $x[1]]; break; }
 if (!empty($_GET['mtf'])) {
     $m15 = $iv === '15' ? $bars : cd_bars($srcs, $sym, '15', $tdKey)[0];
     $m60 = $iv === '60' ? $bars : cd_bars($srcs, $sym, '60', $tdKey)[0];

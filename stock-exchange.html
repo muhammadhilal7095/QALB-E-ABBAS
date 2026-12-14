@@ -32,7 +32,7 @@
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
   <link rel="stylesheet" href="assets/css/styles.min.css?v=0a0ee06b">
   <script src="assets/js/site-config.min.js?v=5c7af9f6" defer></script>
-  <script src="assets/js/se-charts.min.js?v=389b602e" defer></script>
+  <script src="assets/js/se-charts.min.js?v=ed2eda39" defer></script>
   <script src="assets/js/gb-fvgvp.min.js?v=878eeba9" defer></script>
   <script src="assets/js/gb-chart.min.js?v=4e2fee5a" defer></script>
   <script src="assets/js/site.min.js?v=b4b4cf55" defer></script>
@@ -457,20 +457,10 @@
           <div class="se-term__seg" role="group" aria-label="Price unit" data-gf-unit><button type="button" data-gf-u="oz" aria-pressed="true">Per ounce</button><button type="button" data-gf-u="g" aria-pressed="false">Per gram</button></div>
         </div>
         <div class="se-gf__wrap"><table class="se-gf"><thead><tr><th scope="col">Month</th><th scope="col">Open</th><th scope="col">Low – High</th><th scope="col">Close</th><th scope="col">Change</th></tr></thead><tbody data-gf-rows></tbody></table></div>
-        <div class="se-cp__more"><button type="button" class="btn btn--accent" data-gf-open aria-haspopup="dialog">View more months<svg class="icon btn__arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg></button></div>
         <p class="se-gf__note" data-gf-note></p>
       </div>
     </section>
 
-    <!-- Gold forecast popup: every month -->
-    <dialog class="se-fcm se-gfm" data-gf-modal aria-labelledby="gfm-title">
-      <div class="se-fcm__head">
-        <div class="se-fcm__name"><h2 id="gfm-title" data-gfm-title>Gold price forecast</h2><small data-gfm-sub></small></div>
-        <button type="button" class="se-fcm__x" data-gf-close aria-label="Close">×</button>
-      </div>
-      <div class="se-gfm__body"><div class="se-gf__wrap"><table class="se-gf"><thead><tr><th scope="col">Month</th><th scope="col">Open</th><th scope="col">Low – High</th><th scope="col">Close</th><th scope="col">Change</th></tr></thead><tbody data-gfm-rows></tbody></table></div>
-        <p class="se-gf__note" data-gfm-note></p></div>
-    </dialog>
     <!-- LIVE PRICES: cards moving right to left (TradingView single quotes, clicks blocked) -->
     <section class="section se-run-sec" id="live-prices" aria-labelledby="run-title">
       <div class="container">

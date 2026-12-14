@@ -903,10 +903,10 @@
     dlg.addEventListener("close", function () { document.documentElement.classList.remove("se-noscroll"); btn.focus(); });
   }
 
-  // Gold forecast (api/gold-forecast.php): first 3 months on the page, every month in the "View more" popup.
+  // Gold forecast (api/gold-forecast.php): only this month and next month on the page.
   function initGoldForecast() {
     var sec = document.querySelector("[data-gf]"); if (!sec || !window.fetch) return;
-    var dlg = document.querySelector("[data-gf-modal]"), data = null, unit = "oz", mk = "gold", cache = {};
+    var data = null, unit = "oz", mk = "gold", cache = {};
     var NAMES = { gold: ["Gold", "ounce"], silver: ["Silver", "ounce"], oil: ["Oil (WTI)", "barrel"], btc: ["Bitcoin", "coin"], eth: ["Ethereum", "coin"], etc: ["Ethereum Classic", "coin"] };
     var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     var money = function (v) {
@@ -925,17 +925,11 @@
       sec.querySelector("[data-gf-name]").textContent = nm[0];
       sec.querySelector("[data-gf-now]").textContent = money(data.now) + " per " + per;
       sec.querySelector("[data-gf-unit]").hidden = !data.gram;
-      sec.querySelector("[data-gf-rows]").innerHTML = data.rows.slice(0, 3).map(row).join("");
+      var i = 0; data.rows.some(function (r, k) { if (r.now) { i = k; return true; } });   // this month + next month only
+      sec.querySelector("[data-gf-rows]").innerHTML = data.rows.slice(i, i + 2).map(row).join("");
       var at = new Date(data.at), when = isNaN(at) ? "" : at.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
       var note = "Our own statistical projection for " + ({ gold: "gold", silver: "silver", oil: "WTI oil" }[mk] || nm[0]) + " from " + data.months + " months of prices, last worked out " + when + ". It is not a promise of future prices and not advice to buy or sell.";
       sec.querySelector("[data-gf-note]").textContent = note;
-      sec.querySelector("[data-gf-open]").firstChild.textContent = "View all " + data.rows.length + " months";
-      if (dlg) {
-        dlg.querySelector("[data-gfm-rows]").innerHTML = data.rows.map(row).join("");
-        dlg.querySelector("[data-gfm-title]").textContent = nm[0] + " price forecast";
-        dlg.querySelector("[data-gfm-note]").textContent = note;
-        dlg.querySelector("[data-gfm-sub]").textContent = data.rows.length + " months · per " + per + " · updates automatically";
-      }
       each("[data-gf-u]", function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-gf-u") === unit)); });
       each("[data-gf-m]", function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-gf-m") === mk)); });
     };
@@ -959,12 +953,6 @@
     sec.querySelector("[data-gf-unit]").addEventListener("click", function (e) {
       var b = e.target.closest("[data-gf-u]"); if (!b || !data) return; unit = b.getAttribute("data-gf-u"); draw();
     });
-    var btn = sec.querySelector("[data-gf-open]");
-    if (!dlg || typeof dlg.showModal !== "function") { btn.hidden = true; return; }
-    btn.addEventListener("click", function () { dlg.showModal(); dlg.scrollTop = 0; document.documentElement.classList.add("se-noscroll"); });
-    dlg.querySelector("[data-gf-close]").addEventListener("click", function () { dlg.close(); });
-    dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
-    dlg.addEventListener("close", function () { document.documentElement.classList.remove("se-noscroll"); btn.focus(); });
   }
 
 

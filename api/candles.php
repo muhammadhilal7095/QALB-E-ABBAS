@@ -40,7 +40,7 @@ function cd_sources_free(string $sym): array {
     $metal = ['XAUUSD' => 'XAU', 'XAGUSD' => 'XAG', 'XPTUSD' => 'XPT', 'XPDUSD' => 'XPD'];
     if (in_array($ex, ['OANDA', 'FX', 'FX_IDC', 'TVC'], true) && isset($metal[$t])) {
         $m = $metal[$t];
-        $list = [['bf', $m . 'USDT']];
+        $list = in_array($m, ['XAU', 'XAG'], true) ? [['bi', $m . 'USDT'], ['bf', $m . 'USDT']] : [['bf', $m . 'USDT']];
         if ($m === 'XAU' || $m === 'XAG') { $list[] = ['by', $m . 'USDT']; $list[] = ['ok', $m . '-USDT-SWAP']; }
         $list[] = ['td', $m . '/USD'];
         return $list;
@@ -55,7 +55,7 @@ function cd_sources_free(string $sym): array {
     if (in_array($ex, ['NASDAQ', 'NYSE'], true) && preg_match('/^[A-Z.]{1,8}$/', $t)) return [['td', $t]];
     return [];
 }
-const CD_NAME = ['oa' => 'OANDA', 'cb' => 'Coinbase', 'bs' => 'Binance', 'bf' => 'Binance futures', 'by' => 'Bybit futures', 'ok' => 'OKX futures', 'td' => 'Twelve Data'];
+const CD_NAME = ['oa' => 'OANDA', 'bi' => 'Spot price (Binance index, USD)', 'cb' => 'Coinbase', 'bs' => 'Binance', 'bf' => 'Binance futures', 'by' => 'Bybit futures', 'ok' => 'OKX futures', 'td' => 'Twelve Data'];
 $tdKey = trim((string)(qa_settings()['metalsKey'] ?? '')) ?: trim((string)getenv('TWELVEDATA_KEY'));
 $srcs = array_values(array_filter(cd_sources($sym), fn($x) => $x[0] !== 'td' || $tdKey !== ''));
 if (!cd_sources($sym)) qa_json(200, ['ok' => false, 'unsupported' => true, 'error' => 'The Gold Bank chart is not available for this market yet.']);
@@ -82,6 +82,24 @@ function cd_get(string $url): ?array {
     return $code === 200 && is_array($j) ? $j : null;
 }
 
+/** US dollars per USDT (Coinbase, then Kraken), kept 60 seconds; 1.0 if neither answers. */
+function cd_usdt_usd(): float {
+    static $k = null; if ($k !== null) return $k;
+    $file = qa_data_dir() . '/usdt-usd.json';
+    $c = is_file($file) ? json_decode((string)@file_get_contents($file), true) : null;
+    if (is_array($c) && time() - (int)($c['at'] ?? 0) < 60 && (float)($c['k'] ?? 0) > 0.9) return $k = (float)$c['k'];
+    $v = (float)(cd_get('https://api.exchange.coinbase.com/products/USDT-USD/ticker')['price'] ?? 0);
+    if (!($v > 0.9 && $v < 1.1)) { $r = cd_get('https://api.kraken.com/0/public/Ticker?pair=USDTZUSD'); $v = (float)(array_values((array)($r['result'] ?? []))[0]['c'][0] ?? 0); }
+    if ($v > 0.9 && $v < 1.1) { @file_put_contents($file, json_encode(['at' => time(), 'k' => $v])); return $k = $v; }
+    return $k = (is_array($c) && (float)($c['k'] ?? 0) > 0.9 ? (float)$c['k'] : 1.0);
+}
+/** True when spot gold and silver don't trade (New York time): Friday 17:00 to Sunday 18:00, and 17:00–18:00 every weekday. */
+function cd_closed(int $t): bool {
+    $d = (new DateTimeImmutable('@' . $t))->setTimezone(new DateTimeZone('America/New_York'));
+    $w = (int)$d->format('N'); $h = (int)$d->format('G');
+    return $w === 6 || ($w === 5 && $h >= 17) || ($w === 7 && $h < 18) || ($w <= 4 && $h === 17);
+}
+
 /** Join candles into bigger ones of $sec seconds (UTC-aligned). */
 function cd_agg(array $bars, int $sec): array {
     $out = [];
@@ -105,6 +123,24 @@ function cd_fetch(array $src, string $iv, string $tdKey): ?array {
         foreach ((array)($j['candles'] ?? []) as $c) {
             if (!isset($c['bid']['o'])) continue;
             $out[] = [(int)floor((float)$c['time']), (float)$c['bid']['o'], (float)$c['bid']['h'], (float)$c['bid']['l'], (float)$c['bid']['c'], (float)($c['volume'] ?? 0)];
+        }
+        return $out ?: null;
+    }
+    if ($src[0] === 'bi') {
+        // Spot metal without a key: Binance's index price (an average of spot feeds such as dxFeed and Kaiko),
+        // turned from USDT into US dollars, with the hours spot gold is closed left out (like OANDA / TradingView).
+        // Volume comes from the futures market (the index has none).
+        $bi = ['1' => '1m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h', '240' => '4h', 'D' => '1d'][$iv];
+        $j = cd_get('https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=' . (CD_KEEP + 120));
+        if (!$j || !array_is_list($j)) return null;
+        $f = cd_get('https://fapi.binance.com/fapi/v1/klines?symbol=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=' . (CD_KEEP + 120));
+        $vol = []; foreach ((array)$f as $c) if (is_array($c) && count($c) >= 6) $vol[$ms($c[0])] = (float)$c[5];
+        $k = cd_usdt_usd(); $len = ['1' => 60, '5' => 300, '15' => 900, '30' => 1800, '60' => 3600, '240' => 14400, 'D' => 86400][$iv];
+        foreach ($j as $c) {
+            if (!is_array($c) || count($c) < 5) continue;
+            $t = $ms($c[0]);
+            if (cd_closed($t) && cd_closed($t + $len - 60)) continue;
+            $out[] = [$t, round((float)$c[1] * $k, 3), round((float)$c[2] * $k, 3), round((float)$c[3] * $k, 3), round((float)$c[4] * $k, 3), $vol[$t] ?? 0.0];
         }
         return $out ?: null;
     }
@@ -187,7 +223,8 @@ if (!$bars) {
 $out = ['ok' => true, 'src' => CD_NAME[$used] ?? 'Market data', 's' => $sym, 'i' => $iv, 'bars' => $bars];
 // Binance markets: the browser also follows the public kline stream so the last candle moves every second.
 foreach ($srcs as $x) if ($x[0] === $used && in_array($used, ['bf', 'bs'], true)) { $out['live'] = ['ex' => $used, 'sym' => $x[1]]; break; }
-if ($used === 'oa') $out['live'] = ['ex' => 'oa', 'sym' => $sym];   // OANDA: the browser asks /api/live-price.php every second
+if ($used === 'oa') $out['live'] = ['ex' => 'oa', 'sym' => $sym];
+foreach ($srcs as $x) if ($x[0] === 'bi' && $used === 'bi') { $out['live'] = ['ex' => 'bi', 'sym' => $x[1], 'k' => cd_usdt_usd()]; break; }   // OANDA: the browser asks /api/live-price.php every second
 if (!empty($_GET['mtf'])) {
     $m15 = $iv === '15' ? $bars : cd_bars($srcs, $sym, '15', $tdKey)[0];
     $m60 = $iv === '60' ? $bars : cd_bars($srcs, $sym, '60', $tdKey)[0];

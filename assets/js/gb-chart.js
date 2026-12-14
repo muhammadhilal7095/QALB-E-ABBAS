@@ -632,6 +632,15 @@
   function onTick(d) {
     if (S.wsKey !== S.sym + "|" + S.iv || !S.B || !S.B.length) return;
     var B = S.B, last = B[B.length - 1], len = SEC[S.iv];
+    if (d.e === "markPriceUpdate") {   // spot index (US dollars), every second
+      if (!S.idxK || !(+d.i > 0)) return;
+      S.closed = spotClosed(d.E);
+      if (S.closed) { tick(); return; }
+      d = { e: "aggTrade", T: d.E, p: Math.round(+d.i * S.idxK * 1000) / 1000, q: 0 };
+    } else if (d.e === "kline" && d.k && S.idxK) {   // index mode: the futures candle only gives the volume
+      if (Math.floor(d.k.t / 1000) === last[0]) { last[5] = +d.k.v; later(); }
+      return;
+    }
     if (d.e === "kline" && d.k) {
       var k = d.k, bar = [Math.floor(k.t / 1000), +k.o, +k.h, +k.l, +k.c, +k.v];
       if (bar[0] < last[0]) return;
@@ -668,16 +677,26 @@
     S.ws = p;
     var el = gb.querySelector("[data-gb-src]"); if (el && !/ · live$/.test(el.textContent)) el.textContent += " · live";
   }
+  // Spot gold and silver don't trade Friday 17:00 to Sunday 18:00 and 17:00–18:00 on weekdays (New York time).
+  var NY = window.Intl && Intl.DateTimeFormat ? new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", hourCycle: "h23" }) : null;
+  function spotClosed(ms) {
+    if (!NY) return false;
+    var parts = {}; NY.formatToParts(new Date(ms)).forEach(function (x) { parts[x.type] = x.value; });
+    var w = parts.weekday, h = +parts.hour;
+    return w === "Sat" || (w === "Fri" && h >= 17) || (w === "Sun" && h < 18) || (w !== "Sun" && h === 17);
+  }
   function live(j) {
     var key = j.live && WSIV[S.iv] && window.WebSocket ? S.sym + "|" + S.iv : "";
     S.hasVol = j.bars.some(function (b) { return b[5] > 0; });
     if (key && S.wsKey === key && S.ws && S.ws.readyState <= 1) return;
     if (S.ws) { S.ws.onclose = null; try { S.ws.close(); } catch (e) {} S.ws = null; }
     clearTimeout(S.wsRetry); S.wsKey = key; S.closed = false; clock.hidden = true;
+    S.idxK = key && j.live.ex === "bi" ? +j.live.k || 1 : 0;
     if (!key) return;
     if (j.live.ex === "oa") { poll(key, j.live.sym); return; }
     var s = String(j.live.sym).toLowerCase();
-    var url = (j.live.ex === "bf" ? "wss://fstream.binance.com/market/stream?streams=" : "wss://data-stream.binance.vision/stream?streams=") + s + "@kline_" + WSIV[S.iv] + "/" + s + "@aggTrade";
+    var url = j.live.ex === "bi" ? "wss://fstream.binance.com/market/stream?streams=" + s + "@markPrice@1s/" + s + "@kline_" + WSIV[S.iv]
+      : (j.live.ex === "bf" ? "wss://fstream.binance.com/market/stream?streams=" : "wss://data-stream.binance.vision/stream?streams=") + s + "@kline_" + WSIV[S.iv] + "/" + s + "@aggTrade";
     var ws; try { ws = new WebSocket(url); } catch (e) { return; }
     S.ws = ws; S.wsFails = S.wsFails || 0;
     ws.onopen = function () { S.wsFails = 0; var el = gb.querySelector("[data-gb-src]"); if (el && S.last && !/ · live$/.test(el.textContent)) el.textContent += " · live"; tick(); };

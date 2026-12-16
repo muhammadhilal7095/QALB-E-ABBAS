@@ -396,6 +396,17 @@
     var B = S.B, n = B.length - 1, i = Math.max(0, Math.min(n, Math.floor(l)));
     return B[i][0] + (l - i) * (i < n && l < n ? B[i + 1][0] - B[i][0] : barSec());
   }
+  // Times in the visitor's own time zone, like TradingView (the chart library would show UTC).
+  var MONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var p2 = function (n) { return n < 10 ? "0" + n : "" + n; };
+  function timeLocal(t) {
+    var d = new Date(t * 1000);
+    return DAYS[d.getDay()] + " " + d.getDate() + " " + MONS[d.getMonth()] + " '" + String(d.getFullYear()).slice(2) + (S.iv === "D" ? "" : "  " + p2(d.getHours()) + ":" + p2(d.getMinutes()));
+  }
+  function tickLocal(t, type) {   // 0 year, 1 month, 2 day, 3 time, 4 time with seconds
+    var d = new Date(t * 1000);
+    return type === 0 ? String(d.getFullYear()) : type === 1 ? MONS[d.getMonth()] : type === 2 ? String(d.getDate()) : p2(d.getHours()) + ":" + p2(d.getMinutes());
+  }
   function fmt(v) { return Number(v).toLocaleString("en-US", { minimumFractionDigits: S.dp || 2, maximumFractionDigits: S.dp || 2 }); }
   var D = { tool: "cursor", items: [], temp: null, first: null };
   function dKey() { return "qaGbDraw:" + S.sym; }
@@ -489,9 +500,9 @@
       layout: { background: { type: "solid", color: "#FFFFFF" }, textColor: "#131722", fontSize: 11, attributionLogo: true },
       grid: { vertLines: { color: "#F0F3FA" }, horzLines: { color: "#F0F3FA" } },
       rightPriceScale: { borderColor: "#E0E3EB" },
-      timeScale: { borderColor: "#E0E3EB", timeVisible: true, secondsVisible: false, rightOffset: 45 },
+      timeScale: { borderColor: "#E0E3EB", timeVisible: true, secondsVisible: false, rightOffset: 45, tickMarkFormatter: tickLocal },
       crosshair: { mode: 0 },
-      localization: { locale: "en-GB" }
+      localization: { locale: "en-GB", timeFormatter: timeLocal }
     });
     S.vol = S.chart.addSeries(L.HistogramSeries, { priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
     S.chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });

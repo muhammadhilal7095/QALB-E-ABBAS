@@ -154,18 +154,21 @@
     return null;
   }
   function analyse(B) {
-    var k = cols(B), a = atr(k, 14);
-    var inner = structure(k, INTERNAL, a), swing = structure(k, SWING, null);
-    var obs = alive(inner.obs, k, KEEP_OB, true);
+    // Signals (BOS / CHoCH, order blocks with BUY / SELL, gaps, swings) only from closed candles, so they don't
+    // appear and vanish while the live candle is still moving; the live candle is only drawn.
+    // Keep it that way: `npm run assets:build` runs booking/scripts/check-gb-signals.mjs and stops if signals repaint.
+    var k = cols(B), kc = B.length > 30 ? cols(B.slice(0, -1)) : k, a = atr(kc, 14);
+    var inner = structure(kc, INTERNAL, a), swing = structure(kc, SWING, null);
+    var obs = alive(inner.obs, kc, KEEP_OB, true);
     // Overlapping blocks of the same side: keep the older one.
     obs = obs.filter(function (z, idx) {
       return !obs.some(function (y, j) { return j < idx && y.bull === z.bull && y.i < z.i && z.bot < y.top && z.top > y.bot; });
     });
     // Buy and sell volume while each block was built (from the block candle to the break), and its share of all blocks.
     var all = 0;
-    obs.forEach(function (z) { var bv = 0, sv = 0; for (var q = z.i; q <= z.made; q++) { if (k.c[q] >= k.o[q]) bv += k.v[q]; else sv += k.v[q]; } z.bv = bv; z.sv = sv; all += bv + sv; });
+    obs.forEach(function (z) { var bv = 0, sv = 0; for (var q = z.i; q <= z.made; q++) { if (kc.c[q] >= kc.o[q]) bv += kc.v[q]; else sv += kc.v[q]; } z.bv = bv; z.sv = sv; all += bv + sv; });
     obs.forEach(function (z) { z.pct = all ? (z.bv + z.sv) / all * 100 : 0; });
-    return { k: k, inner: inner, swing: swing, obs: obs, fvg: alive(gaps(k, a), k, KEEP_FVG, true), pat: pattern(k), ex: extras(k, a, swing), lv: [] };
+    return { k: k, inner: inner, swing: swing, obs: obs, fvg: alive(gaps(kc, a), kc, KEEP_FVG, true), pat: pattern(k), ex: extras(kc, a, swing), lv: [] };
   }
   // Swing points (HH / LH / HL / LL), the current swing range (strong / weak high and low, premium / discount)
   // and equal highs / lows.
@@ -210,7 +213,8 @@
     return out;
   }
   function kfmt(v) { return v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(2) + "K" : v.toFixed(2); }
-  function trendOf(B) { if (!B || B.length < 20) return 0; return structure(cols(B), INTERNAL, null).trend; }
+  function trendOf(B) { if (!B || B.length < 21) return 0; return structure(cols(B.slice(0, -1)), INTERNAL, null).trend; }   // closed candles only
+  /* ---------- end of the indicator (booking/scripts/check-gb-signals.mjs tests everything above this line) ---------- */
 
   // A small coloured label with white text, easy to read on any background.
   function pill(ctx, t, x, y, col, hr, vr, al, base, big) {

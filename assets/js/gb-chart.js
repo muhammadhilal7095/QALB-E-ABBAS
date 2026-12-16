@@ -164,10 +164,13 @@
     obs = obs.filter(function (z, idx) {
       return !obs.some(function (y, j) { return j < idx && y.bull === z.bull && y.i < z.i && z.bot < y.top && z.top > y.bot; });
     });
-    // Buy and sell volume while each block was built (from the block candle to the break), and its share of all blocks.
-    var all = 0;
-    obs.forEach(function (z) { var bv = 0, sv = 0; for (var q = z.i; q <= z.made; q++) { if (kc.c[q] >= kc.o[q]) bv += kc.v[q]; else sv += kc.v[q]; } z.bv = bv; z.sv = sv; all += bv + sv; });
-    obs.forEach(function (z) { z.pct = all ? (z.bv + z.sv) / all * 100 : 0; });
+    // Buy and sell activity while each block was built (from the block candle to the break), for the green / red bars.
+    obs.forEach(function (z) { var bv = 0, sv = 0; for (var q = z.i; q <= z.made; q++) { if (kc.c[q] >= kc.o[q]) bv += kc.v[q]; else sv += kc.v[q]; } z.bv = bv; z.sv = sv; });
+    // The block's volume is the volume of the order block candle itself; its share is among the blocks of the
+    // same side (all BUY blocks together make 100 %, all SELL blocks together make 100 %).
+    var side = { up: 0, dn: 0 };
+    obs.forEach(function (z) { z.cv = kc.v[z.i] || 0; side[z.bull ? "up" : "dn"] += z.cv; });
+    obs.forEach(function (z) { var t = side[z.bull ? "up" : "dn"]; z.pct = t ? z.cv / t * 100 : 0; });
     return { k: k, inner: inner, swing: swing, obs: obs, fvg: alive(gaps(kc, a), kc, KEEP_FVG, true), pat: pattern(k), ex: extras(kc, a, swing), lv: [] };
   }
   // Swing points (HH / LH / HL / LL), the current swing range (strong / weak high and low, premium / discount)
@@ -257,10 +260,10 @@
         }
         ctx.strokeStyle = line; ctx.lineWidth = hr; ctx.setLineDash([5 * hr, 4 * hr]);
         ctx.beginPath(); ctx.moveTo(x1, top + hh / 2); ctx.lineTo(W, top + hh / 2); ctx.stroke(); ctx.setLineDash([]);
-        if (IND.obv && tv > 0) {
-          var fs = Math.max(10 * vr, Math.min(hh * 0.62, 30 * vr));
-          ctx.font = Math.round(fs) + "px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = line; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-          ctx.fillText(kfmt(tv) + " (" + Math.round(z.pct) + "%)", end + 6 * hr, top + hh / 2);
+        if (IND.obv && z.cv > 0) {   // block candle volume and its share among the blocks of the same side
+          var fs = Math.max(10 * vr, Math.min(hh * 0.6, 16 * vr));
+          ctx.font = "bold " + Math.round(fs) + "px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = line; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+          ctx.fillText(kfmt(z.cv) + " (" + Math.round(z.pct) + "%)", end + 6 * hr, top + hh / 2);
         }
       };
       if (IND.pd && d.ex) {
@@ -322,7 +325,7 @@
       if (IND.ob) d.obs.forEach(function (z) {
         // ▲ BUY under the bullish block candle, ▼ SELL over the bearish one.
         var xx = x(z.i), yy = y(z.bull ? k.l[z.i] : k.h[z.i]); if (xx === null || yy === null) return;
-        var t = z.bull ? "▲ BUY" : "▼ SELL", col = z.bull ? UP : DN;
+        var t = (z.bull ? "▲ BUY" : "▼ SELL") + (z.cv > 0 ? " " + Math.round(z.pct) + "%" : ""), col = z.bull ? UP : DN;   // with the block's share
         ctx.font = "bold " + Math.round(11 * vr) + "px sans-serif";
         var w = ctx.measureText(t).width + 12 * hr, h = 18 * vr, tip = 5 * vr, gap = 4 * vr;
         var top = z.bull ? yy + gap + tip : yy - gap - tip - h;

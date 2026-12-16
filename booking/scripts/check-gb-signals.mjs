@@ -46,7 +46,7 @@ const r = (v) => Math.round(v * 1000) / 1000;
 function signals(B) {
   const A = ind.analyse(B);
   return JSON.stringify({
-    ob: A.obs.map((z) => [z.i, z.made, z.bull, r(z.top), r(z.bot), r(z.bv), r(z.sv)]),
+    ob: A.obs.map((z) => [z.i, z.made, z.bull, r(z.top), r(z.bot), r(z.bv), r(z.sv), r(z.cv), r(z.pct)]),
     inner: A.inner.ev.map((e) => [e.a, e.b, e.t, e.bull]),
     swing: A.swing.ev.map((e) => [e.a, e.b, e.t, e.bull]),
     fvg: A.fvg.map((z) => [z.i, z.bull, r(z.top), r(z.bot)]),

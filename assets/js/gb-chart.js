@@ -655,6 +655,15 @@
     } else return;
     S.lb = B[B.length - 1].slice(); S.lbKey = S.wsKey;
     later();
+    // Indicators follow the live price like on TradingView: at once when a new candle starts, otherwise every 2 seconds.
+    if (B.length !== S.rcN || Date.now() - (S.rcAt || 0) > 2000) recalc();
+  }
+  function recalc() {
+    if (!S.last || !S.B || S.rcBusy) return;
+    S.rcN = S.B.length; S.rcAt = Date.now(); S.rcBusy = true;
+    var j = {}; for (var k in S.last) j[k] = S.last[k];
+    j.bars = S.B; j.mtf = null;
+    try { render(j, false); } finally { S.rcBusy = false; }
   }
   // OANDA markets: the latest OANDA price from our server every second (same feed as TradingView's OANDA charts).
   function poll(key, sym) {

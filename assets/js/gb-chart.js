@@ -711,17 +711,28 @@
   function fetchNow(fit) {
     var sym = S.sym, iv = S.iv, mtf = Date.now() - S.mtfAt > 300000 || fit;
     if (S.busy && !fit) return; S.busy = true;
+    var part = !fit && S.B && S.B.length > 20 && S.bKey === sym + "|" + iv;   // updates: only the newest candles, joined onto the history
     if (fit) say("Loading the Buy and Sell chart…");
-    return fetch(API + "?s=" + encodeURIComponent(sym) + "&i=" + iv + (mtf ? "&mtf=1" : ""), { headers: { Accept: "application/json" } })
+    return fetch(API + "?s=" + encodeURIComponent(sym) + "&i=" + iv + (mtf ? "&mtf=1" : "") + (part ? "&n=5" : ""), { headers: { Accept: "application/json" } })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (sym !== S.sym || iv !== S.iv) return;
         if (!j.ok) { S.ok = false; say(j.error || "Prices could not be loaded."); if (fit) noData(j); return; }
         if (mtf && j.mtf) S.mtfAt = Date.now();
+        if (part) j.bars = join(S.B, j.bars); else S.bKey = sym + "|" + iv;
         S.ok = true; say(""); if (gb.hidden) show("gb", false); render(j, fit);
       })
       .catch(function (e) { if (window.console) console.error("Buy and Sell chart:", e); if (fit) say("Prices could not be loaded. Please check your internet."); })
       .then(function () { S.busy = false; });
+  }
+  // Newest candles from an update put onto the history: same time replaces, newer is added.
+  function join(old, add) {
+    var B = old.slice();
+    add.forEach(function (b) {
+      for (var i = B.length - 1; i >= 0 && B[i][0] > b[0]; i--);
+      if (i >= 0 && B[i][0] === b[0]) B[i] = b; else if (i === B.length - 1) B.push(b); else B.splice(i + 1, 0, b);
+    });
+    return B.length > 1500 ? B.slice(-1500) : B;
   }
   // No data for this market: the first time, quietly show the TradingView chart instead.
   function noData() { show("tv", false); }

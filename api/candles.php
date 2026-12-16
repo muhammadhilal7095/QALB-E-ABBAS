@@ -13,7 +13,7 @@ require __DIR__ . '/_lib.php';
 
 const CD_TTL = ['1' => 60, '5' => 120, '15' => 240, '30' => 300, '60' => 900, '240' => 1800, 'D' => 3600];
 const CD_LIVE = 15;           // seconds: free sources (Binance, Bybit, OKX, Coinbase) are refreshed this often so the last candle moves live
-const CD_KEEP = 500;          // candles sent for the chart
+const CD_KEEP = 1500;         // candles kept and sent for the chart (Binance's most in one request; long history like TradingView)
 const CD_TD_DAY = 600;        // Twelve Data requests a day for this chart (the arrows use the rest)
 const CD_TD_MIN = 6;          // … and a minute
 
@@ -131,9 +131,9 @@ function cd_fetch(array $src, string $iv, string $tdKey): ?array {
         // turned from USDT into US dollars, with the hours spot gold is closed left out (like OANDA / TradingView).
         // Volume comes from the futures market (the index has none).
         $bi = ['1' => '1m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h', '240' => '4h', 'D' => '1d'][$iv];
-        $j = cd_get('https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=' . (CD_KEEP + 120));
+        $j = cd_get('https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=1500');
         if (!$j || !array_is_list($j)) return null;
-        $f = cd_get('https://fapi.binance.com/fapi/v1/klines?symbol=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=' . (CD_KEEP + 120));
+        $f = cd_get('https://fapi.binance.com/fapi/v1/klines?symbol=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=1500');
         $vol = []; foreach ((array)$f as $c) if (is_array($c) && count($c) >= 6) $vol[$ms($c[0])] = (float)$c[5];
         $k = cd_usdt_usd(); $len = ['1' => 60, '5' => 300, '15' => 900, '30' => 1800, '60' => 3600, '240' => 14400, 'D' => 86400][$iv];
         foreach ($j as $c) {
@@ -147,14 +147,14 @@ function cd_fetch(array $src, string $iv, string $tdKey): ?array {
     if ($src[0] === 'bf' || $src[0] === 'bs') {
         // Binance: oldest first [openTime ms, open, high, low, close, volume, …]
         $base = $src[0] === 'bf' ? 'https://fapi.binance.com/fapi/v1/klines' : 'https://data-api.binance.vision/api/v3/klines';
-        $j = cd_get($base . '?symbol=' . rawurlencode($src[1]) . '&interval=' . ['1' => '1m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h', '240' => '4h', 'D' => '1d'][$iv] . '&limit=' . CD_KEEP);
+        $j = cd_get($base . '?symbol=' . rawurlencode($src[1]) . '&interval=' . ['1' => '1m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h', '240' => '4h', 'D' => '1d'][$iv] . '&limit=' . ($src[0] === 'bf' ? 1500 : 1000));
         if (!$j || !array_is_list($j)) return null;
         foreach ($j as $c) if (is_array($c) && count($c) >= 6) $out[] = [$ms($c[0]), (float)$c[1], (float)$c[2], (float)$c[3], (float)$c[4], (float)$c[5]];
         return $out ?: null;
     }
     if ($src[0] === 'by') {
         // Bybit: newest first [start ms, open, high, low, close, volume, turnover]
-        $j = cd_get('https://api.bybit.com/v5/market/kline?category=linear&symbol=' . rawurlencode($src[1]) . '&interval=' . ['1' => '1', '5' => '5', '15' => '15', '30' => '30', '60' => '60', '240' => '240', 'D' => 'D'][$iv] . '&limit=' . CD_KEEP);
+        $j = cd_get('https://api.bybit.com/v5/market/kline?category=linear&symbol=' . rawurlencode($src[1]) . '&interval=' . ['1' => '1', '5' => '5', '15' => '15', '30' => '30', '60' => '60', '240' => '240', 'D' => 'D'][$iv] . '&limit=1000');
         if (!$j || (int)($j['retCode'] ?? 1) !== 0) return null;
         foreach ((array)($j['result']['list'] ?? []) as $c) if (is_array($c) && count($c) >= 6) $out[] = [$ms($c[0]), (float)$c[1], (float)$c[2], (float)$c[3], (float)$c[4], (float)$c[5]];
         usort($out, fn($a, $b) => $a[0] <=> $b[0]);
@@ -220,7 +220,9 @@ if (!$bars) {
     qa_json(200, $needsKey ? ['ok' => false, 'nokey' => true, 'error' => 'The Gold Bank chart for this market is switched on soon. Use the TradingView tab for now.']
                            : ['ok' => false, 'error' => 'Prices could not be loaded right now. Please try again in a minute.']);
 }
-$out = ['ok' => true, 'src' => CD_NAME[$used] ?? 'Market data', 's' => $sym, 'i' => $iv, 'bars' => $bars];
+// ?n=5: only the newest candles (the chart's 15-second updates); the full history is sent once when the chart opens
+$n = (int)($_GET['n'] ?? 0);
+$out = ['ok' => true, 'src' => CD_NAME[$used] ?? 'Market data', 's' => $sym, 'i' => $iv, 'bars' => $n > 0 && $n < count($bars) ? array_slice($bars, -$n) : $bars];
 // Binance markets: the browser also follows the public kline stream so the last candle moves every second.
 foreach ($srcs as $x) if ($x[0] === $used && in_array($used, ['bf', 'bs'], true)) { $out['live'] = ['ex' => $used, 'sym' => $x[1]]; break; }
 if ($used === 'oa') $out['live'] = ['ex' => 'oa', 'sym' => $sym];
@@ -230,7 +232,7 @@ if (!empty($_GET['mtf'])) {
     $m60 = $iv === '60' ? $bars : cd_bars($srcs, $sym, '60', $tdKey)[0];
     $m30 = $iv === '30' ? $bars : cd_bars($srcs, $sym, '30', $tdKey)[0];
     $out['mtf'] = ['15' => $m15 ? array_slice($m15, -300) : null, '30' => $m30 ? array_slice($m30, -300) : null, '60' => $m60 ? array_slice($m60, -300) : null,
-                   '240' => $iv === '240' ? $bars : cd_bars($srcs, $sym, '240', $tdKey)[0], '1D' => $iv === 'D' ? $bars : cd_bars($srcs, $sym, 'D', $tdKey)[0]];
+                   '240' => array_slice(($iv === '240' ? $bars : cd_bars($srcs, $sym, '240', $tdKey)[0]) ?? [], -500) ?: null, '1D' => array_slice(($iv === 'D' ? $bars : cd_bars($srcs, $sym, 'D', $tdKey)[0]) ?? [], -500) ?: null];
 }
 header('Cache-Control: public, max-age=10');
 qa_json(200, $out);

@@ -725,21 +725,30 @@
     };
   }
   function fetchNow(fit) {
-    var sym = S.sym, iv = S.iv, mtf = Date.now() - S.mtfAt > 300000 || fit;
+    var sym = S.sym, iv = S.iv;
     if (S.busy && !fit) return; S.busy = true;
     var part = !fit && S.B && S.B.length > 20 && S.bKey === sym + "|" + iv;   // updates: only the newest candles, joined onto the history
     if (fit) say("Loading the Buy and Sell chart…");
-    return fetch(API + "?s=" + encodeURIComponent(sym) + "&i=" + iv + (mtf ? "&mtf=1" : "") + (part ? "&n=5" : ""), { headers: { Accept: "application/json" } })
+    return fetch(API + "?s=" + encodeURIComponent(sym) + "&i=" + iv + (part ? "&n=5" : ""), { headers: { Accept: "application/json" } })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (sym !== S.sym || iv !== S.iv) return;
         if (!j.ok) { S.ok = false; say(j.error || "Prices could not be loaded."); if (fit) noData(j); return; }
-        if (mtf && j.mtf) S.mtfAt = Date.now();
         if (part) j.bars = join(S.B, j.bars); else S.bKey = sym + "|" + iv;
         S.ok = true; say(""); if (gb.hidden) show("gb", false); render(j, fit);
+        if (fit || Date.now() - S.mtfAt > 300000) fetchMtf(sym, iv);   // the trend table comes afterwards, so the candles never wait for it
       })
       .catch(function (e) { if (window.console) console.error("Buy and Sell chart:", e); if (fit) say("Prices could not be loaded. Please check your internet."); })
       .then(function () { S.busy = false; });
+  }
+  // Trend table (15m / 30m / 1H / 4H) and the day high / low: asked for on its own, after the candles are on screen.
+  function fetchMtf(sym, iv) {
+    if (S.mtfBusy) return; S.mtfBusy = true; S.mtfAt = Date.now();
+    fetch(API + "?s=" + encodeURIComponent(sym) + "&i=" + iv + "&n=1&mtf=1", { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (j && j.ok && j.mtf && sym === S.sym) { S.mtf = j.mtf; recalc(); } else S.mtfAt = 0; })
+      .catch(function () { S.mtfAt = 0; })
+      .then(function () { S.mtfBusy = false; });
   }
   // Newest candles from an update put onto the history: same time replaces, newer is added.
   function join(old, add) {

@@ -74,6 +74,24 @@ function cd_td_allow(): bool {
     return $ok;
 }
 
+/** Several GET requests at the same time; returns the decoded answers in the same order (null for a failed one). */
+function cd_get_many(array $urls): array {
+    $mh = curl_multi_init(); $hs = [];
+    foreach ($urls as $i => $url) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 9, CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: qalbeabbas-site/1.0']]);
+        curl_multi_add_handle($mh, $ch); $hs[$i] = $ch;
+    }
+    do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
+    $out = [];
+    foreach ($hs as $i => $ch) {
+        $j = json_decode((string)curl_multi_getcontent($ch), true);
+        $out[$i] = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE) === 200 && is_array($j) ? $j : null;
+        curl_multi_remove_handle($mh, $ch);
+    }
+    curl_multi_close($mh);
+    return $out;
+}
 function cd_get(string $url): ?array {
     $ch = curl_init($url);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 9, CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: qalbeabbas-site/1.0']]);
@@ -131,9 +149,10 @@ function cd_fetch(array $src, string $iv, string $tdKey): ?array {
         // turned from USDT into US dollars, with the hours spot gold is closed left out (like OANDA / TradingView).
         // Volume comes from the futures market (the index has none).
         $bi = ['1' => '1m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h', '240' => '4h', 'D' => '1d'][$iv];
-        $j = cd_get('https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=1500');
+        [$j, $f] = cd_get_many([   // index prices and futures volume, asked at the same time
+            'https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=1500',
+            'https://fapi.binance.com/fapi/v1/klines?symbol=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=1500']);
         if (!$j || !array_is_list($j)) return null;
-        $f = cd_get('https://fapi.binance.com/fapi/v1/klines?symbol=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=1500');
         $vol = []; foreach ((array)$f as $c) if (is_array($c) && count($c) >= 6) $vol[$ms($c[0])] = (float)$c[5];
         $k = cd_usdt_usd(); $len = ['1' => 60, '5' => 300, '15' => 900, '30' => 1800, '60' => 3600, '240' => 14400, 'D' => 86400][$iv];
         foreach ($j as $c) {
@@ -199,19 +218,45 @@ function cd_fetch(array $src, string $iv, string $tdKey): ?array {
 
 /** Cached candles for one market and time frame (tries each source in turn); old candles are used when no source answers.
     Returns [bars, source code] or [null, '']. */
-function cd_bars(array $srcs, string $sym, string $iv, string $tdKey): array {
+function cd_bars(array $srcs, string $sym, string $iv, string $tdKey, int $keep = 0): array {
     $file = qa_data_dir() . '/candles-' . substr(hash('sha256', $sym . '|' . $iv), 0, 16) . '.json';
     $c = is_file($file) ? json_decode((string)@file_get_contents($file), true) : null;
     $old = is_array($c) && is_array($c['bars'] ?? null) ? [$c['bars'], (string)($c['src'] ?? '')] : [null, ''];
-    $ttl = ($c['src'] ?? '') === 'td' ? CD_TTL[$iv] : min(CD_TTL[$iv], CD_LIVE);   // Twelve Data has a daily quota; the others don't
-    if ($old[0] && time() - (int)($c['at'] ?? 0) < $ttl) return $old;
+    $ttl = $keep ?: (($c['src'] ?? '') === 'td' ? CD_TTL[$iv] : min(CD_TTL[$iv], CD_LIVE));   // Twelve Data has a daily quota; the others don't
+    $age = time() - (int)($c['at'] ?? 0);
+    if ($old[0] && $age < $ttl) return $old;
+    // A little out of date (up to 5 minutes, or 20 × its lifetime): answer with it at once and fetch the new
+    // candles after the answer has gone, so nobody waits for the providers. The live candle moves in the browser anyway.
+    if ($old[0] && $age < max(300, $ttl * 20) && cd_can_finish_early()) {
+        cd_later(function () use ($srcs, $iv, $tdKey, $file) { cd_refresh($srcs, $iv, $tdKey, $file); });
+        return $old;
+    }
+    return cd_refresh($srcs, $iv, $tdKey, $file) ?? $old;
+}
+/** Ask the providers and save the candles. Returns [bars, source code], or null when someone else is already asking or nobody answers. */
+function cd_refresh(array $srcs, string $iv, string $tdKey, string $file): ?array {
     $lock = @fopen($file . '.lock', 'c');
-    if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) { fclose($lock); return $old; }   // someone else is asking right now
+    if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) { fclose($lock); return null; }   // someone else is asking right now
     $bars = null; $used = '';
     foreach ($srcs as $src) { $bars = cd_fetch($src, $iv, $tdKey); if ($bars) { $used = $src[0]; break; } }
     if ($bars) { $bars = array_slice($bars, -CD_KEEP); @file_put_contents($file, json_encode(['at' => time(), 'src' => $used, 'bars' => $bars]), LOCK_EX); }
     if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
-    return $bars ? [$bars, $used] : $old;
+    return $bars ? [$bars, $used] : null;
+}
+/** True when this server can send the answer first and keep working afterwards (PHP-FPM or LiteSpeed). */
+function cd_can_finish_early(): bool { return function_exists('fastcgi_finish_request') || function_exists('litespeed_finish_request'); }
+/** Run $job after the answer has been sent to the browser. */
+function cd_later(callable $job): void {
+    static $jobs = null;
+    if ($jobs === null) {
+        $jobs = new ArrayObject();
+        register_shutdown_function(function () use ($jobs) {
+            ignore_user_abort(true);
+            if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
+            foreach ($jobs as $j) { try { $j(); } catch (Throwable $e) {} }
+        });
+    }
+    $jobs[] = $job;
 }
 
 [$bars, $used] = cd_bars($srcs, $sym, $iv, $tdKey);
@@ -227,12 +272,12 @@ $out = ['ok' => true, 'src' => CD_NAME[$used] ?? 'Market data', 's' => $sym, 'i'
 foreach ($srcs as $x) if ($x[0] === $used && in_array($used, ['bf', 'bs'], true)) { $out['live'] = ['ex' => $used, 'sym' => $x[1]]; break; }
 if ($used === 'oa') $out['live'] = ['ex' => 'oa', 'sym' => $sym];
 foreach ($srcs as $x) if ($x[0] === 'bi' && $used === 'bi') { $out['live'] = ['ex' => 'bi', 'sym' => $x[1], 'k' => cd_usdt_usd()]; break; }   // OANDA: the browser asks /api/live-price.php every second
-if (!empty($_GET['mtf'])) {
-    $m15 = $iv === '15' ? $bars : cd_bars($srcs, $sym, '15', $tdKey)[0];
-    $m60 = $iv === '60' ? $bars : cd_bars($srcs, $sym, '60', $tdKey)[0];
-    $m30 = $iv === '30' ? $bars : cd_bars($srcs, $sym, '30', $tdKey)[0];
+if (!empty($_GET['mtf'])) {   // trend table: the other time frames may be a few minutes old (4 min for 15m … 1 h for 1D), so this stays quick
+    $m15 = $iv === '15' ? $bars : cd_bars($srcs, $sym, '15', $tdKey, CD_TTL['15'])[0];
+    $m60 = $iv === '60' ? $bars : cd_bars($srcs, $sym, '60', $tdKey, CD_TTL['60'])[0];
+    $m30 = $iv === '30' ? $bars : cd_bars($srcs, $sym, '30', $tdKey, CD_TTL['30'])[0];
     $out['mtf'] = ['15' => $m15 ? array_slice($m15, -300) : null, '30' => $m30 ? array_slice($m30, -300) : null, '60' => $m60 ? array_slice($m60, -300) : null,
-                   '240' => array_slice(($iv === '240' ? $bars : cd_bars($srcs, $sym, '240', $tdKey)[0]) ?? [], -500) ?: null, '1D' => array_slice(($iv === 'D' ? $bars : cd_bars($srcs, $sym, 'D', $tdKey)[0]) ?? [], -500) ?: null];
+                   '240' => array_slice(($iv === '240' ? $bars : cd_bars($srcs, $sym, '240', $tdKey, CD_TTL['240'])[0]) ?? [], -500) ?: null, '1D' => array_slice(($iv === 'D' ? $bars : cd_bars($srcs, $sym, 'D', $tdKey, CD_TTL['D'])[0]) ?? [], -500) ?: null];
 }
 header('Cache-Control: public, max-age=10');
 qa_json(200, $out);

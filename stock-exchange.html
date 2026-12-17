@@ -30,11 +30,11 @@
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="/assets/img/apple-touch-icon.png">
-  <link rel="stylesheet" href="assets/css/styles.min.css?v=f043429b">
+  <link rel="stylesheet" href="assets/css/styles.min.css?v=25156870">
   <script src="assets/js/site-config.min.js?v=5c7af9f6" defer></script>
   <script src="assets/js/se-charts.min.js?v=a9c7e7f7" defer></script>
   <script src="assets/js/gb-fvgvp.min.js?v=878eeba9" defer></script>
-  <script src="assets/js/gb-chart.min.js?v=864bd3d1" defer></script>
+  <script src="assets/js/gb-chart.min.js?v=11cc7550" defer></script>
   <script src="assets/js/site.min.js?v=b4b4cf55" defer></script>
   <script src="assets/js/carousel.min.js?v=98429f60" defer></script>
   <script src="assets/js/reviews-data.min.js?v=24c255cd" defer></script>
@@ -297,6 +297,11 @@
             </div>
           </div>
           <div class="se-pro" data-pro>
+          <div class="se-pro__tabs" role="group" aria-label="Chart">
+            <button type="button" data-gb-tab="tv" aria-pressed="true">OANDA chart <small>TradingView</small></button>
+            <button type="button" data-gb-tab="gb" aria-pressed="false">Buy and Sell <small>our indicator · Binance prices</small></button>
+            <p class="se-pro__tabnote" data-gb-tabnote hidden>Our own indicator on Binance prices, so it can differ a little from OANDA charts on TradingView.</p>
+          </div>
           <div class="se-pro__bar">
             <label class="se-pro__market"><span>Market</span>
               <select data-pro-symbol aria-label="Choose a market">

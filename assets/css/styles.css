@@ -7543,6 +7543,16 @@ html.se-noscroll { overflow: hidden; }
 .se-pro:fullscreen .se-acc, .se-pro.is-full .se-acc { display: none; }
 /* Market list inside the Gold Bank toolbar (one line) */
 .se-pro.is-gb .se-pro__bar { display: none; }
+/* Chart switch: OANDA chart (TradingView) or our Buy and Sell chart */
+.se-pro__tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px 0; background: #0B1424; }
+.se-pro__tabs button { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .04); color: #C9D3E3; font: inherit; font-weight: 700; font-size: .92rem; line-height: 1.2; cursor: pointer; }
+.se-pro__tabs button small { font-weight: 500; font-size: .72rem; color: #8C9AB0; }
+.se-pro__tabs button:hover { border-color: rgba(250, 204, 21, .5); color: #fff; }
+.se-pro__tabs button[aria-pressed="true"] { background: #FACC15; border-color: #FACC15; color: #0B1424; }
+.se-pro__tabs button[aria-pressed="true"] small { color: #3d3a1a; }
+.se-pro__tabnote { flex: 1 1 260px; margin: 0; color: #8C9AB0; font-size: .8rem; }
+.se-pro.is-gb .se-pro__tabs { padding-bottom: 10px; }
+@media (max-width: 599px) { .se-pro__tabs button { flex: 1 1 0; } .se-pro__tabnote { flex-basis: 100%; } }
 .se-gb__top .se-pro__market { flex: none; width: auto; margin-right: 6px; }
 .se-gb__top .se-pro__market > span { display: none; }
 .se-gb__top .se-pro__market select { min-width: 0; width: 190px; height: 30px; padding: 0 28px 0 10px; border-radius: 6px; border: 1px solid #E0E3EB; color: #131722; font-size: .84rem; font-weight: 700;

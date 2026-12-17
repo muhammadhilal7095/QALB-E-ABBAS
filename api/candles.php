@@ -13,6 +13,7 @@ require __DIR__ . '/_lib.php';
 
 const CD_TTL = ['1' => 60, '5' => 120, '15' => 240, '30' => 300, '60' => 900, '240' => 1800, 'D' => 3600];
 const CD_LIVE = 15;           // seconds: free sources (Binance, Bybit, OKX, Coinbase) are refreshed this often so the last candle moves live
+const CD_FMT = 2;             // cache format: 2 = 4-hour / daily candles start at 17:00 New York (older caches are not reused)
 const CD_KEEP = 1500;         // candles kept and sent for the chart (Binance's most in one request; long history like TradingView)
 const CD_TD_DAY = 600;        // Twelve Data requests a day for this chart (the arrows use the rest)
 const CD_TD_MIN = 6;          // … and a minute
@@ -254,7 +255,7 @@ function cd_fetch(array $src, string $iv, string $tdKey): ?array {
 function cd_bars(array $srcs, string $sym, string $iv, string $tdKey, int $keep = 0): array {
     $file = qa_data_dir() . '/candles-' . substr(hash('sha256', $sym . '|' . $iv), 0, 16) . '.json';
     $c = is_file($file) ? json_decode((string)@file_get_contents($file), true) : null;
-    $old = is_array($c) && is_array($c['bars'] ?? null) ? [$c['bars'], (string)($c['src'] ?? '')] : [null, ''];
+    $old = is_array($c) && is_array($c['bars'] ?? null) && (int)($c['v'] ?? 1) === CD_FMT ? [$c['bars'], (string)($c['src'] ?? '')] : [null, ''];
     $ttl = $keep ?: (($c['src'] ?? '') === 'td' ? CD_TTL[$iv] : min(CD_TTL[$iv], CD_LIVE));   // Twelve Data has a daily quota; the others don't
     $age = time() - (int)($c['at'] ?? 0);
     if ($old[0] && $age < $ttl) return $old;
@@ -284,7 +285,7 @@ function cd_refresh(array $srcs, string $iv, string $tdKey, string $file, array 
         foreach ($old[0] as $b) if ($b[0] < $first) $keep[] = $b;
         if ($keep) $bars = array_merge($keep, $bars);
     }
-    if ($bars) { $bars = array_slice($bars, -CD_KEEP); @file_put_contents($file, json_encode(['at' => time(), 'src' => $used, 'bars' => $bars]), LOCK_EX); }
+    if ($bars) { $bars = array_slice($bars, -CD_KEEP); @file_put_contents($file, json_encode(['at' => time(), 'v' => CD_FMT, 'src' => $used, 'bars' => $bars]), LOCK_EX); }
     if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
     return $bars ? [$bars, $used] : null;
 }

@@ -262,10 +262,19 @@
   function applyAll() { for (var id in S.peers) apply(S.peers[id]); }
   function bitrate(peer) {
     var t = peer.tx.video; if (!t || !t.sender.getParameters) return;
-    var n = Object.keys(S.peers).length, max = S.share ? 1500000 : n > 10 ? 350000 : n > 4 ? 600000 : 1200000;
+    // Every viewer gets their own copy from this computer, so the more people, the less each copy may use.
+    var n = Object.keys(S.peers).length;
+    var max = S.share ? (n > 10 ? 500000 : n > 4 ? 900000 : 2000000) : (n > 10 ? 350000 : n > 4 ? 600000 : 1200000);
     var p = t.sender.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
     p.encodings[0].maxBitrate = max;
-    t.sender.setParameters(p).catch(function () {});
+    p.encodings[0].maxFramerate = S.share ? 12 : 30;
+    // Screen: keep text and charts sharp and lower the frame rate instead; camera: keep it smooth.
+    p.degradationPreference = S.share ? "maintain-resolution" : "balanced";
+    t.sender.setParameters(p).catch(function () {   // older browsers: without the preference
+      var q2 = t.sender.getParameters(); if (!q2.encodings || !q2.encodings.length) q2.encodings = [{}];
+      q2.encodings[0].maxBitrate = max; q2.encodings[0].maxFramerate = S.share ? 12 : 30;
+      t.sender.setParameters(q2).catch(function () {});
+    });
   }
   function makePeer(id, initiator) {
     var pc = new RTCPeerConnection({ iceServers: S.ice });
@@ -494,7 +503,10 @@
   bShare.addEventListener("click", function () {
     if (!S.speaker) return;
     if (S.share) return stopShare();
-    navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }).then(function (st) {
+    // At most Full HD (a Retina screen would otherwise be sent at 3K and more, which makes everything lag).
+    navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 12, max: 15 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false }).then(function (st) {
+      var vt = st.getVideoTracks()[0];
+      if (vt && "contentHint" in vt) vt.contentHint = "detail";   // tell the encoder it's text / charts, not a film
       S.screen = st; S.share = true;
       st.getVideoTracks()[0].onended = stopShare;
       applyAll(); renderTools(); renderLocal(); pushState();

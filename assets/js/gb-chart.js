@@ -325,7 +325,7 @@
       if (IND.ob) d.obs.forEach(function (z) {
         // ▲ BUY under the bullish block candle, ▼ SELL over the bearish one.
         var xx = x(z.i), yy = y(z.bull ? k.l[z.i] : k.h[z.i]); if (xx === null || yy === null) return;
-        var t = (z.bull ? "▲ BUY" : "▼ SELL") + (z.cv > 0 ? " " + Math.round(z.pct) + "%" : ""), col = z.bull ? UP : DN;   // with the block's share
+        var t = z.bull ? "▲ BUY" : "▼ SELL", col = z.bull ? UP : DN;
         ctx.font = "bold " + Math.round(11 * vr) + "px sans-serif";
         var w = ctx.measureText(t).width + 12 * hr, h = 18 * vr, tip = 5 * vr, gap = 4 * vr;
         var top = z.bull ? yy + gap + tip : yy - gap - tip - h;

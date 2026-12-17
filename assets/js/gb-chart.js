@@ -770,8 +770,8 @@
     });
     return B.length > 1500 ? B.slice(-1500) : B;
   }
-  // No data for this market: the first time, quietly show the TradingView chart instead.
-  function noData() { show("tv", false); }
+  // No data for this market: the message is already on the chart; there is no other chart to fall back to.
+  function noData() {}
   function markTf() { Array.prototype.forEach.call(gb.querySelectorAll("[data-gb-tf]"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-gb-tf") === S.iv ? "true" : "false"); }); }
   function follow() {
     var sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD", iv = tv.getAttribute("data-interval") || "30"; if (!TF[iv]) iv = "30";
@@ -800,7 +800,6 @@
       if (!isGb && mk.parentNode !== bar) bar.insertBefore(mk, bar.firstChild);
     }
     Array.prototype.forEach.call(tabs, function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-gb-tab") === which ? "true" : "false"); });
-    var tn = pro.querySelector("[data-gb-tabnote]"); if (tn) tn.hidden = !isGb;
     if (remember) { S.userPicked = true; try { localStorage.setItem(PREF, which); } catch (e) {} }
     if (isGb) { start(); if (S.chart) fetchNow(!S.ok); }
   }
@@ -868,7 +867,5 @@
   new MutationObserver(follow).observe(tv, { attributes: true, attributeFilter: ["data-symbol", "data-interval"] });
   S.sym = tv.getAttribute("data-symbol") || "OANDA:XAUUSD"; S.iv = tv.getAttribute("data-interval") || "30"; if (!TF[S.iv]) S.iv = "30";
   markTf(); dLoad(); setTool("cursor"); applyInd();
-  // Opens on the OANDA chart (TradingView); Buy and Sell when the visitor chose it before.
-  var picked = null; try { picked = localStorage.getItem(PREF); } catch (e) {}
-  show(picked === "gb" ? "gb" : "tv", false);
+  show("gb", false);   // only the Buy and Sell chart (the OANDA / TradingView chart was taken off)
 })();

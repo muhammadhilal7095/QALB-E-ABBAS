@@ -79,7 +79,7 @@ function cd_get_many(array $urls): array {
     $mh = curl_multi_init(); $hs = [];
     foreach ($urls as $i => $url) {
         $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 9, CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: qalbeabbas-site/1.0']]);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 9, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: qalbeabbas-site/1.0']]);
         curl_multi_add_handle($mh, $ch); $hs[$i] = $ch;
     }
     do { $st = curl_multi_exec($mh, $run); if ($run) curl_multi_select($mh, 1.0); } while ($run && $st === CURLM_OK);
@@ -94,7 +94,7 @@ function cd_get_many(array $urls): array {
 }
 function cd_get(string $url): ?array {
     $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 9, CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: qalbeabbas-site/1.0']]);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 9, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_HTTPHEADER => ['Accept: application/json', 'User-Agent: qalbeabbas-site/1.0']]);
     $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $j = json_decode($raw, true);
     return $code === 200 && is_array($j) ? $j : null;
@@ -130,6 +130,27 @@ function cd_agg(array $bars, int $sec): array {
     return $out;
 }
 
+/** Start of the OANDA-style candle that time $t belongs to: trading days start at 17:00 New York time
+    (like OANDA and TradingView's OANDA charts), 4-hour candles at 17, 21, 1, 5, 9 and 13 o'clock New York time. */
+function cd_ny_bucket(int $t, int $hours): int {
+    $d = (new DateTimeImmutable('@' . $t))->setTimezone(new DateTimeZone('America/New_York'));
+    $s = $d->setTime(17, 0);
+    if ($d < $s) $s = $d->modify('-1 day')->setTime(17, 0);
+    $st = $s->getTimestamp();
+    return $hours >= 24 ? $st : $st + intdiv($t - $st, $hours * 3600) * $hours * 3600;
+}
+/** Join hourly candles into OANDA-style 4-hour ($hours = 4) or daily ($hours = 24) candles. */
+function cd_agg_ny(array $bars, int $hours): array {
+    $out = [];
+    foreach ($bars as $b) {
+        $k = cd_ny_bucket($b[0], $hours);
+        $n = count($out);
+        if ($n && $out[$n - 1][0] === $k) { $o = &$out[$n - 1]; $o[2] = max($o[2], $b[2]); $o[3] = min($o[3], $b[3]); $o[4] = $b[4]; $o[5] += $b[5]; unset($o); }
+        else $out[] = [$k, $b[1], $b[2], $b[3], $b[4], $b[5]];
+    }
+    return $out;
+}
+
 /** Ask the provider. Returns candles oldest first, or null. */
 function cd_fetch(array $src, string $iv, string $tdKey): ?array {
     $out = [];
@@ -148,19 +169,31 @@ function cd_fetch(array $src, string $iv, string $tdKey): ?array {
         // Spot metal without a key: Binance's index price (an average of spot feeds such as dxFeed and Kaiko),
         // turned from USDT into US dollars, with the hours spot gold is closed left out (like OANDA / TradingView).
         // Volume comes from the futures market (the index has none).
-        $bi = ['1' => '1m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h', '240' => '4h', 'D' => '1d'][$iv];
+        // 4-hour and daily candles are built from hourly ones, starting at 17:00 New York time like OANDA's
+        // (Binance's own start at midnight UTC, which gives different candles).
+        $ny = $iv === '240' ? 4 : ($iv === 'D' ? 24 : 0);
+        $bi = $ny ? '1h' : ['1' => '1m', '5' => '5m', '15' => '15m', '30' => '30m', '60' => '1h'][$iv];
+        $q = '&interval=' . $bi . '&limit=1500';
         [$j, $f] = cd_get_many([   // index prices and futures volume, asked at the same time
-            'https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=1500',
-            'https://fapi.binance.com/fapi/v1/klines?symbol=' . rawurlencode($src[1]) . '&interval=' . $bi . '&limit=1500']);
+            'https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=' . rawurlencode($src[1]) . $q,
+            'https://fapi.binance.com/fapi/v1/klines?symbol=' . rawurlencode($src[1]) . $q]);
         if (!$j || !array_is_list($j)) return null;
+        if ($iv === 'D' && isset($j[0][0])) {   // daily: 1500 more hours before those (about four months in all)
+            $q2 = $q . '&endTime=' . ((int)$j[0][0] - 1);
+            [$j0, $f0] = cd_get_many(['https://fapi.binance.com/fapi/v1/indexPriceKlines?pair=' . rawurlencode($src[1]) . $q2,
+                                      'https://fapi.binance.com/fapi/v1/klines?symbol=' . rawurlencode($src[1]) . $q2]);
+            if (is_array($j0) && array_is_list($j0)) $j = array_merge($j0, $j);
+            if (is_array($f0) && array_is_list($f0)) $f = array_merge($f0, (array)$f);
+        }
         $vol = []; foreach ((array)$f as $c) if (is_array($c) && count($c) >= 6) $vol[$ms($c[0])] = (float)$c[5];
-        $k = cd_usdt_usd(); $len = ['1' => 60, '5' => 300, '15' => 900, '30' => 1800, '60' => 3600, '240' => 14400, 'D' => 86400][$iv];
+        $k = cd_usdt_usd(); $len = $ny ? 3600 : ['1' => 60, '5' => 300, '15' => 900, '30' => 1800, '60' => 3600][$iv];
         foreach ($j as $c) {
             if (!is_array($c) || count($c) < 5) continue;
             $t = $ms($c[0]);
             if (cd_closed($t) && cd_closed($t + $len - 60)) continue;
             $out[] = [$t, round((float)$c[1] * $k, 3), round((float)$c[2] * $k, 3), round((float)$c[3] * $k, 3), round((float)$c[4] * $k, 3), $vol[$t] ?? 0.0];
         }
+        if ($ny && $out) $out = cd_agg_ny($out, $ny);
         return $out ?: null;
     }
     if ($src[0] === 'bf' || $src[0] === 'bs') {
@@ -228,17 +261,29 @@ function cd_bars(array $srcs, string $sym, string $iv, string $tdKey, int $keep 
     // A little out of date (up to 5 minutes, or 20 × its lifetime): answer with it at once and fetch the new
     // candles after the answer has gone, so nobody waits for the providers. The live candle moves in the browser anyway.
     if ($old[0] && $age < max(300, $ttl * 20) && cd_can_finish_early()) {
-        cd_later(function () use ($srcs, $iv, $tdKey, $file) { cd_refresh($srcs, $iv, $tdKey, $file); });
+        cd_later(function () use ($srcs, $iv, $tdKey, $file, $old, $age) { cd_refresh($srcs, $iv, $tdKey, $file, $old, $age); });
         return $old;
     }
-    return cd_refresh($srcs, $iv, $tdKey, $file) ?? $old;
+    return cd_refresh($srcs, $iv, $tdKey, $file, $old, $age) ?? $old;
 }
 /** Ask the providers and save the candles. Returns [bars, source code], or null when someone else is already asking or nobody answers. */
-function cd_refresh(array $srcs, string $iv, string $tdKey, string $file): ?array {
+function cd_refresh(array $srcs, string $iv, string $tdKey, string $file, array $old = [null, ''], int $age = PHP_INT_MAX): ?array {
+    $prev = $old[0] ? $old[1] : '';
     $lock = @fopen($file . '.lock', 'c');
     if ($lock && !flock($lock, LOCK_EX | LOCK_NB)) { fclose($lock); return null; }   // someone else is asking right now
     $bars = null; $used = '';
-    foreach ($srcs as $src) { $bars = cd_fetch($src, $iv, $tdKey); if ($bars) { $used = $src[0]; break; } }
+    foreach ($srcs as $n => $src) {
+        $bars = cd_fetch($src, $iv, $tdKey); if ($bars) { $used = $src[0]; break; }
+        // The best source missed once: keep its last candles (up to 30 minutes old) rather than switch to another
+        // source whose candles look different (e.g. Binance futures days start at midnight UTC, not 17:00 New York).
+        if ($n === 0 && $prev === $src[0] && $age < 1800) break;
+    }
+    // Same source as before: older candles we already have stay in front, so a short answer never shortens the history.
+    if ($bars && $used === $prev && is_array($old[0])) {
+        $first = $bars[0][0]; $keep = [];
+        foreach ($old[0] as $b) if ($b[0] < $first) $keep[] = $b;
+        if ($keep) $bars = array_merge($keep, $bars);
+    }
     if ($bars) { $bars = array_slice($bars, -CD_KEEP); @file_put_contents($file, json_encode(['at' => time(), 'src' => $used, 'bars' => $bars]), LOCK_EX); }
     if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
     return $bars ? [$bars, $used] : null;

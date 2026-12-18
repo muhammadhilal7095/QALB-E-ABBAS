@@ -73,15 +73,6 @@
     // Voice-only room: no camera for anyone (the host shows the laptop screen instead).
     return navigator.mediaDevices.getUserMedia({ audio: voice });
   }
-  // Phones play sound through the quiet earpiece (call mode) while a page holds the microphone. Viewers don't
-  // need it, so after joining their microphone is let go and the phone is told this is listening only: the
-  // host's voice then plays on the loudspeaker at full media volume. Speakers switch back to call mode.
-  function audioMode(talk) { try { if (navigator.audioSession) navigator.audioSession.type = talk ? "play-and-record" : "playback"; } catch (x) { /* older browsers */ } }
-  function releaseMic() {
-    if (S.local) S.local.getTracks().forEach(function (t) { t.stop(); });
-    S.local = null; meAn = null; preview.srcObject = null;
-    audioMode(false);
-  }
   function setLocal(stream) {
     if (S.local) S.local.getTracks().forEach(function (t) { if (stream.getTracks().indexOf(t) < 0) t.stop(); });
     S.local = stream;
@@ -224,7 +215,7 @@
     pre.hidden = true; call.hidden = false; document.body.classList.add("lv-incall");
     if (actx && actx.state === "suspended") actx.resume().catch(function () {});   // joining was a click: sound may start now
     $("[data-lv-ctitle]").textContent = S.title || "Qalb-E-Abbas Live";
-    if (!S.speaker) { S.mic = false; S.cam = false; releaseMic(); } else audioMode(true);
+    if (!S.speaker) { S.mic = false; S.cam = false; var a = micTrack(); if (a) a.enabled = false; }
     $("[data-lv-rec]").hidden = !S.host;
     (j.chat || []).forEach(function (m) { addChat(m.name, m.data, m.at * 1000, false); });
     var chatIn = $("[data-lv-chatform] input");
@@ -710,13 +701,12 @@
     S.speaker = on;
     if (on) {
       S.hand = false; S.mic = false; S.cam = !!camTrack();
-      audioMode(true);
-      var ready = S.local ? Promise.resolve(S.local) : getMedia().then(function (st) { setLocal(st); return st; });   // the mic was let go while a viewer
+      var ready = S.local ? Promise.resolve(S.local) : getMedia().then(function (st) { setLocal(st); return st; });   // no microphone yet (it was blocked or not given before joining)
       ready.then(function () { var a = micTrack(); if (a) a.enabled = false; applyAll(); renderLocal(); renderTools(); pushState(); }).catch(function () { toast("Allow your microphone to speak."); });
       if (notify) toast("The host invited you to speak. Unmute when you're ready.");
     } else {
       S.mic = false; S.cam = false; if (S.share) stopShare();
-      releaseMic();
+      var mt = micTrack(); if (mt) mt.enabled = false;
       applyAll(); pushState();
       if (notify) toast("You're now a viewer.");
     }

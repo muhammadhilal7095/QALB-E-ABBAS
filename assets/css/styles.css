@@ -7208,7 +7208,7 @@ body.lv-incall { overflow: hidden; }
 /* backup mode: sound only through the website (api/relay.php), so show the name circle */
 .lv-tile.is-relay video { opacity: 0; }
 .lv-tile.is-relay .lv-tile__av { display: grid; }
-.lv-tile.is-connecting.is-blocked.is-relay::after { content: "Backup mode · sound only"; max-width: none; background: rgba(180, 83, 9, .85); color: #fff; }
+.lv-tile.is-connecting.is-blocked.is-relay::after { display: none; }   /* backup mode runs quietly, no label */
 .lv-tile__fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .lv-float { position: absolute; bottom: 10px; display: grid; justify-items: center; font-size: 2.2rem; line-height: 1; animation: lvFloat 3s ease-out forwards; pointer-events: none; z-index: 3; }
 .lv-float small { margin-top: 4px; padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, .6); font-size: .7rem; color: #fff; }

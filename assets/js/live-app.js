@@ -67,11 +67,14 @@
   function camTrack() { return S.local && S.local.getVideoTracks()[0] || null; }
   function getMedia(audioId, videoId) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error("unsupported"));
-    var c = { audio: audioId ? { deviceId: { exact: audioId }, echoCancellation: true, noiseSuppression: true } : { echoCancellation: true, noiseSuppression: true },
+    // Voice: echo cancelling, noise removal and automatic level (so a voice a little away from the mic isn't faint), mono 48 kHz.
+    var voice = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 } };
+    if (audioId) voice.deviceId = { exact: audioId };
+    var c = { audio: voice,
       video: videoId ? { deviceId: { exact: videoId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } };
     return navigator.mediaDevices.getUserMedia(c).catch(function () {
       // camera may be missing or blocked: try microphone only
-      return navigator.mediaDevices.getUserMedia({ audio: true });
+      return navigator.mediaDevices.getUserMedia({ audio: voice });
     });
   }
   function setLocal(stream) {
@@ -223,7 +226,7 @@
       sync(j.peers);
       (j.msgs || []).forEach(handle);
     }).catch(function () { /* try again */ }).then(function () {
-      if (!S.done) setTimeout(poll, busy() ? 450 : document.hidden ? 2500 : 1100);
+      if (!S.done) setTimeout(poll, busy() ? 300 : document.hidden ? 2500 : 1100);   // quick while someone is connecting
     });
   }
 
@@ -276,6 +279,27 @@
       t.sender.setParameters(q2).catch(function () {});
     });
   }
+  // Clearer voice: Opus at up to 64 kb/s (the default is about 32), forward error correction so a lost packet
+  // doesn't cut the voice, no silence skipping (it made voices sound far away and choppy).
+  function tune(desc) {
+    var sdp = desc.sdp, m = sdp.match(/a=rtpmap:(\d+) opus\/48000/i); if (!m) return desc;
+    var pt = m[1], want = { maxaveragebitrate: "64000", useinbandfec: "1", usedtx: "0", stereo: "0", "sprop-stereo": "0" };
+    var re = new RegExp("a=fmtp:" + pt + " ([^\\r\\n]*)");
+    if (re.test(sdp)) sdp = sdp.replace(re, function (all, params) {
+      var kv = {}; params.split(";").forEach(function (x) { var i = x.indexOf("="); if (i > 0) kv[x.slice(0, i).trim()] = x.slice(i + 1).trim(); });
+      for (var k in want) kv[k] = want[k];
+      return "a=fmtp:" + pt + " " + Object.keys(kv).map(function (k) { return k + "=" + kv[k]; }).join(";");
+    });
+    else sdp = sdp.replace("a=rtpmap:" + pt + " opus/48000/2", "a=rtpmap:" + pt + " opus/48000/2\r\na=fmtp:" + pt + " maxaveragebitrate=64000;useinbandfec=1;usedtx=0;stereo=0");
+    return { type: desc.type, sdp: sdp };
+  }
+  // The voice goes first when the internet is busy; video gives way.
+  function voiceFirst(peer) {
+    var t = peer.tx.audio; if (!t || !t.sender.getParameters) return;
+    var p = t.sender.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+    p.encodings[0].maxBitrate = 64000; p.encodings[0].priority = "high"; p.encodings[0].networkPriority = "high";
+    t.sender.setParameters(p).catch(function () {});
+  }
   function makePeer(id, initiator) {
     var pc = new RTCPeerConnection({ iceServers: S.ice });
     var peer = { pc: pc, stream: new MediaStream(), tx: {}, ice: [], initiator: initiator };
@@ -290,7 +314,7 @@
     pc.onconnectionstatechange = function () {
       var st = pc.connectionState;
       var el = tileEl(id); if (el) el.classList.toggle("is-connecting", st !== "connected");
-      if (st === "connected") bitrate(peer);
+      if (st === "connected") { bitrate(peer); voiceFirst(peer); }
       if (st === "failed") {
         if (peer.initiator) { closePeer(id); if (S.info[id] && need(S.info[id])) connect(id, true); }
         else send(id, "restart", null);
@@ -304,7 +328,7 @@
     peer.tx.video = peer.pc.addTransceiver("video", { direction: "sendrecv" });
     apply(peer);
     ensureTile(id);
-    peer.pc.createOffer().then(function (o) { return peer.pc.setLocalDescription(o); })
+    peer.pc.createOffer().then(function (o) { return peer.pc.setLocalDescription(tune(o)); })
       .then(function () { send(id, "offer", { type: "offer", sdp: peer.pc.localDescription.sdp }); })
       .catch(function () {});
   }
@@ -321,7 +345,7 @@
       });
       apply(peer);
       return peer.pc.createAnswer();
-    }).then(function (a) { return peer.pc.setLocalDescription(a); })
+    }).then(function (a) { return peer.pc.setLocalDescription(tune(a)); })
       .then(function () { send(from, "answer", { type: "answer", sdp: peer.pc.localDescription.sdp }); flushIce(peer); ensureTile(from); })
       .catch(function () {});
   }

@@ -253,14 +253,26 @@
       (j.msgs || []).forEach(handle);
     }).catch(function () { /* try again */ }).then(function () {
       // Quick while someone is connecting; with the SFU, viewers only need the people list, so they ask less often (keeps the server light with 100+ people).
-      if (!S.done) setTimeout(poll, busy() ? 300 : document.hidden ? 2500 : (S.sfuMode || S.yt) && !S.speaker ? 2000 : 1100);
+      if (!S.done) setTimeout(poll, busy() ? 300 : document.hidden ? 2500 : (S.sfuMode || S.yt) && !S.speaker ? 2000 : S.host ? 400 : 1100);
     });
   }
 
   // ---------- who connects to whom ----------
   function need(p) { if (S.yt) return !!(S.speaker && p.speaker); return S.mode === "meeting" || S.speaker || p.speaker; }
+  // Who starts a connection: the person who joined later, straight away (they already have the room list from
+  // joining, so nobody waits for the other side's next check). If the other side hasn't started within 5 s
+  // (e.g. an older page still open), start anyway.
+  var firstSeen = {};
+  function starter(id) {
+    var p = S.info[id];
+    if (!firstSeen[id]) firstSeen[id] = Date.now();
+    if (Date.now() - firstSeen[id] > 5000) return true;
+    if (!p || S.myJoined == null || p.joined == null || p.joined === S.myJoined) return S.me < id;
+    return S.myJoined > p.joined;
+  }
   function sync(list) {
     var seen = {};
+    list.forEach(function (p) { if (p.id === S.me) S.myJoined = p.joined; });
     list.forEach(function (p) {
       seen[p.id] = 1;
       if (p.id === S.me) {
@@ -273,7 +285,7 @@
       S.info[p.id] = p;
       var peer = S.peers[p.id];
       if (S.sfuMode) sfuWant(p);
-      else if (need(p)) { if (!peer && S.me < p.id) connect(p.id, true); }
+      else if (need(p)) { if (!peer && starter(p.id)) connect(p.id, true); }
       else if (peer) closePeer(p.id);
       if (!old || old.cam !== p.cam || old.share !== p.share || old.mic !== p.mic || old.hand !== p.hand || old.speaker !== p.speaker) updateTile(p.id);
     });
@@ -360,21 +372,22 @@
     var pc = new RTCPeerConnection({ iceServers: S.ice });
     var peer = { pc: pc, stream: new MediaStream(), tx: {}, ice: [], initiator: initiator };
     S.peers[id] = peer;
-    // Stuck on "Connecting…": try again a different way after 10 s (up to 2 times), and after 25 s tell people why.
+    // Stuck on "Connecting…": try again a different way after 10 s (up to 2 times); after 12 s the voice already comes
+    // through the website (backup mode) while the direct connection keeps trying in the background.
     S.firstTry = S.firstTry || {}; S.retries = S.retries || {};
     if (!S.firstTry[id]) S.firstTry[id] = Date.now();
     peer.born = Date.now();
     peer.dog = setInterval(function () {
       if (S.peers[id] !== peer) return clearInterval(peer.dog);
       if (pc.connectionState === "connected") { clearInterval(peer.dog); delete S.firstTry[id]; delete S.retries[id]; blocked(id, false); return; }
-      if (Date.now() - S.firstTry[id] > 25000) blocked(id, true);
+      if (Date.now() - S.firstTry[id] > 12000) blocked(id, true);
       if (Date.now() - peer.born > 10000 && (S.retries[id] || 0) < 2) {
         S.retries[id] = (S.retries[id] || 0) + 1;
         if (peer.initiator) { closePeer(id); if (S.info[id] && need(S.info[id])) connect(id, true); }
         else { peer.born = Date.now(); send(id, "restart", null); }
       }
     }, 2000);
-    pc.onicecandidate = function (e) { if (e.candidate) send(id, "ice", e.candidate.toJSON()); };
+    pc.onicecandidate = function (e) { if (e.candidate && peer.sent) send(id, "ice", e.candidate.toJSON()); };   // earlier ones travel inside the offer/answer
     pc.ontrack = function (e) {
       peer.stream.getTracks().filter(function (t) { return t.kind === e.track.kind; }).forEach(function (t) { peer.stream.removeTrack(t); });
       peer.stream.addTrack(e.track);
@@ -399,13 +412,33 @@
     apply(peer);
     ensureTile(id);
     peer.pc.createOffer().then(function (o) { return peer.pc.setLocalDescription(tune(o)); })
-      .then(function () { send(id, "offer", { type: "offer", sdp: peer.pc.localDescription.sdp }); })
+      .then(function () { return soon(peer.pc); })
+      .then(function () { peer.sent = true; send(id, "offer", { type: "offer", sdp: peer.pc.localDescription.sdp }); })
       .catch(function () {});
   }
+  // Wait a moment (at most 0.7 s) for this computer's network addresses, so they go inside the offer/answer
+  // in one message instead of many separate ones (each one is a trip through the server and a wait).
+  function soon(pc) {
+    return new Promise(function (res) {
+      if (pc.iceGatheringState === "complete") return res();
+      var t = setTimeout(done, 700);
+      function done() { clearTimeout(t); pc.removeEventListener("icegatheringstatechange", f); res(); }
+      function f() { if (pc.iceGatheringState === "complete") done(); }
+      pc.addEventListener("icegatheringstatechange", f);
+    });
+  }
+  // The answering side waits for the other side to start the encrypted link (DTLS). Otherwise it starts at once,
+  // before the answer has reached the other side through the server; that first packet is dropped and the
+  // retry comes 1 + 2 s later, which made "Connecting…" take about 3 s longer than needed.
+  function passive(desc) { return { type: desc.type, sdp: desc.sdp.replace(/a=setup:active/g, "a=setup:passive") }; }
   function flushIce(peer) { peer.ice.splice(0).forEach(function (c) { peer.pc.addIceCandidate(c).catch(function () {}); }); }
   var pendingIce = {};
   function onOffer(from, sdp) {
-    if (S.peers[from]) closePeer(from);
+    // Both sides started at the same moment: one side (the smaller id) keeps its own offer and ignores this
+    // one; the other gives its own up and answers. So exactly one connection is made.
+    var mine = S.peers[from];
+    if (mine && mine.initiator && mine.pc && mine.pc.signalingState === "have-local-offer" && S.me < from) return;
+    if (mine) closePeer(from);
     var peer = makePeer(from, false);
     if (pendingIce[from]) { peer.ice = pendingIce[from]; delete pendingIce[from]; }
     peer.pc.setRemoteDescription(sdp).then(function () {
@@ -415,8 +448,9 @@
       });
       apply(peer);
       return peer.pc.createAnswer();
-    }).then(function (a) { return peer.pc.setLocalDescription(tune(a)); })
-      .then(function () { send(from, "answer", { type: "answer", sdp: peer.pc.localDescription.sdp }); flushIce(peer); ensureTile(from); })
+    }).then(function (a) { return peer.pc.setLocalDescription(tune(passive(a))); })
+      .then(function () { return soon(peer.pc); })
+      .then(function () { peer.sent = true; send(from, "answer", { type: "answer", sdp: peer.pc.localDescription.sdp }); flushIce(peer); ensureTile(from); })
       .catch(function () {});
   }
   // "Can't connect" on a tile: shown when a direct connection stays blocked (often mobile data / strict networks).
@@ -713,7 +747,7 @@
     }
     // roles changed: connect or disconnect as needed
     if (S.sfuMode) { if (on) sfuPublish(); else sfuUnpublish(); }
-    else Object.keys(S.info).forEach(function (id) { var p = S.info[id]; if (need(p)) { if (!S.peers[id] && S.me < id) connect(id, true); } else closePeer(id); });
+    else Object.keys(S.info).forEach(function (id) { var p = S.info[id]; if (need(p)) { if (!S.peers[id] && starter(id)) connect(id, true); } else closePeer(id); });
     renderTools(); renderLocal(); layout();
   }
 

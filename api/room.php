@@ -29,6 +29,30 @@ $cap = max(2, min(qa_sfu_on() ? 300 : 100, (int)$s['liveCap']));   // through th
 $action = (string)($b['action'] ?? '');
 $now = time();
 
+/* Privacy: viewers don't see each other's names. Everyone but the host shows up to them as "Guest N"
+   (a number given on joining); the host keeps their name and every person sees their own name. The host
+   sees everyone's real names. Done here, so the names never reach other viewers' browsers. */
+function lr_guest_name(array $room, string $id): string {
+    $n = $room['peers'][$id]['num'] ?? null;
+    return $n ? 'Guest ' . $n : 'A guest';
+}
+function lr_shown(array $pub, array $room, array $me): array {
+    if (!empty($me['host']) || $pub['id'] === $me['id'] || !empty($pub['host'])) return $pub;
+    $pub['name'] = lr_guest_name($room, $pub['id']);
+    return $pub;
+}
+function lr_peers_for(array $room, array $me): array {
+    return array_values(array_map(fn($p) => lr_shown(lr_public($p), $room, $me), (array)$room['peers']));
+}
+function lr_msg_for(array $m, array $room, array $me): array {
+    if (!empty($me['host']) || $m['from'] === $me['id']) return $m;
+    $p = $room['peers'][$m['from']] ?? null;
+    if ($p && !empty($p['host'])) return $m;
+    if (!$p && substr((string)$m['name'], -6) === '(Host)') return $m;
+    $m['name'] = lr_guest_name($room, (string)$m['from']);
+    return $m;
+}
+
 /** Check id + secret; returns the peer or stops with an error. */
 function lr_me(array $room, array $b): array {
     $id = (string)($b['id'] ?? '');
@@ -62,7 +86,8 @@ if ($action === 'join') {
         if (!$isHost && !empty($room['locked'])) { $err = 'The host has locked the room. Please try again later.'; return $room; }
         if (!$isHost && count($room['peers']) >= $cap) { $err = 'The room is full right now. Please try again in a few minutes.'; return $room; }
         if ($isHost) $room['ended'] = false;
-        $room['peers'][$id] = ['id' => $id, 'secret' => hash('sha256', $secret), 'name' => $isHost ? $name . ' (Host)' : $name, 'host' => $isHost,
+        $room['n'] = (int)($room['n'] ?? 0) + 1;   // this person's guest number for the session
+        $room['peers'][$id] = ['num' => $room['n'], 'id' => $id, 'secret' => hash('sha256', $secret), 'name' => $isHost ? $name . ' (Host)' : $name, 'host' => $isHost,
             'speaker' => $isHost || $mode === 'meeting', 'hand' => false, 'mic' => false, 'cam' => false, 'share' => false, 'seen' => time(), 'joined' => microtime(true)];
         $room['hostIn'] = $room['hostIn'] || $isHost;
         lr_log($room, 'join', ['id' => $id, 'name' => $room['peers'][$id]['name'], 'host' => $isHost, 'count' => count($room['peers'])]);
@@ -70,7 +95,8 @@ if ($action === 'join') {
         lr_push($room, $id, '*', 'joined', null, $room['peers'][$id]['name']);
         // chat so far: the host sees everything; guests see only the host's messages
         $chat = array_values(array_filter($room['msgs'], fn($m) => $m['type'] === 'chat' && ($isHost || $m['to'] === '*')));
-        $out = ['since' => $sinceSeq + 1, 'chat' => array_slice($chat, -LR_CHAT_KEEP), 'peers' => array_values(array_map('lr_public', $room['peers'])),
+        $meP = $room['peers'][$id];
+        $out = ['since' => $sinceSeq + 1, 'chat' => array_map(fn($m) => lr_msg_for($m, $room, $meP), array_slice($chat, -LR_CHAT_KEEP)), 'peers' => lr_peers_for($room, $meP),
             'locked' => !empty($room['locked']), 'started' => $room['started']];
         return $room;
     }, lr_fresh());
@@ -102,9 +128,9 @@ if ($action === 'poll') {
     foreach ((array)$room['msgs'] as $m) {
         if ($m['seq'] < $since || $m['from'] === $me['id']) continue;
         if ($m['to'] === 'hosts' ? empty($me['host']) : ($m['to'] !== '*' && $m['to'] !== $me['id'])) continue;
-        $msgs[] = $m;
+        $msgs[] = lr_msg_for($m, $room, $me);
     }
-    qa_json(200, ['ok' => true, 'next' => (int)$room['seq'] + 1, 'msgs' => $msgs, 'peers' => array_values(array_map('lr_public', $room['peers'])),
+    qa_json(200, ['ok' => true, 'next' => (int)$room['seq'] + 1, 'msgs' => $msgs, 'peers' => lr_peers_for($room, $me),
         'locked' => !empty($room['locked']), 'ended' => !empty($room['ended']), 'mode' => $mode]);
 }
 

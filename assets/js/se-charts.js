@@ -888,7 +888,7 @@
     if (dlg) dlg.addEventListener("close", function () { if (S.open && !S.id && token()) join(); });
     window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) status(); });
-    status(); setInterval(status, 20000);
+    status(); setInterval(status, 5000);   // the live screen takes the chart's place within 5 seconds of going live
   }
 
   // Candlestick patterns: "View more" opens a popup with every pattern.

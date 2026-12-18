@@ -43,7 +43,7 @@
       live(!!(j && j.live));
       if (j && j.live) return join();
       fallback(true);
-      setTimeout(check, 20000);
+      setTimeout(check, 5000);   // shows the screen within 5 seconds of going live
     });
   }
   function join() {
@@ -54,7 +54,7 @@
     post({ action: "join", dest: DEST, club: token() }).then(function (j) {
       if (!j.ok) {
         if (j.signin) { try { localStorage.removeItem(KEY); } catch (e) { /* private mode */ } say(""); form.hidden = false; return; }
-        say(j.error || "The live screen isn't on right now."); setTimeout(check, 20000); return;
+        say(j.error || "The live screen isn't on right now."); setTimeout(check, 5000); return;
       }
       S.id = j.id; S.secret = j.secret; S.since = j.since; S.ice = j.ice || []; S.host = j.hostId; setPaused(!!j.paused); live(true); fallback(false);
       poll();

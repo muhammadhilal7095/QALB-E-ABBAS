@@ -443,9 +443,9 @@
   /* ---------- the chart ---------- */
   var S = { lib: null, chart: null, main: null, vol: null, markers: null, ov: null, dr: null, sym: "", iv: "", timer: null, mtfAt: 0, mtf: null, ok: false, busy: false, type: "candles", last: null };
   // Switched off and taken out of the Indicators menu: fvg, pd, eq, lv, ema, st, vol (their code stays, unused).
-  // Defaults as in the owner's TradingView setup: structure, order blocks with volume, trend table on; gaps and swing labels off.
-  // (Key bumped so earlier saved choices don't keep the old defaults.)
-  var IND_KEY = "qaGbInd3", IND = { ms: true, ob: true, obv: true, fvg: false, table: true, swl: false, pd: false, eq: false, lv: false, ema: false, st: false, vol: false, fvp: false };
+  // Defaults: structure, order blocks with volume, trend table, swing labels and the FVG Indicator on.
+  // (Key bumped so everyone gets these defaults again, whatever they saved before.)
+  var IND_KEY = "qaGbInd4", IND = { ms: true, ob: true, obv: true, fvg: false, table: true, swl: true, pd: false, eq: false, lv: false, ema: false, st: false, vol: false, fvp: true };
   var IND_LIST = [["ms", "Buy and Sell: market structure (BOS / CHoCH)"], ["ob", "Buy and Sell: order blocks + ▲ BUY / ▼ SELL"], ["obv", "Buy and Sell: buy / sell volume in order blocks"],
     ["table", "Buy and Sell: trend table"], ["swl", "Buy and Sell: swing points (HH / HL / LH / LL)"], ["fvp", "FVG Indicator"]];
   try { var saved = JSON.parse(localStorage.getItem(IND_KEY) || "null"); if (saved) IND_LIST.forEach(function (x) { if (typeof saved[x[0]] === "boolean") IND[x[0]] = saved[x[0]]; }); } catch (e) {}
@@ -562,14 +562,11 @@
     fvp(B);
     if (fit) S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, B.length - 160), to: B.length + 45 });   // room on the right for the order block volume, like TradingView
     if (j.mtf) S.mtf = j.mtf;
-    // Trend table: 15 / 1H / 4H / 1D, then the latest candle pattern of the last 50 closed candles.
-    var rows = [["15", "15"], ["1H", "60"], ["4H", "240"], ["1D", "1D"]].map(function (r) {
+    var rows = [["30m", "30"], ["1H", "60"], ["4H", "240"]].map(function (r) {
       var t = S.mtf ? trendOf(S.mtf[r[1]]) : 0;
       return "<tr><th>" + r[0] + "</th><td class=\"" + (t > 0 ? "is-up" : t < 0 ? "is-dn" : "") + "\">" + (t > 0 ? "BULLISH" : t < 0 ? "BEARISH" : "—") + "</td></tr>";
     }).join("");
-    var pat = "<tr><td colspan=\"2\" class=\"gb-tab__h\">Detected Pattern</td></tr>" +
-      (A.pat ? "<tr><td colspan=\"2\" class=\"" + (A.pat[1] === true ? "is-up" : A.pat[1] === false ? "is-dn" : "") + "\">" + A.pat[0] + "</td></tr>" : "<tr><td colspan=\"2\">None</td></tr>");
-    table.innerHTML = "<table><tbody>" + rows + pat + "</tbody></table>";
+    table.innerHTML = "<table><tbody>" + rows + "</tbody></table>";
     gb.querySelector("[data-gb-src]").textContent = (j.src || "") + (S.ws && S.ws.readyState === 1 ? " · live" : "");
     live(j); tick();
     var srcWrap = gb.querySelector("[data-gb-src-wrap]"); if (srcWrap) srcWrap.hidden = !j.src;

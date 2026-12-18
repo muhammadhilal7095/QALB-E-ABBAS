@@ -81,11 +81,31 @@
     if (S.local) S.local.getTracks().forEach(function (t) { if (stream.getTracks().indexOf(t) < 0) t.stop(); });
     S.local = stream;
     var a = micTrack(); if (a) a.enabled = S.mic;
+    watchMic(); watchLocal();
     preview.srcObject = stream;
     refreshPreview();
     applyAll();
     renderLocal();
   }
+  // Headphones plugged in or out, a USB mic pulled, Bluetooth dropped: the microphone track ends.
+  // Pick up the microphone again by itself and send it to everyone, so the voice doesn't silently stop.
+  var micFixing = false;
+  function watchMic() {
+    var a = micTrack(); if (!a || a.qaWatched) return;
+    a.qaWatched = true;
+    a.addEventListener("ended", recoverMic);
+  }
+  function recoverMic() {
+    if (micFixing || S.done) return;
+    var a = micTrack(); if (a && a.readyState === "live") return;
+    micFixing = true;
+    var v = camTrack(), cam = v && v.readyState === "live" ? v.getSettings().deviceId : null;
+    getMedia(null, cam).then(function (st) {
+      setLocal(st); var m = micTrack(); if (m) { m.enabled = S.mic; toast("Microphone reconnected."); } else toast("No microphone found. Check that it is plugged in.");
+    }).catch(function () { toast("The microphone stopped. Check it is plugged in and allowed in the browser."); })
+      .then(function () { micFixing = false; });
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", function () { if (S.local) setTimeout(recoverMic, 500); });
   function refreshPreview() {
     var hasCam = !!camTrack();
     $("[data-lv-preoff]").hidden = hasCam && S.cam;
@@ -194,6 +214,7 @@
 
   function enterCall(j) {
     pre.hidden = true; call.hidden = false; document.body.classList.add("lv-incall");
+    if (actx && actx.state === "suspended") actx.resume().catch(function () {});   // joining was a click: sound may start now
     $("[data-lv-ctitle]").textContent = S.title || "Qalb-E-Abbas Live";
     if (!S.speaker) { S.mic = false; S.cam = false; var a = micTrack(); if (a) a.enabled = false; }
     $("[data-lv-rec]").hidden = !S.host;
@@ -309,7 +330,7 @@
       peer.stream.getTracks().filter(function (t) { return t.kind === e.track.kind; }).forEach(function (t) { peer.stream.removeTrack(t); });
       peer.stream.addTrack(e.track);
       ensureTile(id); attach(id);
-      if (e.track.kind === "audio") watchAudio(id);
+      if (e.track.kind === "audio") { watchAudio(id); playVoice(peer, e.track); }
     };
     pc.onconnectionstatechange = function () {
       var st = pc.connectionState;
@@ -352,6 +373,7 @@
   function closePeer(id) {
     var peer = S.peers[id]; if (!peer) return;
     try { peer.pc.close(); } catch (x) { /* closed */ }
+    if (peer.voice) { peer.voice.srcObject = null; peer.voice.remove(); }
     delete S.peers[id];
     var el = tileEl(id); if (el && !(S.info[id] && tileWanted(S.info[id]))) removeTile(id);
   }
@@ -409,7 +431,7 @@
     el = document.createElement("div");
     el.className = "lv-tile" + (S.peers[id] && S.peers[id].pc.connectionState === "connected" ? "" : " is-connecting");
     el.setAttribute("data-tile", id);
-    el.innerHTML = '<video autoplay playsinline></video><div class="lv-tile__av"><span></span></div><div class="lv-tile__name"><i class="lv-tile__mic"></i><b></b></div><span class="lv-tile__hand" hidden>✋</span><button type="button" class="lv-tile__pin" aria-label="Pin">' + ic("pin") + '</button><div class="lv-tile__fx"></div>';
+    el.innerHTML = '<video autoplay playsinline muted></video><div class="lv-tile__av"><span></span></div><div class="lv-tile__name"><i class="lv-tile__mic"></i><b></b></div><span class="lv-tile__hand" hidden>✋</span><button type="button" class="lv-tile__pin" aria-label="Pin">' + ic("pin") + '</button><div class="lv-tile__fx"></div>';
     grid.appendChild(el);
     updateTile(id);
     return el;
@@ -471,8 +493,39 @@
     S.pinned = S.pinned === id ? null : id; layout();
   });
 
+  // Each person's voice plays on its own hidden audio element, so it keeps playing whatever happens to the
+  // video tiles (layout changes, camera off). The tile videos stay muted so nobody is heard twice.
+  var soundBtn = soundBtn || null;   // (these may already be set by the preview before this line runs)
+  function playVoice(peer, track) {
+    if (!peer.voice) { peer.voice = document.createElement("audio"); peer.voice.autoplay = true; peer.voice.setAttribute("playsinline", ""); peer.voice.hidden = true; document.body.appendChild(peer.voice); }
+    peer.voice.srcObject = new MediaStream([track]);
+    var pr = peer.voice.play(); if (pr && pr.catch) pr.catch(soundBlocked);
+  }
+  // The browser didn't allow sound to start by itself: one tap turns it on for everyone in the call.
+  function soundBlocked() {
+    if (soundBtn) { soundBtn.hidden = false; return; }
+    soundBtn = document.createElement("button"); soundBtn.type = "button"; soundBtn.className = "lv-sound"; soundBtn.textContent = "🔊 Tap to turn on sound";
+    soundBtn.addEventListener("click", function () {
+      for (var id in S.peers) if (S.peers[id].voice) S.peers[id].voice.play().catch(function () {});
+      if (actx && actx.state === "suspended") actx.resume().catch(function () {});
+      soundBtn.hidden = true;
+    });
+    document.body.appendChild(soundBtn);
+  }
+  // Your own tile lights up while you speak, so you can see your microphone works.
+  var meAn = meAn || null;
+  function watchLocal() {
+    var a = micTrack(); if (!a) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume().catch(function () {});
+      var src = actx.createMediaStreamSource(new MediaStream([a]));
+      meAn = actx.createAnalyser(); meAn.fftSize = 512; src.connect(meAn);
+    } catch (x) { meAn = null; }
+  }
+
   // Who is talking: highlight the tile.
-  var actx = null;
+  var actx = actx || null;
   function watchAudio(id) {
     var peer = S.peers[id]; if (!peer || peer.analyser) return;
     try {
@@ -481,14 +534,18 @@
       var an = actx.createAnalyser(); an.fftSize = 512; src.connect(an); peer.analyser = an;
     } catch (x) { /* not supported */ }
   }
-  var buf = new Uint8Array(256);
+  // How loud the sound is right now (RMS of the waveform, 0–128): works for any voice or sound, not just broad noise.
+  var buf = new Uint8Array(512);
+  function loud(an) { an.getByteTimeDomainData(buf); var q = 0; for (var i = 0; i < buf.length; i++) { var d = buf[i] - 128; q += d * d; } return Math.sqrt(q / buf.length); }
   setInterval(function () {
     for (var id in S.peers) {
       var p = S.peers[id], el = tileEl(id); if (!p.analyser || !el) continue;
-      p.analyser.getByteFrequencyData(buf);
-      var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i];
-      el.classList.toggle("is-talking", sum / buf.length > 18);
+      el.classList.toggle("is-talking", loud(p.analyser) > 4);
     }
+    // Browsers keep sound analysis asleep until the person has clicked something; wake it as soon as they have.
+    if (actx && actx.state === "suspended" && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) actx.resume().catch(function () {});
+    var me = tileEl("me");
+    if (me && meAn) me.classList.toggle("is-talking", S.mic && loud(meAn) > 4);
   }, 300);
 
   // ---------- toolbar ----------

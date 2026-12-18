@@ -1859,6 +1859,7 @@ if ($tab === 'live') {
         if (!$upcoming && !$isLive) $tips[] = 'No session is scheduled. Add one under <b>Upcoming sessions</b> so visitors see when you\'ll be live.';
         if ($settings['liveOn'] && !$hostIn) $tips[] = 'The website says <b>We\'re live now</b>, but you\'re not in the room yet. <a href="' . h($hostUrl) . '" target="_blank" rel="noopener">Open the room as host</a>.';
         if (!empty($room['locked']) && $people) $tips[] = 'The room is <b>locked</b>: new viewers can\'t join.';
+        if ((string)$settings['turnUrl'] === '') $tips[] = 'No <b>TURN relay</b> is set. People on mobile data or strict home / office internet can stay on <b>“Connecting…”</b> for a long time or not connect at all (live room and live screen). <a href="#turn">Add a TURN relay</a> below.';
         if ($tips) echo '<div class="notice">' . icon('warn') . '<ul><li>' . implode('</li><li>', $tips) . '</li></ul></div>';
 
         // "Share my screen": the admin's own screen (TradingView or anything else) live to signed-in club members on /stock-exchange.
@@ -2048,8 +2049,8 @@ if ($tab === 'live') {
        . '<label>Default session title<input name="liveTitle" value="' . h($settings['liveTitle']) . '" maxlength="120"></label>'
        . '<input type="hidden" name="liveNext" value="' . h($settings['liveNext']) . '">'
        . '<input type="hidden" name="liveOn" value="' . ($settings['liveOn'] ? '1' : '') . '">'
-       . '<details><summary><b>Optional: TURN relay</b> (for viewers on strict office or mobile networks)</summary>'
-       . '<p class="muted"><small>Most people connect directly. A few networks block direct video; a TURN relay fixes that. You can get one free or cheaply (e.g. Metered, Twilio, or Cloudflare Calls TURN) and paste its details here.</small></p>'
+       . '<details id="turn"' . ((string)$settings['turnUrl'] === '' ? ' open' : '') . '><summary><b>TURN relay</b> ' . ((string)$settings['turnUrl'] !== '' ? '<span class="badge badge--green">On</span>' : '<span class="badge badge--amber">Not set: recommended</span>') . '</summary>'
+       . '<p class="muted"><small>Many mobile and home networks (especially in Pakistan) block direct video between two people. Without a TURN relay they stay on “Connecting…” or never connect. Get one free or cheaply (e.g. Metered.ca, Cloudflare Realtime TURN, Twilio) and paste its address, username and password here. Several addresses can be separated by commas, e.g. <code>turn:global.relay.metered.ca:80, turns:global.relay.metered.ca:443?transport=tcp</code>.</small></p>'
        . '<label>TURN address<input name="turnUrl" value="' . h((string)$settings['turnUrl']) . '" placeholder="turn:turn.example.com:3478" maxlength="200" autocomplete="off"></label>'
        . '<label>TURN username<input name="turnUser" value="' . h((string)$settings['turnUser']) . '" maxlength="120" autocomplete="off"></label>'
        . '<label>TURN password ' . ((string)$settings['turnPass'] !== '' ? '<small>(saved — leave empty to keep it)</small>' : '') . '<input type="password" name="turnPass" maxlength="200" autocomplete="new-password"></label></details>'

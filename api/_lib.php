@@ -145,6 +145,8 @@ function qa_settings(): array {
         'sfuAppId'       => '',      // Cloudflare Realtime SFU app: video goes once to Cloudflare, which sends it to everyone
         'sfuSecret'      => '',      // its App Secret (server only)
         'sfuOn'          => false,   // use the SFU for the live room (off = people connect to each other directly)
+        'ytLive'         => false,   // big sessions: viewers in the live room watch the host's YouTube Live instead of a video call
+        'ytChannel'      => '',      // YouTube channel ID (UC…) or a live video ID
     ];
 }
 
@@ -738,6 +740,28 @@ function qa_turn_own(int $hours = 12): array {
     $user = (time() + $hours * 3600) . ':qa';
     return [['urls' => ["turn:$host:3478?transport=udp", "turn:$host:3478?transport=tcp"], 'username' => $user, 'credential' => base64_encode(hash_hmac('sha1', $user, $secret, true))]];
 }
+/**
+ * YouTube Live for big sessions: the address to show in the live room, or '' when off.
+ * A channel ID shows whatever that channel is streaming live; a video ID shows that one stream.
+ */
+function qa_yt_embed(bool $muted = false): string {
+    $s = qa_settings();
+    $v = (string)($s['ytChannel'] ?? '');
+    if (empty($s['ytLive']) || $v === '') return '';
+    $q = 'autoplay=1&rel=0&modestbranding=1&playsinline=1' . ($muted ? '&mute=1' : '');
+    if (preg_match('/^UC[A-Za-z0-9_-]{22}$/', $v)) return 'https://www.youtube.com/embed/live_stream?channel=' . $v . '&' . $q;
+    if (preg_match('/^[A-Za-z0-9_-]{11}$/', $v)) return 'https://www.youtube.com/embed/' . $v . '?' . $q;
+    return '';
+}
+/** Turn what the owner pasted (channel ID, channel / watch / live / youtu.be link) into a channel ID or video ID. */
+function qa_yt_parse(string $in): string {
+    $in = trim($in);
+    if (preg_match('#(UC[A-Za-z0-9_-]{22})#', $in, $m)) return $m[1];
+    if (preg_match('#(?:youtu\.be/|[?&]v=|/live/|/embed/)([A-Za-z0-9_-]{11})#', $in, $m)) return $m[1];
+    if (preg_match('/^[A-Za-z0-9_-]{11}$/', $in)) return $in;
+    return '';
+}
+
 /** Is the Cloudflare SFU set up and switched on for the live room? */
 function qa_sfu_on(): bool { $s = qa_settings(); return !empty($s['sfuOn']) && (string)($s['sfuAppId'] ?? '') !== '' && (string)($s['sfuSecret'] ?? '') !== ''; }
 /**

@@ -7179,6 +7179,9 @@ body.lv-incall { overflow: hidden; }
 .lv-grid.is-spotlight .lv-tile:not(.is-spot) { grid-column: 2; }
 .lv-tile { position: relative; min-height: 0; border-radius: 14px; overflow: hidden; background: #111C30; border: 2px solid transparent; transition: border-color .15s; }
 .lv-tile.is-talking { border-color: #22C55E; }
+/* Big sessions: the YouTube Live player inside the room */
+.lv-tile.is-yt { background: #000; }
+.lv-tile.is-yt iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 /* Shown only if the browser blocked sound from starting by itself */
 .lv-sound { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 60; padding: 12px 22px; border: 0; border-radius: 999px; background: #FACC15; color: #0B1424; font: inherit; font-weight: 800; font-size: 1rem; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); cursor: pointer; animation: lv-sound-pulse 1.6s ease-in-out infinite; }
 .lv-sound[hidden] { display: none; }

@@ -78,7 +78,8 @@ if ($action === 'join') {
     if ($err) qa_json(423, ['ok' => false, 'error' => $err]);
     if ($isHost) lr_alert_later();   // host is in: email the people who asked to be told (once per 12 hours)
     qa_json(200, ['ok' => true, 'id' => $id, 'secret' => $secret, 'host' => $isHost, 'speaker' => $isHost || $mode === 'meeting', 'mode' => $mode,
-        'title' => (string)$s['liveTitle'], 'ice' => qa_live_ice(), 'sfu' => qa_sfu_on()] + $out);
+        'title' => (string)$s['liveTitle'], 'ice' => qa_live_ice(), 'sfu' => qa_sfu_on(),
+        'yt' => qa_yt_embed($isHost)] + $out);   // big sessions: the YouTube Live (muted for the host, so it doesn't echo)
 }
 
 // ---------- poll (about once a second per person) ----------

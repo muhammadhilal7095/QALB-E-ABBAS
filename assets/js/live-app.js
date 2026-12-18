@@ -207,7 +207,7 @@
       go.disabled = false; go.classList.remove("is-loading");
       if (!j.ok) { fail(j.error || "Sorry, we couldn't open the room. Please try again.", j.field); return; }
       S.me = j.id; S.secret = j.secret; S.host = j.host; S.speaker = j.speaker; S.mode = j.mode; S.ice = j.ice || []; S.since = j.since; S.title = j.title;
-      S.joinedAt = Date.now(); S.locked = j.locked; S.sfuMode = !!j.sfu && !!window.RTCPeerConnection;
+      S.joinedAt = Date.now(); S.locked = j.locked; S.sfuMode = !!j.sfu && !!window.RTCPeerConnection; S.yt = j.yt || "";
       enterCall(j);
     }).catch(function () { go.disabled = false; go.classList.remove("is-loading"); err.textContent = "Sorry, we couldn't connect. Please check your internet and try again."; err.hidden = false; });
   });
@@ -222,6 +222,7 @@
     var chatIn = $("[data-lv-chatform] input");
     if (chatIn) chatIn.placeholder = S.host ? "Message everyone" : "Message the host";
     if (!S.host) sysLine("Your chat messages are seen by the host only.");
+    if (S.yt) addYt();
     if (S.sfuMode) sfuStart();
     sync(j.peers || []);
     renderTools(); renderLocal(); pushState();
@@ -252,12 +253,12 @@
       (j.msgs || []).forEach(handle);
     }).catch(function () { /* try again */ }).then(function () {
       // Quick while someone is connecting; with the SFU, viewers only need the people list, so they ask less often (keeps the server light with 100+ people).
-      if (!S.done) setTimeout(poll, busy() ? 300 : document.hidden ? 2500 : S.sfuMode && !S.speaker ? 2000 : 1100);
+      if (!S.done) setTimeout(poll, busy() ? 300 : document.hidden ? 2500 : (S.sfuMode || S.yt) && !S.speaker ? 2000 : 1100);
     });
   }
 
   // ---------- who connects to whom ----------
-  function need(p) { return S.mode === "meeting" || S.speaker || p.speaker; }
+  function need(p) { if (S.yt) return !!(S.speaker && p.speaker); return S.mode === "meeting" || S.speaker || p.speaker; }
   function sync(list) {
     var seen = {};
     list.forEach(function (p) {
@@ -518,6 +519,7 @@
   }
   // Decide what to receive from one person: their published tracks (or nothing).
   function sfuWant(p) {
+    if (S.yt && !S.speaker) return;   // viewers watch the YouTube Live
     var key = p.sfu && p.pub ? p.sfu + "|" + Object.keys(p.pub).map(function (k) { return p.pub[k]; }).join(",") : "";
     if ((SF.pulled[p.id] || "") === key) return;
     if (SF.pulled[p.id]) sfuDrop(p.id, true);
@@ -593,7 +595,7 @@
   var grid = $("[data-lv-grid]");
   function tileEl(id) { return grid.querySelector('[data-tile="' + id + '"]'); }
   function initials(n) { return String(n || "?").replace(/\(Host\)/, "").trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(""); }
-  function tileWanted(p) { return p.speaker || S.mode === "meeting"; }
+  function tileWanted(p) { if (S.yt && !S.speaker) return false; return p.speaker || S.mode === "meeting"; }
   function ensureTile(id) {
     var el = tileEl(id);
     if (el) return el;
@@ -622,6 +624,15 @@
     el.classList.toggle("is-host", !!p.host);
     el.querySelector(".lv-tile__hand").hidden = !p.hand;
     attach(id);
+  }
+  // Big sessions: the host's YouTube Live, big in the middle of the room.
+  function addYt() {
+    if (tileEl("yt")) return;
+    var el = document.createElement("div");
+    el.className = "lv-tile is-yt has-video"; el.setAttribute("data-tile", "yt");
+    el.innerHTML = '<iframe src="' + esc(S.yt) + '" title="Live on YouTube" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
+    grid.insertBefore(el, grid.firstChild);
+    S.pinned = "yt"; layout();
   }
   function removeTile(id) { var el = tileEl(id); if (el) el.remove(); if (S.pinned === id) S.pinned = null; layout(); }
   function renderLocal() {

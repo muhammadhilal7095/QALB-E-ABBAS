@@ -655,6 +655,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qa_update('settings', function (array $st) use ($host, $newSecret) { $st['turnHost'] = $host; if ($newSecret) $st['turnSecret'] = bin2hex(random_bytes(24)); return $st; });
             flash($newSecret ? 'Saved. Now copy the setup command below, run it on the VPS, then press “Test”.' . ($op === 'newsecret' ? ' (New secret: run the new command on the VPS, the old one stops working.)' : '') : 'VPS address saved.');
             go('tab=live#turn-vps');
+        case 'live_yt':
+            // Big sessions on YouTube Live, shown inside the live room.
+            $op = (string)($_POST['op'] ?? 'save');
+            if ($op === 'off') { qa_update('settings', function (array $st) { $st['ytLive'] = false; return $st; }); flash('YouTube Live is off: the live room is a video call again.'); go('tab=live#yt'); }
+            $id = qa_yt_parse((string)($_POST['ytChannel'] ?? qa_settings()['ytChannel']));
+            if ($id === '') { flash('Please paste your YouTube channel ID (starts with UC…, from studio.youtube.com → Settings → Channel → Advanced settings) or the link of your live video.', 'err'); go('tab=live#yt'); }
+            qa_update('settings', function (array $st) use ($id) { $st['ytChannel'] = $id; $st['ytLive'] = true; return $st; });
+            flash('YouTube Live is on: people who join the live room watch your YouTube Live there, with the chat, hands and reactions of the room. Go live in YouTube Studio to start.'); go('tab=live#yt');
         case 'live_sfu':
             // Cloudflare Realtime SFU for the live room (owner only: holds the app secret).
             if (!is_owner()) { flash('Only the owner can set up the video server.', 'err'); go('tab=live#sfu'); }
@@ -2134,6 +2142,17 @@ if ($tab === 'live') {
        . '<label>TURN username<input name="turnUser" value="' . h((string)$settings['turnUser']) . '" maxlength="120" autocomplete="off"></label>'
        . '<label>TURN password ' . ((string)$settings['turnPass'] !== '' ? '<small>(saved — leave empty to keep it)</small>' : '') . '<input type="password" name="turnPass" maxlength="200" autocomplete="new-password"></label></details>'
        . '<button class="btn btn--primary">Save live room</button></form>';
+    $ytOn = !empty($settings['ytLive']) && (string)$settings['ytChannel'] !== '';
+    echo '<section class="card stack" id="yt" style="margin-top:20px"><div class="card__head"><h2>Big sessions: YouTube Live in the room</h2>' . ($ytOn ? '<span class="badge badge--green">On</span>' : '<span class="badge">Off</span>') . '</div>'
+       . '<p class="muted" style="margin:0">For <b>100 people or more</b>, free and without any server: you go live on YouTube, and everyone who joins the live room at <a href="/live" target="_blank" rel="noopener">/live</a> watches your YouTube Live there, with the room’s <b>chat, raised hands, reactions and people list</b>. Viewers watch and listen (they can’t speak); you and invited speakers still talk in the room. About 2–5 seconds behind.</p>'
+       . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>In <a href="https://studio.youtube.com" target="_blank" rel="noopener">YouTube Studio</a>, turn on live streaming once (YouTube can take up to 24 hours the first time).</li>'
+       . '<li>Paste your <b>channel ID</b> here (Studio → Settings → Channel → Advanced settings, starts with <b>UC</b>), so the room always shows whatever you stream live. Or paste the link of one live video.</li>'
+       . '<li>To start a session: <b>Go live</b> in YouTube Studio (webcam, or OBS for your screen), and open the room here as host for the chat.</li></ol>'
+       . '<form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">' . csrf_field() . '<input type="hidden" name="do" value="live_yt"><input type="hidden" name="op" value="save">'
+       . '<label style="flex:1;min-width:240px">YouTube channel ID or live video link<input name="ytChannel" value="' . h((string)$settings['ytChannel']) . '" placeholder="UCxxxxxxxxxxxxxxxxxxxxxx" maxlength="200" autocomplete="off" required></label>'
+       . '<button class="btn btn--primary">' . ($ytOn ? 'Save' : 'Switch on') . '</button></form>'
+       . ($ytOn ? '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><a class="btn btn--ghost btn--sm" href="' . h(qa_yt_embed(true)) . '" target="_blank" rel="noopener">Preview the player</a><form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_yt"><input type="hidden" name="op" value="off"><button class="btn btn--ghost btn--sm">Switch off (video call again)</button></form></div>' : '')
+       . '</section>';
     if (is_owner()) {
         // Shared browser test: makes a real relay-only connection with the given ICE servers.
         echo '<script>window.qaTurnTest=function(b,ice){var r=b.closest("section").querySelector("[data-turn-res]");if(!window.RTCPeerConnection){r.textContent="This browser can\'t run the test.";return;}r.textContent="Testing… (up to 10 seconds)";r.style.color="";var pc=new RTCPeerConnection({iceServers:ice,iceTransportPolicy:"relay"}),done=false,t0=Date.now();'

@@ -33,6 +33,7 @@
     chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
     rec: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/>',
+    vol: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
     full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
     leave: '<path d="M3 13c3-3 6-4 9-4s6 1 9 4l-2.5 2.5-3-1.5v-2.5a10 10 0 0 0-7 0V14l-3 1.5z"/>',
     send: '<path d="M4 12l16-8-6 16-2-7z"/>',
@@ -228,7 +229,7 @@
     S.timer = setInterval(tick, 1000);
     poll();
     window.addEventListener("pagehide", beaconLeave);
-    if (S.host) toast("You are the host. Open People to manage the room.");
+    if (S.host) toast("You are the host. Use earphones or a headset so viewers don't hear an echo.");
     else if (!S.speaker) toast("You joined as a viewer. Raise your hand to ask to speak.");
   }
   function tick() {
@@ -814,12 +815,24 @@
   // voices come out clearly and loud ones don't distort. The hidden <audio> keeps the sound flowing (Chrome
   // needs it) but is muted while the louder path plays; if the browser's sound engine isn't running, the
   // <audio> plays the voice as before, so nobody is ever left without sound.
-  var OUT = null;
+  var OUT = null, VOLS = [0.5, 1, 1.5, 2], VOL = 1;
+  try { var sv = parseFloat(localStorage.getItem("qa-live-vol")); if (VOLS.indexOf(sv) >= 0) VOL = sv; } catch (x) { /* private mode */ }
+  // Volume button: everyone can make the room louder or quieter for themselves (50–200 %), remembered next time.
+  function setVol(v) {
+    VOL = v;
+    try { localStorage.setItem("qa-live-vol", String(v)); } catch (x) { /* private mode */ }
+    if (OUT) { OUT.gain.value = 2 * VOL; OUT.post.gain.value = Math.min(1, VOL); }
+    for (var id in S.peers) if (S.peers[id].voice && !S.peers[id].loud) S.peers[id].voice.volume = Math.min(1, VOL);   // plain playback can only go down
+    renderTools();
+  }
   function outChain() {
     if (OUT) return OUT;
-    var g = actx.createGain(); g.gain.value = 2;
-    var c = actx.createDynamicsCompressor(); c.threshold.value = -16; c.knee.value = 6; c.ratio.value = 12; c.attack.value = 0.003; c.release.value = 0.25;
-    g.connect(c); c.connect(actx.destination);
+    // gain (2x × volume) → limiter that only catches the loudest peaks → turn-down for volumes under 100 %
+    var g = actx.createGain(); g.gain.value = 2 * VOL;
+    var c = actx.createDynamicsCompressor(); c.threshold.value = -10; c.knee.value = 4; c.ratio.value = 20; c.attack.value = 0.002; c.release.value = 0.2;
+    var post = actx.createGain(); post.gain.value = Math.min(1, VOL);
+    g.connect(c); c.connect(post); post.connect(actx.destination);
+    g.post = post;
     return (OUT = g);
   }
   function louder(peer) {
@@ -889,7 +902,7 @@
   }, 300);
 
   // ---------- toolbar ----------
-  var bMic = $("[data-lv-mic]"), bCam = $("[data-lv-cam]"), bShare = $("[data-lv-share]"), bHand = $("[data-lv-hand]"), bChat = $("[data-lv-chat]"), bPeople = $("[data-lv-peoplebtn]"), bRec = $("[data-lv-rec]"), bFull = $("[data-lv-full]"), bLeave = $("[data-lv-leave]"), bReact = $("[data-lv-reactbtn]");
+  var bMic = $("[data-lv-mic]"), bCam = $("[data-lv-cam]"), bShare = $("[data-lv-share]"), bHand = $("[data-lv-hand]"), bChat = $("[data-lv-chat]"), bPeople = $("[data-lv-peoplebtn]"), bRec = $("[data-lv-rec]"), bFull = $("[data-lv-full]"), bVol = $("[data-lv-vol]"), bLeave = $("[data-lv-leave]"), bReact = $("[data-lv-reactbtn]");
   function renderTools() {
     tool(bMic, S.mic && S.speaker ? "mic" : "micOff", S.mic && S.speaker ? "Mute" : "Unmute", S.mic && S.speaker);
     tool(bCam, S.cam && S.speaker && camTrack() ? "cam" : "camOff", S.cam && S.speaker && camTrack() ? "Stop video" : "Start video", S.cam && S.speaker);
@@ -904,6 +917,7 @@
     tool(bPeople, "users", "People", S.side === "people");
     tool(bRec, "rec", S.rec ? "Stop recording" : "Record", !!S.rec);
     bRec.classList.toggle("is-rec", !!S.rec);
+    tool(bVol, "vol", "Volume " + Math.round(VOL * 100) + "%");
     tool(bFull, "full", document.fullscreenElement ? "Exit full screen" : "Full screen");
     tool(bLeave, "leave", "Leave");
   }
@@ -954,6 +968,11 @@
     (tileEl(id) ? fx : $(".lv-stage")).appendChild(s);
     setTimeout(function () { s.remove(); }, REDUCED ? 1500 : 3000);
   }
+  bVol.addEventListener("click", function () {
+    setVol(VOLS[(VOLS.indexOf(VOL) + 1) % VOLS.length]);
+    if (actx && actx.state === "suspended") actx.resume().catch(function () {});
+    toast("Volume " + Math.round(VOL * 100) + "%" + (VOL > 1.5 ? ". If there's an echo, turn it down or use earphones." : ""));
+  });
   bFull.addEventListener("click", function () {
     if (document.fullscreenElement) document.exitFullscreen(); else if (call.requestFullscreen) call.requestFullscreen(); else if (call.webkitRequestFullscreen) call.webkitRequestFullscreen();
   });

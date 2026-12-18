@@ -70,12 +70,8 @@
     // Voice: echo cancelling, noise removal and automatic level (so a voice a little away from the mic isn't faint), mono 48 kHz.
     var voice = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 } };
     if (audioId) voice.deviceId = { exact: audioId };
-    var c = { audio: voice,
-      video: videoId ? { deviceId: { exact: videoId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } };
-    return navigator.mediaDevices.getUserMedia(c).catch(function () {
-      // camera may be missing or blocked: try microphone only
-      return navigator.mediaDevices.getUserMedia({ audio: voice });
-    });
+    // Voice-only room: no camera for anyone (the host shows the laptop screen instead).
+    return navigator.mediaDevices.getUserMedia({ audio: voice });
   }
   function setLocal(stream) {
     if (S.local) S.local.getTracks().forEach(function (t) { if (stream.getTracks().indexOf(t) < 0) t.stop(); });
@@ -109,7 +105,7 @@
   function refreshPreview() {
     var hasCam = !!camTrack();
     $("[data-lv-preoff]").hidden = hasCam && S.cam;
-    $("[data-lv-preoff] span").textContent = hasCam ? "Camera is off" : "No camera";
+    $("[data-lv-preoff] span").textContent = "Voice only";
     var v = camTrack(); if (v) v.enabled = S.cam;
     tool($("[data-lv-pmic]"), S.mic ? "mic" : "micOff", S.mic ? "Mute" : "Unmute", S.mic);
     tool($("[data-lv-pcam]"), S.cam ? "cam" : "camOff", S.cam ? "Stop video" : "Start video", S.cam);
@@ -129,7 +125,7 @@
     var hint = $("[data-lv-mediahint]");
     getMedia().then(function (st) { setLocal(st); listDevices(); hint.hidden = true; })
       .catch(function () {
-        hint.textContent = "We couldn't use your camera or microphone. You can still join to watch, listen and chat. To speak, allow camera and microphone in your browser settings, then reload.";
+        hint.textContent = "We couldn't use your microphone. You can still join to watch, listen and chat. To speak, allow the microphone in your browser settings, then reload.";
         hint.hidden = false; S.mic = false; S.cam = false; refreshPreview();
       });
   }
@@ -148,10 +144,13 @@
     else { st.textContent = j.inRoom ? "Room open" : "Room open, waiting for the host"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; }
     if (hostToken) { st.textContent = "Host mode"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; $("[data-lv-lead]").textContent = "You're joining as the host: you can share your screen, mute people, invite viewers to speak, lock the room, record and end the session."; }
     else if (roomMode === "show") {
-      $("[data-lv-lead]").textContent = "You'll join as a viewer: watch the host's screen and camera, chat, react and raise your hand to ask to speak. The host can invite you on camera.";
+      $("[data-lv-lead]").textContent = "You'll join as a viewer: watch the host's screen, listen, chat, react and raise your hand to ask to speak. If the host invites you, you can talk (voice only, no camera).";
     }
   }).catch(function () {});
   if (hostToken) { $("[data-lv-state]").textContent = "Host mode"; app.classList.add("is-host"); }
+  // voice-only room: no camera button or camera choice before joining
+  $("[data-lv-pcam]").hidden = true;
+  var camLabel = $("[data-lv-camsel]").closest("label"); if (camLabel) camLabel.hidden = true;
   try { var saved = localStorage.getItem("qa-live-name"); if (saved) form.name.value = saved; var savedE = localStorage.getItem("qa-live-email"); if (savedE) form.email.value = savedE; } catch (x) { /* private mode */ }
   if (hostToken) Array.prototype.forEach.call(document.querySelectorAll("[data-lv-guest]"), function (x) { x.hidden = true; });
   // Guests: their own full name (not "iPhone", "Samsung", "User"…) and an email address. The server checks this too.
@@ -285,8 +284,33 @@
   }
 
   // ---------- WebRTC ----------
-  function outVideo() { if (!S.speaker) return null; if (S.share && S.screen) return S.screen.getVideoTracks()[0] || null; return S.cam ? camTrack() : null; }
-  function outAudio() { return S.speaker ? micTrack() : null; }
+  // No camera video in this room: the only picture is the host's shared screen.
+  function outVideo() { if (!S.speaker || !S.host) return null; return S.share && S.screen ? S.screen.getVideoTracks()[0] || null : null; }
+  function outAudio() { return S.speaker ? boosted(micTrack()) : null; }
+  // Voice boost: the voice is made louder before it is sent (gain), and a compressor keeps loud words from
+  // distorting, so every viewer hears the host clearly without turning their own volume up. Mute still works
+  // (a muted microphone gives silence). Until the browser's sound engine runs, the plain microphone is sent.
+  var VB = { raw: null, src: null, gain: null, out: null, waiting: false };
+  function boosted(raw) {
+    if (!raw) return null;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state !== "running") { VB.waiting = true; actx.resume().catch(function () {}); return raw; }
+      if (!VB.out) {
+        VB.gain = actx.createGain(); VB.gain.gain.value = 2.2;
+        var c = actx.createDynamicsCompressor();
+        c.threshold.value = -22; c.knee.value = 8; c.ratio.value = 10; c.attack.value = 0.004; c.release.value = 0.2;
+        var d = actx.createMediaStreamDestination();
+        VB.gain.connect(c); c.connect(d); VB.out = d.stream.getAudioTracks()[0];
+      }
+      if (VB.raw !== raw) {
+        if (VB.src) { try { VB.src.disconnect(); } catch (x) { /* gone */ } }
+        VB.src = actx.createMediaStreamSource(new MediaStream([raw])); VB.src.connect(VB.gain); VB.raw = raw;
+      }
+      VB.waiting = false;
+      return VB.out;
+    } catch (x) { return raw; }
+  }
   function apply(peer) {
     if (peer.tx.audio) peer.tx.audio.sender.replaceTrack(outAudio()).catch(function () {});
     if (peer.tx.video) peer.tx.video.sender.replaceTrack(outVideo()).catch(function () {});
@@ -465,7 +489,7 @@
     relayReq("op=need").then(function (j) { if (j.ok) relaySend(!!j.need); }).catch(function () {});
   }, 1000);
   function relayMic() {
-    var a = micTrack();
+    var a = outAudio();
     if (RS.track === a) return;
     if (RS.mic) { try { RS.mic.disconnect(); } catch (x) { /* gone */ } RS.mic = null; }
     RS.track = a; if (!a || !RS.node) return;
@@ -676,7 +700,7 @@
     if (on) {
       S.hand = false; S.mic = false; S.cam = !!camTrack();
       var ready = S.local ? Promise.resolve(S.local) : getMedia().then(function (st) { S.local = st; return st; });
-      ready.then(function () { var a = micTrack(); if (a) a.enabled = false; applyAll(); renderLocal(); renderTools(); pushState(); }).catch(function () { toast("Allow your camera and microphone to speak."); });
+      ready.then(function () { var a = micTrack(); if (a) a.enabled = false; applyAll(); renderLocal(); renderTools(); pushState(); }).catch(function () { toast("Allow your microphone to speak."); });
       if (notify) toast("The host invited you to speak. Unmute when you're ready.");
     } else {
       S.mic = false; S.cam = false; if (S.share) stopShare();
@@ -825,6 +849,7 @@
     }
     // Browsers keep sound analysis asleep until the person has clicked something; wake it as soon as they have.
     if (actx && actx.state === "suspended" && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) actx.resume().catch(function () {});
+    if (VB.waiting && actx && actx.state === "running" && S.speaker) applyAll();   // sound engine is up: switch to the boosted voice
     var me = tileEl("me");
     if (me && meAn) me.classList.toggle("is-talking", S.mic && loud(meAn) > 4);
   }, 300);
@@ -836,7 +861,8 @@
     tool(bCam, S.cam && S.speaker && camTrack() ? "cam" : "camOff", S.cam && S.speaker && camTrack() ? "Stop video" : "Start video", S.cam && S.speaker);
     tool(bShare, "screen", S.share ? "Stop sharing" : "Share screen", S.share);
     [bMic, bCam, bShare].forEach(function (b) { b.hidden = !S.speaker; b.classList.toggle("is-off", b !== bShare && b.getAttribute("aria-pressed") === "false"); });
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) bShare.hidden = true;
+    bCam.hidden = true;   // voice only: no camera
+    if (!S.host || !navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) bShare.hidden = true;   // only the host shares the screen
     tool(bHand, "hand", S.hand ? "Lower hand" : "Raise hand", S.hand);
     tool(bReact, "smile", "React");
     tool(bChat, "chat", "Chat" + (S.unread ? " (" + S.unread + ")" : ""), S.side === "chat");
@@ -863,6 +889,7 @@
     for (var id in S.peers) bitrate(S.peers[id]);
   }
   bShare.addEventListener("click", function () {
+    if (!S.host) return;   // only the host shares the screen
     if (!S.speaker) return;
     if (S.share) return stopShare();
     // At most Full HD (a Retina screen would otherwise be sent at 3K and more, which makes everything lag).

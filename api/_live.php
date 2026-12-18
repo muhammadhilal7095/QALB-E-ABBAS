@@ -57,14 +57,22 @@ function lr_sweep(array &$room): bool {
         }
     }
     $room['hostIn'] = (bool)array_filter((array)$room['peers'], fn($p) => !empty($p['host']));
-    if ($changed && !$room['peers']) lr_log($room, 'end', ['by' => 'empty']);
+    if ($changed && !$room['peers']) { lr_log($room, 'end', ['by' => 'empty']); lr_relay_clear(); }
     return $changed;
+}
+/** Delete the backup-mode voice pieces of the room (api/relay.php): called when the room empties or a session starts/ends. */
+function lr_relay_clear(): void {
+    foreach ((array)glob(qa_data_dir() . '/relay/' . lr_store() . '/*', GLOB_ONLYDIR) as $d) {
+        foreach ((array)glob("$d/*") as $f) @unlink($f);
+        @rmdir($d);
+    }
 }
 /** Start a new session in an empty room. */
 function lr_start(array &$room): void {
     if (!empty($room['session'])) lr_log($room, 'end', ['by' => 'empty']);
     $room = lr_fresh();
     $room['session'] = qa_id();
+    lr_relay_clear();
     // Title: the scheduled session happening now (from 1 hour before to 3 hours after its start), else the default.
     $title = (string)qa_settings()['liveTitle'];
     foreach (lr_upcoming(5) as $u) if ($u['at'] <= time() + 3600 && $u['title'] !== '') { $title = $u['title']; break; }
@@ -98,7 +106,7 @@ function lr_host_op(array &$room, string $from, string $op, string $target): ?st
         case 'lock':      $room['locked'] = true; lr_push($room, $from, '*', 'state', null); break;
         case 'unlock':    $room['locked'] = false; lr_push($room, $from, '*', 'state', null); break;
         case 'end':
-            $room['ended'] = true; $room['peers'] = []; $room['hostIn'] = false;
+            $room['ended'] = true; $room['peers'] = []; $room['hostIn'] = false; lr_relay_clear();
             lr_push($room, $from, '*', 'ended', null);
             lr_log($room, 'end', ['by' => $from === 'admin' ? 'admin' : 'host']);
             break;

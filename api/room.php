@@ -144,6 +144,8 @@ if ($action === 'state') {
         $p = $room['peers'][$id] ?? null;
         if (!$p || !hash_equals($p['secret'], hash('sha256', (string)($b['secret'] ?? '')))) return $room;
         foreach (['hand', 'mic', 'cam', 'share'] as $k) if (array_key_exists($k, $b)) $room['peers'][$id][$k] = (bool)$b[$k];
+        $room['peers'][$id]['cam'] = false;   // voice-only room: no camera for anyone
+        if (empty($room['peers'][$id]['host'])) $room['peers'][$id]['share'] = false;   // only the host shares the screen
         if (!$room['peers'][$id]['speaker']) { $room['peers'][$id]['mic'] = false; $room['peers'][$id]['cam'] = false; $room['peers'][$id]['share'] = false; }
         $room['peers'][$id]['seen'] = time();
         lr_push($room, $id, '*', 'state', null);
@@ -180,7 +182,7 @@ if ($action === 'leave') {
         lr_push($room, $id, '*', 'left', null, $p['name']);
         lr_log($room, 'left', ['id' => $id]);
         $room['hostIn'] = (bool)array_filter((array)$room['peers'], fn($x) => !empty($x['host']));
-        if (!$room['peers']) lr_log($room, 'end', ['by' => 'empty']);
+        if (!$room['peers']) { lr_log($room, 'end', ['by' => 'empty']); lr_relay_clear(); }
         return $room;
     });
     lr_flush();

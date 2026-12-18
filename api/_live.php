@@ -24,7 +24,9 @@ function lr_mode(): string { return 'show'; }
 
 function lr_public(array $p): array {
     return ['id' => $p['id'], 'name' => $p['name'], 'host' => !empty($p['host']), 'speaker' => !empty($p['speaker']),
-        'hand' => !empty($p['hand']), 'mic' => !empty($p['mic']), 'cam' => !empty($p['cam']), 'share' => !empty($p['share']), 'joined' => $p['joined']];
+        'hand' => !empty($p['hand']), 'mic' => !empty($p['mic']), 'cam' => !empty($p['cam']), 'share' => !empty($p['share']), 'joined' => $p['joined'],
+        // Cloudflare SFU: the session this person's media is published on, and the track names others can pull
+        'sfu' => $p['sfu'] ?? null, 'pub' => $p['pub'] ?? null];
 }
 function lr_push(array &$room, string $from, string $to, string $type, $data, string $name = ''): void {
     $room['seq'] = (int)($room['seq'] ?? 0) + 1;
@@ -81,7 +83,7 @@ function lr_host_op(array &$room, string $from, string $op, string $target): ?st
         case 'lowerHand': if ($t) { $room['peers'][$target]['hand'] = false; lr_push($room, $from, '*', 'state', null); } break;
         case 'lowerAll':  foreach ($room['peers'] as $pid => $x) $room['peers'][$pid]['hand'] = false; lr_push($room, $from, '*', 'state', null); break;
         case 'speaker':   if ($t) { $room['peers'][$target]['speaker'] = true; $room['peers'][$target]['hand'] = false; lr_push($room, $from, $target, 'cmd', 'speaker'); lr_push($room, $from, '*', 'state', null); } break;
-        case 'viewer':    if ($t && empty($t['host'])) { $room['peers'][$target]['speaker'] = false; foreach (['mic', 'cam', 'share'] as $k) $room['peers'][$target][$k] = false; lr_push($room, $from, $target, 'cmd', 'viewer'); lr_push($room, $from, '*', 'state', null); } break;
+        case 'viewer':    if ($t && empty($t['host'])) { $room['peers'][$target]['speaker'] = false; foreach (['mic', 'cam', 'share'] as $k) $room['peers'][$target][$k] = false; unset($room['peers'][$target]['pub']); lr_push($room, $from, $target, 'cmd', 'viewer'); lr_push($room, $from, '*', 'state', null); } break;
         case 'kick':
             if ($t && ($from === 'admin' || empty($t['host']))) {
                 unset($room['peers'][$target]);

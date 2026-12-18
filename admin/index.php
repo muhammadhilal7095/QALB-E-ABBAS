@@ -563,7 +563,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $title = qa_text($_POST['liveTitle'] ?? '', 120) ?: 'Live trading session';
             $next = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', (string)($_POST['liveNext'] ?? '')) ? (string)$_POST['liveNext'] : '';
             $mode = ($_POST['liveMode'] ?? '') === 'meeting' ? 'meeting' : 'show';
-            $cap = max(2, min(60, (int)($_POST['liveCap'] ?? 30)));
+            $cap = max(2, min(300, (int)($_POST['liveCap'] ?? 30)));   // above ~10 people use the Cloudflare SFU
             $turnUrl = trim((string)($_POST['turnUrl'] ?? ''));
             $turnBad = array_filter(array_map('trim', explode(',', $turnUrl)), function ($u) { return $u !== '' && !preg_match('#^turns?:[A-Za-z0-9.\-]+(:\d+)?(\?transport=(udp|tcp))?$#', $u); });
             if ($turnBad) { flash('The TURN address should look like turn:turn.example.com:3478 or turns:turn.example.com:443?transport=tcp.', 'err'); go('tab=live'); }
@@ -655,6 +655,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qa_update('settings', function (array $st) use ($host, $newSecret) { $st['turnHost'] = $host; if ($newSecret) $st['turnSecret'] = bin2hex(random_bytes(24)); return $st; });
             flash($newSecret ? 'Saved. Now copy the setup command below, run it on the VPS, then press “Test”.' . ($op === 'newsecret' ? ' (New secret: run the new command on the VPS, the old one stops working.)' : '') : 'VPS address saved.');
             go('tab=live#turn-vps');
+        case 'live_sfu':
+            // Cloudflare Realtime SFU for the live room (owner only: holds the app secret).
+            if (!is_owner()) { flash('Only the owner can set up the video server.', 'err'); go('tab=live#sfu'); }
+            $op = (string)($_POST['op'] ?? 'save');
+            if ($op === 'on' || $op === 'off') {
+                if ($op === 'on' && ((string)qa_settings()['sfuAppId'] === '' || (string)qa_settings()['sfuSecret'] === '')) { flash('Connect the Cloudflare SFU app first.', 'err'); go('tab=live#sfu'); }
+                qa_update('settings', function (array $st) use ($op) { $st['sfuOn'] = $op === 'on'; return $st; });
+                flash($op === 'on' ? 'The live room now uses the Cloudflare SFU. People who are in the room now get it after they rejoin.' : 'The live room connects people directly again (good for small meetings).'); go('tab=live#sfu');
+            }
+            if ($op === 'remove') {
+                qa_update('settings', function (array $st) { $st['sfuAppId'] = ''; $st['sfuSecret'] = ''; $st['sfuOn'] = false; return $st; });
+                flash('Cloudflare SFU removed.'); go('tab=live#sfu');
+            }
+            $cur = qa_settings();
+            $aid = trim((string)($_POST['sfuAppId'] ?? ''));
+            $sec = trim((string)($_POST['sfuSecret'] ?? '')) ?: (string)$cur['sfuSecret'];
+            if (!preg_match('/^[A-Za-z0-9_-]{8,80}$/', $aid)) { flash('Please paste the App ID from Cloudflare (Realtime → Serverless SFU → your app).', 'err'); go('tab=live#sfu'); }
+            if (!preg_match('/^[A-Za-z0-9_\-.~+\/=]{16,300}$/', $sec)) { flash('Please paste the App Secret that Cloudflare showed when you created the app.', 'err'); go('tab=live#sfu'); }
+            $j = qa_sfu_call('POST', 'sessions/new', null, $code, $aid, $sec);   // a test session (it expires by itself)
+            if (!$j || empty($j['sessionId'])) { flash('Cloudflare did not accept this app (answer ' . (int)$code . ($j && !empty($j['errorDescription']) ? ': ' . mb_substr((string)$j['errorDescription'], 0, 120) : '') . '). Check the App ID and App Secret.', 'err'); go('tab=live#sfu'); }
+            qa_update('settings', function (array $st) use ($aid, $sec) { $st['sfuAppId'] = $aid; $st['sfuSecret'] = $sec; $st['sfuOn'] = true; return $st; });
+            flash('Cloudflare SFU connected and switched on. The live room now sends each speaker once to Cloudflare, which sends it to everyone (100+ people).'); go('tab=live#sfu');
         case 'live_turn_cf':
             // Cloudflare Realtime TURN (no VPS needed). Owner only: it holds a secret.
             if (!is_owner()) { flash('Only the owner can set up the TURN relay.', 'err'); go('tab=live#turn-cf'); }
@@ -2011,7 +2033,8 @@ if ($tab === 'live') {
         if (!$upcoming && !$isLive) $tips[] = 'No session is scheduled. Add one under <b>Upcoming sessions</b> so visitors see when you\'ll be live.';
         if ($settings['liveOn'] && !$hostIn) $tips[] = 'The website says <b>We\'re live now</b>, but you\'re not in the room yet. <a href="' . h($hostUrl) . '" target="_blank" rel="noopener">Open the room as host</a>.';
         if (!empty($room['locked']) && $people) $tips[] = 'The room is <b>locked</b>: new viewers can\'t join.';
-        if (!qa_turn_on()) $tips[] = 'No <b>TURN relay</b> is set. People on mobile data or strict home / office internet can stay on <b>“Connecting…”</b> for a long time or not connect at all (live room and live screen). Set up <a href="#turn-cf">Cloudflare TURN</a> (no server needed) or <a href="#turn-vps">your own TURN server</a> on your VPS below.';
+        if (!qa_sfu_on()) $tips[] = 'For <b>more than about 10 people</b>, switch on the <a href="#sfu">Cloudflare SFU</a> below: without it the host’s internet sends a copy to every person and the room lags.';
+        if (!qa_turn_on() && !qa_sfu_on()) $tips[] = 'No <b>TURN relay</b> is set. People on mobile data or strict home / office internet can stay on <b>“Connecting…”</b> for a long time or not connect at all (live room and live screen). Set up <a href="#turn-cf">Cloudflare TURN</a> (no server needed) or <a href="#turn-vps">your own TURN server</a> on your VPS below.';
         if ($tips) echo '<div class="notice">' . icon('warn') . '<ul><li>' . implode('</li><li>', $tips) . '</li></ul></div>';
 
         echo '<div class="notice">' . icon('screen') . '<span>Sharing your screen (TradingView) on the website, the screen-computer link and the broadcast controls are now in <a href="/admin/?tab=screen"><b>Live screen</b></a>.</span></div>';
@@ -2100,7 +2123,7 @@ if ($tab === 'live') {
            . ((string)$settings['tvChartUrl'] !== '' ? ' <a href="' . h((string)$settings['tvChartUrl']) . '" target="_blank" rel="noopener">Test the link</a>' : '') . '</form>';
     echo '<form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="live_settings"><h2>Room settings</h2>'
        . '<p class="muted" style="margin:0"><b>Room type:</b> Live show. You (and only the people you allow with “Invite to speak”) can use camera and microphone. Guests&#8217; chat messages are seen by you only.</p><input type="hidden" name="liveMode" value="show">'
-       . '<label>Most people allowed in the room<input type="number" name="liveCap" min="2" max="60" value="' . (int)$settings['liveCap'] . '"></label>'
+       . '<label>Most people allowed in the room<input type="number" name="liveCap" min="2" max="300" value="' . (int)$settings['liveCap'] . '"><small class="muted">More than about 10 people: switch on the Cloudflare SFU below.</small></label>'
        . '<label>Room name<input name="liveRoom" value="' . h($settings['liveRoom']) . '" maxlength="60"></label>'
        . '<label>Default session title<input name="liveTitle" value="' . h($settings['liveTitle']) . '" maxlength="120"></label>'
        . '<input type="hidden" name="liveNext" value="' . h($settings['liveNext']) . '">'
@@ -2119,6 +2142,18 @@ if ($tab === 'live') {
            . 'pc.onicecandidate=function(e){if(e.candidate&&/ typ relay /.test(e.candidate.candidate)){end(true,"✓ TURN works: relay address "+(e.candidate.candidate.split(" ")[4]||"")+" in "+(Date.now()-t0)+" ms. Far-away and mobile people can now connect.");}};'
            . 'pc.onicegatheringstatechange=function(){if(pc.iceGatheringState==="complete")setTimeout(function(){end(false,"✗ The TURN server gave no relay address. Check the settings and try again.")},300);};'
            . 'pc.createDataChannel("t");pc.createOffer().then(function(o){return pc.setLocalDescription(o)}).catch(function(){end(false,"✗ This browser could not run the test.")});};</script>';
+        $sfuSet = (string)$settings['sfuAppId'] !== '' && (string)$settings['sfuSecret'] !== ''; $sfuOn = $sfuSet && !empty($settings['sfuOn']);
+        $sfuBtn = fn($op, $label, $cls = 'btn btn--ghost btn--sm', $cf = '') => '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_sfu"><input type="hidden" name="op" value="' . $op . '"><button class="' . $cls . '"' . ($cf ? ' onclick="return confirm(\'' . h($cf) . '\')"' : '') . '>' . h($label) . '</button></form>';
+        echo '<section class="card stack" id="sfu" style="margin-top:20px"><div class="card__head"><h2>Video server for 100+ people (Cloudflare SFU)</h2>' . ($sfuOn ? '<span class="badge badge--green">On</span>' : ($sfuSet ? '<span class="badge">Off</span>' : '<span class="badge badge--amber">Not set</span>')) . '</div>'
+           . '<p class="muted" style="margin:0">Without it, the host’s computer sends a separate copy to every person, which works for about 5–10 people. With it, each speaker sends <b>once</b> to Cloudflare and Cloudflare sends it to everyone, so 100 or more people can watch without lag, and people far away or on mobile data connect too. Cost: the first <b>1,000 GB each month are free</b>, then $0.05 per GB (about 1 GB per person per hour of video).</p>'
+           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Sign in at <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">dash.cloudflare.com</a> (free account).</li>'
+           . '<li>Go to <b>Realtime → Serverless SFU</b> → <b>Create</b> an app.</li><li>Copy the <b>App ID</b> and the <b>App Secret</b> (shown only once) and paste them here → Connect.</li><li>Open the room as host and let one person join to check.</li></ol>'
+           . '<form method="post" class="stack">' . csrf_field() . '<input type="hidden" name="do" value="live_sfu"><input type="hidden" name="op" value="save">'
+           . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"><label>App ID<input name="sfuAppId" value="' . h((string)$settings['sfuAppId']) . '" maxlength="80" autocomplete="off" required></label>'
+           . '<label>App Secret ' . ($sfuSet ? '<small>(saved — leave empty to keep it)</small>' : '') . '<input type="password" name="sfuSecret" maxlength="300" autocomplete="new-password"' . ($sfuSet ? '' : ' required') . '></label></div>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn--primary">' . ($sfuSet ? 'Save' : 'Connect Cloudflare SFU') . '</button></div></form>';
+        if ($sfuSet) echo '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' . ($sfuOn ? $sfuBtn('off', 'Switch off (connect people directly)', 'btn btn--ghost btn--sm', 'Switch the live room back to direct connections? Good for small meetings only.') : $sfuBtn('on', 'Switch on', 'btn btn--primary btn--sm')) . $sfuBtn('remove', 'Remove', 'linkbtn linkbtn--danger', 'Remove the Cloudflare SFU app from the website?') . '</div>';
+        echo '</section>';
         $cfOn = (string)$settings['cfTurnId'] !== '' && (string)$settings['cfTurnToken'] !== '';
         echo '<section class="card stack" id="turn-cf" style="margin-top:20px"><div class="card__head"><h2>Cloudflare TURN (no VPS needed)</h2>' . ($cfOn ? '<span class="badge badge--green">Connected</span>' : '<span class="badge badge--amber">Not set</span>') . '</div>'
            . '<p class="muted" style="margin:0">Fixes the long <b>“Connecting…”</b> in the live room (and the live screen) when people are far away or on mobile data. Cloudflare relays the video only for people who can’t connect directly, from a server near them. Cost: about $0.05 per GB relayed (roughly $0.03–0.05 per person per hour, only for those who need it).</p>'

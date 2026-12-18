@@ -142,6 +142,9 @@ function qa_settings(): array {
         'turnSecret'     => '',      // shared secret with that server; passwords are made from it per visitor and expire
         'cfTurnId'       => '',      // Cloudflare Realtime TURN key ID (no server of our own needed)
         'cfTurnToken'    => '',      // its secret ("API token"); never shown again in the admin
+        'sfuAppId'       => '',      // Cloudflare Realtime SFU app: video goes once to Cloudflare, which sends it to everyone
+        'sfuSecret'      => '',      // its App Secret (server only)
+        'sfuOn'          => false,   // use the SFU for the live room (off = people connect to each other directly)
     ];
 }
 
@@ -735,6 +738,29 @@ function qa_turn_own(int $hours = 12): array {
     $user = (time() + $hours * 3600) . ':qa';
     return [['urls' => ["turn:$host:3478?transport=udp", "turn:$host:3478?transport=tcp"], 'username' => $user, 'credential' => base64_encode(hash_hmac('sha1', $user, $secret, true))]];
 }
+/** Is the Cloudflare SFU set up and switched on for the live room? */
+function qa_sfu_on(): bool { $s = qa_settings(); return !empty($s['sfuOn']) && (string)($s['sfuAppId'] ?? '') !== '' && (string)($s['sfuSecret'] ?? '') !== ''; }
+/**
+ * One call to the Cloudflare Realtime SFU API (https://rtc.live.cloudflare.com/v1/apps/{appId}/...).
+ * $body null = no body at all (sessions/new must have none). Returns the decoded answer (or null); $code = HTTP status.
+ */
+function qa_sfu_call(string $method, string $path, ?array $body, ?int &$code = null, ?string $appId = null, ?string $secret = null): ?array {
+    $s = qa_settings();
+    $appId = $appId ?? (string)$s['sfuAppId']; $secret = $secret ?? (string)$s['sfuSecret'];
+    // Local preview only: a stand-in SFU for testing (QA_SFU_BASE); the live site always talks to Cloudflare.
+    $base = PHP_SAPI === 'cli-server' && getenv('QA_SFU_BASE') ? rtrim((string)getenv('QA_SFU_BASE'), '/') : 'https://rtc.live.cloudflare.com/v1';
+    $ch = curl_init($base . '/apps/' . rawurlencode($appId) . '/' . ltrim($path, '/'));
+    $h = ['Authorization: Bearer ' . $secret];
+    $opt = [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_CONNECTTIMEOUT => 4];
+    if ($body !== null) { $h[] = 'Content-Type: application/json'; $opt[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_SLASHES); }
+    elseif ($method === 'POST') $opt[CURLOPT_POSTFIELDS] = '';
+    $opt[CURLOPT_HTTPHEADER] = $h;
+    curl_setopt_array($ch, $opt);
+    $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $j = json_decode($raw, true);
+    return is_array($j) ? $j : ($code >= 200 && $code < 300 ? [] : null);
+}
+
 /** Is any TURN relay set (own server, Cloudflare or another one)? */
 function qa_turn_on(): bool {
     $s = qa_settings();

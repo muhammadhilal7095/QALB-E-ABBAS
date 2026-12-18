@@ -207,7 +207,7 @@
       go.disabled = false; go.classList.remove("is-loading");
       if (!j.ok) { fail(j.error || "Sorry, we couldn't open the room. Please try again.", j.field); return; }
       S.me = j.id; S.secret = j.secret; S.host = j.host; S.speaker = j.speaker; S.mode = j.mode; S.ice = j.ice || []; S.since = j.since; S.title = j.title;
-      S.joinedAt = Date.now(); S.locked = j.locked;
+      S.joinedAt = Date.now(); S.locked = j.locked; S.sfuMode = !!j.sfu && !!window.RTCPeerConnection;
       enterCall(j);
     }).catch(function () { go.disabled = false; go.classList.remove("is-loading"); err.textContent = "Sorry, we couldn't connect. Please check your internet and try again."; err.hidden = false; });
   });
@@ -222,6 +222,7 @@
     var chatIn = $("[data-lv-chatform] input");
     if (chatIn) chatIn.placeholder = S.host ? "Message everyone" : "Message the host";
     if (!S.host) sysLine("Your chat messages are seen by the host only.");
+    if (S.sfuMode) sfuStart();
     sync(j.peers || []);
     renderTools(); renderLocal(); pushState();
     S.timer = setInterval(tick, 1000);
@@ -236,7 +237,10 @@
   }
 
   // ---------- polling ----------
-  function busy() { for (var id in S.peers) { var pc = S.peers[id].pc; if (pc && pc.connectionState !== "connected") return true; } return false; }
+  function busy() {
+    if (S.sfuMode) return !SF.pc || SF.pc.connectionState !== "connected" || SF.waiting > 0;
+    for (var id in S.peers) { var pc = S.peers[id].pc; if (pc && pc.connectionState !== "connected") return true; } return false;
+  }
   function poll() {
     if (!S.me || S.done) return;
     post(auth({ action: "poll", since: S.since })).then(function (j) {
@@ -247,7 +251,8 @@
       sync(j.peers);
       (j.msgs || []).forEach(handle);
     }).catch(function () { /* try again */ }).then(function () {
-      if (!S.done) setTimeout(poll, busy() ? 300 : document.hidden ? 2500 : 1100);   // quick while someone is connecting
+      // Quick while someone is connecting; with the SFU, viewers only need the people list, so they ask less often (keeps the server light with 100+ people).
+      if (!S.done) setTimeout(poll, busy() ? 300 : document.hidden ? 2500 : S.sfuMode && !S.speaker ? 2000 : 1100);
     });
   }
 
@@ -266,11 +271,13 @@
       var old = S.info[p.id];
       S.info[p.id] = p;
       var peer = S.peers[p.id];
-      if (need(p)) { if (!peer && S.me < p.id) connect(p.id, true); }
+      if (S.sfuMode) sfuWant(p);
+      else if (need(p)) { if (!peer && S.me < p.id) connect(p.id, true); }
       else if (peer) closePeer(p.id);
       if (!old || old.cam !== p.cam || old.share !== p.share || old.mic !== p.mic || old.hand !== p.hand || old.speaker !== p.speaker) updateTile(p.id);
     });
     Object.keys(S.info).forEach(function (id) { if (!seen[id]) { closePeer(id); removeTile(id); delete S.info[id]; } });
+    if (S.sfuMode) sfuPullNow();
     $("[data-lv-count]").textContent = (list.length) + (list.length === 1 ? " person" : " people");
     $("[data-lv-pcount]").textContent = "(" + list.length + ")";
     renderPeople(); layout();
@@ -283,7 +290,7 @@
     if (peer.tx.audio) peer.tx.audio.sender.replaceTrack(outAudio()).catch(function () {});
     if (peer.tx.video) peer.tx.video.sender.replaceTrack(outVideo()).catch(function () {});
   }
-  function applyAll() { for (var id in S.peers) apply(S.peers[id]); }
+  function applyAll() { if (S.sfuMode) return sfuApply(); for (var id in S.peers) apply(S.peers[id]); }
   function bitrate(peer) {
     var t = peer.tx.video; if (!t || !t.sender.getParameters) return;
     // Every viewer gets their own copy from this computer, so the more people, the less each copy may use.
@@ -389,10 +396,156 @@
   function closePeer(id) {
     var peer = S.peers[id]; if (!peer) return;
     clearInterval(peer.dog);
-    try { peer.pc.close(); } catch (x) { /* closed */ }
+    if (peer.pc) { try { peer.pc.close(); } catch (x) { /* closed */ } }
+    if (S.sfuMode) sfuDrop(id);
     if (peer.voice) { peer.voice.srcObject = null; peer.voice.remove(); }
     delete S.peers[id];
     var el = tileEl(id); if (el && !(S.info[id] && tileWanted(S.info[id]))) removeTile(id);
+  }
+
+  // ---------- Cloudflare SFU (100+ people) ----------
+  // One connection per person to Cloudflare. Speakers send their voice and video once; everyone else pulls them
+  // from Cloudflare (/api/sfu.php talks to Cloudflare with the secret). Without the SFU the code above connects
+  // people to each other directly, as before.
+  var SF = { pc: null, session: null, q: Promise.resolve(), tx: {}, pulled: {}, mids: {}, midPeer: {}, want: {}, waiting: 0, gen: 0 };
+  function sfuCall(op, extra) {
+    var o = auth({ op: op }); for (var k in extra || {}) o[k] = extra[k];
+    return fetch("/api/sfu.php", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(o) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+      .then(function (j) { if (!j.ok) throw new Error(j.error || "The video server didn't answer."); return j; });
+  }
+  // Run SFU changes one after another (Cloudflare needs each offer/answer finished before the next).
+  function sfuQueue(fn) { var g = SF.gen; SF.waiting++; SF.q = SF.q.then(function () { if (g === SF.gen) return fn(); }).catch(function (e) { if (window.console) console.warn("SFU:", e && e.message); }).then(function () { SF.waiting--; }); return SF.q; }
+  function gathered(pc) {   // Cloudflare needs the full offer/answer with addresses in it
+    return new Promise(function (res) {
+      if (pc.iceGatheringState === "complete") return res();
+      var t = setTimeout(res, 2500);
+      pc.addEventListener("icegatheringstatechange", function f() { if (pc.iceGatheringState === "complete") { clearTimeout(t); pc.removeEventListener("icegatheringstatechange", f); res(); } });
+    });
+  }
+  function isConnected(id) {
+    if (S.sfuMode) return !!(SF.pc && SF.pc.connectionState === "connected" && S.peers[id] && S.peers[id].stream.getTracks().length);
+    return !!(S.peers[id] && S.peers[id].pc && S.peers[id].pc.connectionState === "connected");
+  }
+  function sfuPeer(id) { return S.peers[id] || (S.peers[id] = { pc: null, stream: new MediaStream(), tx: {}, ice: [] }); }
+  // Speakers with the camera off or no microphone still send a tiny black picture / silence, because Cloudflare
+  // drops a track that sends nothing for 30 seconds (viewers would then lose the person until they rejoin).
+  var blankV = null, blankA = null;
+  function blankVideo() {
+    if (blankV && blankV.readyState === "live") return blankV;
+    var c = document.createElement("canvas"); c.width = 160; c.height = 90; var x = c.getContext("2d"), f = 0;
+    var draw = function () { x.fillStyle = f++ % 2 ? "#000" : "#010101"; x.fillRect(0, 0, 160, 90); };
+    draw(); setInterval(draw, 500);
+    blankV = c.captureStream(2).getVideoTracks()[0]; return blankV;
+  }
+  function blankAudio() {
+    if (blankA && blankA.readyState === "live") return blankA;
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); var o = actx.createOscillator(), g = actx.createGain(), d = actx.createMediaStreamDestination(); g.gain.value = 0; o.connect(g); g.connect(d); o.start(); blankA = d.stream.getAudioTracks()[0]; } catch (e) { blankA = null; }
+    return blankA;
+  }
+  function sfuOut(kind) { return kind === "audio" ? (outAudio() || blankAudio()) : (outVideo() || blankVideo()); }
+  function sfuApply() {
+    if (SF.tx.audio) SF.tx.audio.sender.replaceTrack(sfuOut("audio")).catch(function () {});
+    if (SF.tx.video) SF.tx.video.sender.replaceTrack(sfuOut("video")).catch(function () {});
+    sfuBitrate();
+  }
+  // Through the SFU the speaker sends one copy only, so it can be good quality.
+  function sfuBitrate() {
+    var t = SF.tx.video; if (!t || !t.sender.getParameters) return;
+    var p = t.sender.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+    p.encodings[0].maxBitrate = S.share ? 2500000 : 1200000; p.encodings[0].maxFramerate = S.share ? 15 : 30;
+    p.degradationPreference = S.share ? "maintain-resolution" : "balanced";
+    t.sender.setParameters(p).catch(function () { var q2 = t.sender.getParameters(); if (!q2.encodings || !q2.encodings.length) q2.encodings = [{}]; q2.encodings[0].maxBitrate = S.share ? 2500000 : 1200000; t.sender.setParameters(q2).catch(function () {}); });
+    voiceFirst({ tx: SF.tx });
+  }
+  function sfuStart() {
+    var gen = ++SF.gen;
+    SF.pc = new RTCPeerConnection({ iceServers: S.ice, bundlePolicy: "max-bundle" });
+    SF.tx = {}; SF.pulled = {}; SF.mids = {}; SF.midPeer = {}; SF.session = null;
+    SF.pc.ontrack = function (e) {
+      var who = SF.midPeer[e.transceiver && e.transceiver.mid]; if (!who) return;
+      var peer = sfuPeer(who.id);
+      peer.stream.getTracks().filter(function (t) { return t.kind === e.track.kind; }).forEach(function (t) { peer.stream.removeTrack(t); });
+      peer.stream.addTrack(e.track);
+      ensureTile(who.id); attach(who.id);
+      var el = tileEl(who.id); if (el) el.classList.remove("is-connecting", "is-blocked");
+      if (e.track.kind === "audio") { watchAudio(who.id); playVoice(peer, e.track); }
+    };
+    SF.pc.onconnectionstatechange = function () {
+      if (gen !== SF.gen) return;
+      var st = SF.pc.connectionState;
+      Object.keys(S.peers).forEach(function (id) { var el = tileEl(id); if (el) el.classList.toggle("is-connecting", !isConnected(id)); });
+      if (st === "connected") sfuBitrate();
+      if (st === "failed") sfuRestart("The video connection dropped. Reconnecting…");
+    };
+    sfuQueue(function () {
+      return sfuCall("new").then(function (j) { if (gen === SF.gen) SF.session = j.sessionId; });
+    });
+    if (S.speaker) sfuPublish();
+    setTimeout(function () { if (gen === SF.gen && (!SF.pc || SF.pc.connectionState !== "connected") && S.speaker) toast("Still connecting to the video server…"); }, 15000);
+  }
+  function sfuRestart(why) {
+    if (S.done) return;
+    if (why) toast(why);
+    try { SF.pc.close(); } catch (x) { /* closed */ }
+    Object.keys(S.peers).forEach(function (id) { var pe = S.peers[id]; if (pe.voice) { pe.voice.srcObject = null; pe.voice.remove(); } delete S.peers[id]; });
+    setTimeout(function () { if (!S.done) sfuStart(); }, 1500);   // the next poll pulls everyone again
+  }
+  function sfuPublish() {
+    sfuQueue(function () {
+      if (!S.speaker || SF.tx.audio) return;
+      var pc = SF.pc;
+      SF.tx.audio = pc.addTransceiver(sfuOut("audio") || "audio", { direction: "sendonly" });
+      SF.tx.video = pc.addTransceiver(sfuOut("video") || "video", { direction: "sendonly" });
+      return pc.createOffer().then(function (o) { return pc.setLocalDescription(tune(o)); })
+        .then(function () { return gathered(pc); })
+        .then(function () {
+          return sfuCall("publish", { sdp: pc.localDescription.sdp, tracks: [{ mid: SF.tx.audio.mid, kind: "a" }, { mid: SF.tx.video.mid, kind: "v" }] });
+        })
+        .then(function (j) { return pc.setRemoteDescription(tune(j.sessionDescription)); })   // voice settings also on Cloudflare's answer (the encoder follows it)
+        .then(function () { sfuApply(); })
+        .catch(function (e) { toast((e && e.message) || "Couldn't send your video."); });
+    });
+  }
+  function sfuUnpublish() {
+    sfuQueue(function () {
+      if (!SF.tx.audio) return;
+      var mids = [SF.tx.audio.mid, SF.tx.video && SF.tx.video.mid].filter(Boolean);
+      [SF.tx.audio, SF.tx.video].forEach(function (t) { if (t) { try { t.sender.replaceTrack(null); t.direction = "inactive"; } catch (x) { /* closed */ } } });
+      SF.tx = {};
+      return sfuCall("unpublish", { mids: mids }).catch(function () {});
+    });
+  }
+  // Decide what to receive from one person: their published tracks (or nothing).
+  function sfuWant(p) {
+    var key = p.sfu && p.pub ? p.sfu + "|" + Object.keys(p.pub).map(function (k) { return p.pub[k]; }).join(",") : "";
+    if ((SF.pulled[p.id] || "") === key) return;
+    if (SF.pulled[p.id]) sfuDrop(p.id, true);
+    if (key) SF.want[p.id] = key;
+  }
+  function sfuPullNow() {
+    var ids = Object.keys(SF.want); if (!ids.length) return;
+    var keys = {}; ids.forEach(function (id) { keys[id] = SF.want[id]; delete SF.want[id]; SF.pulled[id] = keys[id]; });
+    sfuQueue(function () {
+      var pc = SF.pc;
+      return sfuCall("pull", { peers: ids }).then(function (j) {
+        (j.tracks || []).forEach(function (t) { SF.midPeer[t.mid] = { id: t.id, kind: t.kind }; (SF.mids[t.id] = SF.mids[t.id] || []).push(t.mid); sfuPeer(t.id); });
+        if (!j.renegotiate || !j.sessionDescription) return;
+        return pc.setRemoteDescription(j.sessionDescription)
+          .then(function () { return pc.createAnswer(); })
+          .then(function (a) { return pc.setLocalDescription(tune(a)); })
+          .then(function () { return gathered(pc); })
+          .then(function () { return sfuCall("renegotiate", { sdp: pc.localDescription.sdp }); });
+      }).catch(function (e) { ids.forEach(function (id) { if (SF.pulled[id] === keys[id]) delete SF.pulled[id]; }); throw e; });
+    });
+  }
+  // Stop receiving someone (they left, stopped sending or re-published).
+  function sfuDrop(id, keepTile) {
+    var mids = SF.mids[id] || []; delete SF.mids[id]; delete SF.pulled[id]; delete SF.want[id];
+    mids.forEach(function (m) { delete SF.midPeer[m]; });
+    var pe = S.peers[id]; if (pe) { pe.stream.getTracks().forEach(function (t) { pe.stream.removeTrack(t); }); if (pe.voice) { pe.voice.srcObject = null; pe.voice.remove(); pe.voice = null; } pe.analyser = null; }
+    if (!keepTile) delete S.peers[id];
+    if (mids.length && SF.session) sfuQueue(function () { return sfuCall("close", { mids: mids }).catch(function () {}); });
   }
 
   // ---------- messages ----------
@@ -431,7 +584,8 @@
       if (notify) toast("You're now a viewer.");
     }
     // roles changed: connect or disconnect as needed
-    Object.keys(S.info).forEach(function (id) { var p = S.info[id]; if (need(p)) { if (!S.peers[id] && S.me < id) connect(id, true); } else closePeer(id); });
+    if (S.sfuMode) { if (on) sfuPublish(); else sfuUnpublish(); }
+    else Object.keys(S.info).forEach(function (id) { var p = S.info[id]; if (need(p)) { if (!S.peers[id] && S.me < id) connect(id, true); } else closePeer(id); });
     renderTools(); renderLocal(); layout();
   }
 
@@ -446,7 +600,7 @@
     var p = S.info[id] || { name: "Guest" };
     if (S.info[id] && !tileWanted(p) && !S.peers[id]) return null;
     el = document.createElement("div");
-    el.className = "lv-tile" + (S.peers[id] && S.peers[id].pc.connectionState === "connected" ? "" : " is-connecting");
+    el.className = "lv-tile" + (isConnected(id) ? "" : " is-connecting");
     el.setAttribute("data-tile", id);
     el.innerHTML = '<video autoplay playsinline muted></video><div class="lv-tile__av"><span></span></div><div class="lv-tile__name"><i class="lv-tile__mic"></i><b></b></div><span class="lv-tile__hand" hidden>✋</span><button type="button" class="lv-tile__pin" aria-label="Pin">' + ic("pin") + '</button><div class="lv-tile__fx"></div>';
     grid.appendChild(el);
@@ -745,6 +899,7 @@
     S.done = true;
     if (S.rec) S.rec.stop();
     Object.keys(S.peers).forEach(closePeer);
+    if (SF.pc) { try { SF.pc.close(); } catch (x) { /* closed */ } SF.pc = null; }
     if (S.local) S.local.getTracks().forEach(function (t) { t.stop(); });
     if (S.screen) S.screen.getTracks().forEach(function (t) { t.stop(); });
     clearInterval(S.timer);

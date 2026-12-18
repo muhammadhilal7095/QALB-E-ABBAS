@@ -25,7 +25,7 @@ if (!is_array($b) || strlen((string)$raw) > 120000) qa_json(400, ['ok' => false,
 $s = qa_settings();
 $store = lr_store();
 $mode = lr_mode();
-$cap = max(2, min(100, (int)$s['liveCap']));
+$cap = max(2, min(qa_sfu_on() ? 300 : 100, (int)$s['liveCap']));   // through the SFU the host sends once, so more people fit
 $action = (string)($b['action'] ?? '');
 $now = time();
 
@@ -78,7 +78,7 @@ if ($action === 'join') {
     if ($err) qa_json(423, ['ok' => false, 'error' => $err]);
     if ($isHost) lr_alert_later();   // host is in: email the people who asked to be told (once per 12 hours)
     qa_json(200, ['ok' => true, 'id' => $id, 'secret' => $secret, 'host' => $isHost, 'speaker' => $isHost || $mode === 'meeting', 'mode' => $mode,
-        'title' => (string)$s['liveTitle'], 'ice' => qa_live_ice()] + $out);
+        'title' => (string)$s['liveTitle'], 'ice' => qa_live_ice(), 'sfu' => qa_sfu_on()] + $out);
 }
 
 // ---------- poll (about once a second per person) ----------

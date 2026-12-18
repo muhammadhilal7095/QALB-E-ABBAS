@@ -7205,6 +7205,10 @@ body.lv-incall { overflow: hidden; }
 .lv-tile.is-connecting::after { content: "Connecting…"; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: rgba(0, 0, 0, .55); color: #CBD5E1; font-size: .75rem; }
 .lv-tile.is-me.is-connecting::after { display: none; }
 .lv-tile.is-connecting.is-blocked::after { content: "Can’t connect: the internet is blocking video. Try Wi-Fi or another network."; max-width: 90%; text-align: center; white-space: normal; background: rgba(185, 28, 28, .85); color: #fff; }
+/* backup mode: sound only through the website (api/relay.php), so show the name circle */
+.lv-tile.is-relay video { opacity: 0; }
+.lv-tile.is-relay .lv-tile__av { display: grid; }
+.lv-tile.is-connecting.is-blocked.is-relay::after { content: "Backup mode · sound only"; max-width: none; background: rgba(180, 83, 9, .85); color: #fff; }
 .lv-tile__fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .lv-float { position: absolute; bottom: 10px; display: grid; justify-items: center; font-size: 2.2rem; line-height: 1; animation: lvFloat 3s ease-out forwards; pointer-events: none; z-index: 3; }
 .lv-float small { margin-top: 4px; padding: 2px 6px; border-radius: 6px; background: rgba(0, 0, 0, .6); font-size: .7rem; color: #fff; }

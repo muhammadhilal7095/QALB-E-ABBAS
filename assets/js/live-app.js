@@ -393,7 +393,7 @@
       .catch(function () {});
   }
   // "Can't connect" on a tile: shown when a direct connection stays blocked (often mobile data / strict networks).
-  function blocked(id, on) { var el = tileEl(id); if (el) el.classList.toggle("is-blocked", on); }
+  function blocked(id, on) { var el = tileEl(id); if (el) el.classList.toggle("is-blocked", on); if (on) relayStart(id); else relayStop(id); }
   function closePeer(id) {
     var peer = S.peers[id]; if (!peer) return;
     clearInterval(peer.dog);
@@ -404,6 +404,105 @@
     var el = tileEl(id); if (el && !(S.info[id] && tileWanted(S.info[id]))) removeTile(id);
   }
 
+  // ---------- backup mode (/api/relay.php) ----------
+  // When the direct connection to a speaker stays blocked (mobile data, strict Wi-Fi) and there is no TURN server,
+  // their voice comes through the website instead (sound only, no picture): 16 kHz μ-law pieces, about a second
+  // late. Speakers only send while someone asks for it.
+  var RELAY = "/api/relay.php", RL = {}, MU = new Float32Array(256);
+  (function () { for (var i = 0; i < 256; i++) { var u = ~i & 255, x = (((u & 15) << 3) + 0x84 << ((u >> 4) & 7)) - 0x84; MU[i] = (u & 0x80 ? -x : x) / 32768; } })();
+  function muEnc(f) {
+    var x = Math.round(Math.max(-1, Math.min(1, f)) * 32767), sign = x < 0 ? 0x80 : 0;
+    if (x < 0) x = -x; if (x > 32635) x = 32635; x += 0x84;
+    for (var e = 7, m = 0x4000; (x & m) === 0 && e > 0; e--, m >>= 1);
+    return ~(sign | (e << 4) | ((x >> (e + 3)) & 15)) & 255;
+  }
+  function relayReq(q, body) {
+    return fetch(RELAY + "?" + q, { method: "POST", cache: "no-store", headers: { "X-Lv-Id": S.me, "X-Lv-Secret": S.secret, "Content-Type": "application/octet-stream" }, body: body || null })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
+  }
+  // the person who can't connect
+  function relayStart(id) {
+    if (RL[id] || S.sfuMode || S.done || !S.info[id] || !S.info[id].speaker) return;
+    RL[id] = { a: 0, when: 0, t: 0 };
+    sysLine("Backup mode: you hear " + S.info[id].name + " through the website (sound only, no video).");
+    relayLoop(id);
+  }
+  function relayStop(id) {
+    var r = RL[id]; if (!r) return;
+    delete RL[id]; clearTimeout(r.t);
+    var el = tileEl(id); if (el) el.classList.remove("is-relay");
+  }
+  function relayLoop(id) {
+    var r = RL[id]; if (!r) return;
+    if (S.done || !S.info[id] || !S.info[id].speaker || isConnected(id)) return relayStop(id);
+    relayReq("op=get&src=" + id + "&a=" + r.a).then(function (j) {
+      if (RL[id] !== r) return;
+      if (!j.ok) { if (j.gone) relayStop(id); return; }
+      var el = tileEl(id) || ensureTile(id);
+      if (el) el.classList.add("is-relay");
+      if (j.au) relayPlay(r, j.au, j.rate || 16000);
+      r.a = j.a;
+    }).catch(function () { /* try again */ }).then(function () {
+      if (RL[id] === r) r.t = setTimeout(function () { relayLoop(id); }, 350);
+    });
+  }
+  function relayPlay(r, b64, rate) {
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); } catch (x) { return; }
+    if (actx.state === "suspended") { actx.resume().catch(function () {}); soundBlocked(); return; }
+    var bin = atob(b64), n = bin.length; if (!n) return;
+    var b = actx.createBuffer(1, n, rate), d = b.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = MU[bin.charCodeAt(i)];
+    var now = actx.currentTime;
+    if (r.when < now + 0.05 || r.when > now + 2.5) r.when = now + 0.4;   // a small buffer against an uneven line; never drift far behind
+    var src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(r.when); r.when += b.duration;
+  }
+  // the speaker: send only while someone wants it
+  var RS = { on: false, ask: 0, pcm: [], pos: 0, node: null, mic: null, track: null, t: 0 };
+  setInterval(function () {
+    if (!S.me || S.done || !S.speaker || S.sfuMode) { if (RS.on) relaySend(false); return; }
+    if (RS.on || Date.now() - RS.ask < 3000) return;
+    RS.ask = Date.now();
+    relayReq("op=need").then(function (j) { if (j.ok) relaySend(!!j.need); }).catch(function () {});
+  }, 1000);
+  function relayMic() {
+    var a = micTrack();
+    if (RS.track === a) return;
+    if (RS.mic) { try { RS.mic.disconnect(); } catch (x) { /* gone */ } RS.mic = null; }
+    RS.track = a; if (!a || !RS.node) return;
+    try { RS.mic = actx.createMediaStreamSource(new MediaStream([a])); RS.mic.connect(RS.node); } catch (x) { RS.mic = null; }
+  }
+  function relaySend(on) {
+    if (on === RS.on) return;
+    RS.on = on;
+    if (!on) {
+      clearInterval(RS.t); RS.pcm = [];
+      if (RS.mic) { try { RS.mic.disconnect(); } catch (x) { /* gone */ } }
+      if (RS.node) { try { RS.node.disconnect(); } catch (x) { /* gone */ } }
+      RS.mic = RS.node = RS.track = null;
+      return;
+    }
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      RS.node = actx.createScriptProcessor(4096, 1, 1);
+      RS.node.onaudioprocess = function (e) {
+        var inp = e.inputBuffer.getChannelData(0), step = actx.sampleRate / 16000;
+        for (; RS.pos + step <= inp.length; RS.pos += step) {
+          var a0 = Math.max(0, RS.pos | 0), a1 = Math.max(a0 + 1, (RS.pos + step) | 0), sum = 0;
+          for (var k = a0; k < a1; k++) sum += inp[k];
+          RS.pcm.push(muEnc(sum / (a1 - a0)));
+        }
+        RS.pos -= inp.length;
+      };
+      RS.node.connect(actx.destination);   // the node only runs while connected; it outputs silence
+    } catch (x) { RS.node = null; }
+    RS.t = setInterval(function () {   // voice every 0.5 s
+      if (!S.speaker || S.done) return relaySend(false);
+      relayMic();
+      if (!RS.pcm.length) return;
+      var buf = new Uint8Array(RS.pcm.splice(0, 16000));
+      relayReq("op=up&kind=a", buf).then(function (j) { if (j.ok && !j.need) relaySend(false); }).catch(function () {});
+    }, 500);
+  }
   // ---------- Cloudflare SFU (100+ people) ----------
   // One connection per person to Cloudflare. Speakers send their voice and video once; everyone else pulls them
   // from Cloudflare (/api/sfu.php talks to Cloudflare with the secret). Without the SFU the code above connects

@@ -53,7 +53,7 @@ if ($action === 'join') {
         lr_person_save($name, $email, true);   // joining also subscribes to "we're live" emails (notice under the Join button)
     }
     $secret = bin2hex(random_bytes(16));
-    $id = bin2hex(random_bytes(6));
+    do $id = bin2hex(random_bytes(6)); while (ctype_digit($id));   // always a letter in it: all-digit ids become number keys in PHP arrays
     $err = null; $out = null;
     qa_update($store, function (array $room) use (&$err, &$out, $name, $isHost, $secret, $id, $mode, $cap) {
         if (!$room || !isset($room['peers'])) $room = lr_fresh();

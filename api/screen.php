@@ -79,7 +79,7 @@ if ($action === 'join') {
             if (!$member) qa_json(403, ['ok' => false, 'signin' => true, 'error' => 'Please sign in with your Stock Market Club Member ID to watch.']);
         }
     }
-    $secret = bin2hex(random_bytes(16)); $id = bin2hex(random_bytes(6));
+    $secret = bin2hex(random_bytes(16)); do $id = bin2hex(random_bytes(6)); while (ctype_digit($id));   // always a letter in it: all-digit ids become number keys in PHP arrays
     $err = null; $hostId = null; $since = 0; $prev = null; $count = 0;
     qa_update(SC_STORE, function (array $room) use (&$err, &$hostId, &$since, &$prev, &$count, $isHost, $isAuto, $member, $dest, $secret, $id) {
         if (!isset($room['peers'])) $room = sc_fresh();

@@ -48,6 +48,7 @@ function lr_fresh(): array {
 function lr_sweep(array &$room): bool {
     $changed = false;
     foreach ((array)$room['peers'] as $id => $p) {
+        $id = (string)$id;   // PHP turns an all-digit id ("253689372796") into a number key
         if ((int)$p['seen'] < time() - LR_GONE) {
             unset($room['peers'][$id]);
             lr_push($room, $id, '*', 'left', null, $p['name']);
@@ -78,7 +79,7 @@ function lr_host_op(array &$room, string $from, string $op, string $target): ?st
     $t = $room['peers'][$target] ?? null;
     switch ($op) {
         case 'mute':      if ($t) lr_push($room, $from, $target, 'cmd', 'mute'); break;
-        case 'muteAll':   foreach ($room['peers'] as $pid => $x) if ($pid !== $from && empty($x['host'])) lr_push($room, $from, $pid, 'cmd', 'mute'); break;
+        case 'muteAll':   foreach ($room['peers'] as $pid => $x) if ((string)$pid !== $from && empty($x['host'])) lr_push($room, $from, (string)$pid, 'cmd', 'mute'); break;
         case 'camOff':    if ($t) lr_push($room, $from, $target, 'cmd', 'camOff'); break;
         case 'lowerHand': if ($t) { $room['peers'][$target]['hand'] = false; lr_push($room, $from, '*', 'state', null); } break;
         case 'lowerAll':  foreach ($room['peers'] as $pid => $x) $room['peers'][$pid]['hand'] = false; lr_push($room, $from, '*', 'state', null); break;

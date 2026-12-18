@@ -73,6 +73,7 @@ function icon(string $n): string {
         'bot' => '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4.5V8M9 13v1.5M15 13v1.5M2 13v3M22 13v3"/><circle cx="12" cy="3.5" r="1"/>',
         'chat' => '<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12z"/>',
         'video' => '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
+        'screen' => '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="12" cy="10" r="2"/>',
         'menu' => '<path d="M3 6h18M3 12h18M3 18h18"/>',
         'arrow' => '<path d="M5 12h14M13 6l6 6-6 6"/>',
         'warn' => '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
@@ -119,7 +120,7 @@ function check_password(string $p): bool {
 // The owner (login above) manages them in "Team access" and chooses which
 // sections each person may open. Stored in qa-data/admin-team.json.
 // ---------------------------------------------------------------------------
-const TEAM_SECTIONS = ['orders' => 'Bookings & orders', 'enquiries' => 'Enquiries', 'reviews' => 'Reviews', 'prices' => 'Prices', 'members' => 'Members (Stock Club)', 'live' => 'Live room', 'assistant' => 'Assistant', 'blog' => 'Blog', 'media' => 'Media library', 'seo' => 'SEO'];
+const TEAM_SECTIONS = ['orders' => 'Bookings & orders', 'enquiries' => 'Enquiries', 'reviews' => 'Reviews', 'prices' => 'Prices', 'members' => 'Members (Stock Club)', 'live' => 'Live room', 'screen' => 'Live screen', 'assistant' => 'Assistant', 'blog' => 'Blog', 'media' => 'Media library', 'seo' => 'SEO'];
 function team_all(): array { return qa_read('admin-team'); }
 function team_find(string $id): ?array { return qa_find('admin-team', $id); }
 function team_by_email(string $email): ?array {
@@ -146,6 +147,7 @@ function can(string $tab): bool {
     $m = current_member();
     if (!$m) return false;
     if ($tab === 'dashboard' || $tab === 'account') return true;
+    if ($tab === 'screen' && in_array('live', (array)($m['perms'] ?? []), true)) return true;   // the live screen used to be part of Live room
     return in_array($tab, (array)($m['perms'] ?? []), true);
 }
 function team_invite(array $m, bool $reset = false): void {
@@ -276,6 +278,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             str_starts_with($do, 'review_'), $do === 'samples_toggle' => 'reviews',
             str_starts_with($do, 'prices_') => 'prices',
             str_starts_with($do, 'member_'), $do === 'club_settings', $do === 'arrows_set', $do === 'news_set', $do === 'forecast_set' => 'members',
+            in_array($do, ['live_screen_ctl', 'live_screen_revoke', 'live_dest_add', 'live_dest_toggle', 'live_dest_delete'], true) => 'screen',
             str_starts_with($do, 'live_') => 'live',
             str_starts_with($do, 'assistant_') => 'assistant',
             str_starts_with($do, 'post_'), $do === 'blog_upload' => 'blog',
@@ -588,7 +591,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'stop' => 'Broadcasting stopped. Members see the normal chart. The screen computer waits until you press Start.',
                 'pause' => 'Paused: members see “Paused for a moment”.', 'resume' => 'Resumed: members see your screen again.',
                 'restart' => 'Restarting: everyone reconnects within a few seconds.'];
-            if (!isset($msgs[$op])) go('tab=live');
+            if (!isset($msgs[$op])) go('tab=screen');
             qa_update('settings', function (array $st) use ($op) {
                 if ($op === 'start') { $st['screenOff'] = false; $st['screenPaused'] = false; }
                 if ($op === 'stop') { $st['screenOff'] = true; $st['screenPaused'] = false; }
@@ -599,7 +602,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             });
             if ($op === 'stop') { qa_update(SC_STORE, fn(array $r) => sc_fresh()); sc_end_session('stopped in the admin'); }
             sc_log($op, ucfirst($op) . ' pressed in the admin by ' . (is_owner() ? 'the owner' : (string)(current_member()['name'] ?? 'a team member')) . '.');
-            flash($msgs[$op]); go('tab=live#broadcast');
+            flash($msgs[$op]); go('tab=screen#broadcast');
         case 'live_dest_add':
             $name = qa_text($_POST['name'] ?? '', 80);
             $kind = ($_POST['kind'] ?? '') === 'site' ? 'site' : 'page';
@@ -607,14 +610,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $access = ($_POST['access'] ?? '') === 'everyone' ? 'everyone' : 'members';
             $chart = strtoupper(trim((string)($_POST['chart'] ?? '')));
             if (!preg_match('/^[A-Z0-9_]{1,20}:[A-Z0-9_.!-]{1,20}$/', $chart)) $chart = 'OANDA:XAUUSD';
-            if (mb_strlen($name) < 2) { flash('Please give the destination a name, e.g. “Blog sidebar” or “My second website”.', 'err'); go('tab=live#broadcast'); }
+            if (mb_strlen($name) < 2) { flash('Please give the destination a name, e.g. “Blog sidebar” or “My second website”.', 'err'); go('tab=screen#broadcast'); }
             if ($kind === 'site') {
                 $host = strtolower((string)parse_url($where, PHP_URL_HOST));
-                if (!preg_match('#^https://#i', $where) || !preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $host)) { flash('Please enter the other website’s address, starting with https://, e.g. https://www.my-other-site.com', 'err'); go('tab=live#broadcast'); }
+                if (!preg_match('#^https://#i', $where) || !preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $host)) { flash('Please enter the other website’s address, starting with https://, e.g. https://www.my-other-site.com', 'err'); go('tab=screen#broadcast'); }
                 $where = 'https://' . $host;
             } else {
                 $where = '/' . trim((string)preg_replace('#^https?://[^/]+#i', '', $where), '/');
-                if (!preg_match('#^/[a-z0-9/_-]*$#', $where)) { flash('Please enter the page of this website, e.g. /blog or /live.', 'err'); go('tab=live#broadcast'); }
+                if (!preg_match('#^/[a-z0-9/_-]*$#', $where)) { flash('Please enter the page of this website, e.g. /blog or /live.', 'err'); go('tab=screen#broadcast'); }
             }
             qa_update('settings', function (array $st) use ($name, $kind, $where, $access, $chart) {
                 $l = (array)($st['screenDests'] ?? []);
@@ -623,7 +626,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 return $st;
             });
             sc_log('destination', 'Destination added: ' . $name . ' (' . $where . ').');
-            flash('Destination added. Copy its embed code from the list and paste it into that page.'); go('tab=live#broadcast');
+            flash('Destination added. Copy its embed code from the list and paste it into that page.'); go('tab=screen#broadcast');
         case 'live_dest_toggle':
         case 'live_dest_delete':
             $did = preg_replace('/[^a-z0-9]/', '', (string)($_POST['dest'] ?? ''));
@@ -634,11 +637,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $st['screenDests'] = array_values($l);
                 return $st;
             });
-            flash($del ? 'Destination removed.' : 'Destination updated.'); go('tab=live#broadcast');
+            flash($del ? 'Destination removed.' : 'Destination updated.'); go('tab=screen#broadcast');
         case 'live_screen_revoke':
             qa_update('settings', function (array $st) { $st['screenKeyVer'] = (int)($st['screenKeyVer'] ?? 1) + 1; return $st; });
             qa_update('myscreen', fn(array $r) => ['peers' => [], 'msgs' => [], 'seq' => 0, 'ended' => true, 'started' => time()]);
-            flash('All screen-computer links and setup commands are cancelled and the live screen is stopped. Copy a new link to start again.'); go('tab=live');
+            flash('All screen-computer links and setup commands are cancelled and the live screen is stopped. Copy a new link to start again.'); go('tab=screen');
         case 'live_status':
             $on = ($_POST['on'] ?? '') === '1';
             qa_update('settings', function (array $st) use ($on) { $st['liveOn'] = $on; return $st; });
@@ -1156,7 +1159,7 @@ $assistLog = qa_read('assistant-log');
 $members = qa_read('members');
 $count['members'] = count(array_filter($members, fn($m) => ($m['status'] ?? '') === 'active' && empty($m['joinedGroup'])));
 $count['assistant'] = count(array_filter($assistLog, fn($r) => ($r['hit'] ?? '') === '' && ($r['kind'] ?? '') === 'typed' && empty($r['handled']) && strtotime($r['at']) > time() - 30 * 86400));
-$nav = ['dashboard' => ['Dashboard', 'home'], 'orders' => ['Bookings & orders', 'cart'], 'enquiries' => ['Enquiries', 'mail'], 'reviews' => ['Reviews', 'star'], 'prices' => ['Prices', 'tag'], 'members' => ['Members', 'users'], 'live' => ['Live room', 'video'], 'assistant' => ['Assistant', 'bot'], 'blog' => ['Blog', 'pen'], 'media' => ['Media library', 'image'], 'seo' => ['SEO', 'search'], 'settings' => ['Settings', 'cog']];
+$nav = ['dashboard' => ['Dashboard', 'home'], 'orders' => ['Bookings & orders', 'cart'], 'enquiries' => ['Enquiries', 'mail'], 'reviews' => ['Reviews', 'star'], 'prices' => ['Prices', 'tag'], 'members' => ['Members', 'users'], 'live' => ['Live room', 'video'], 'screen' => ['Live screen', 'screen'], 'assistant' => ['Assistant', 'bot'], 'blog' => ['Blog', 'pen'], 'media' => ['Media library', 'image'], 'seo' => ['SEO', 'search'], 'settings' => ['Settings', 'cog']];
 if (is_owner()) { $nav = array_slice($nav, 0, -1, true) + ['payments' => ['Payments', 'money']] + array_slice($nav, -1, null, true); $nav['team'] = ['Team access', 'key']; }
 else { unset($nav['settings']); $nav['account'] = ['My account', 'key']; }
 $nav = array_filter($nav, fn($k) => can($k) || (in_array($k, ['team', 'payments'], true) && is_owner()), ARRAY_FILTER_USE_KEY);
@@ -1789,6 +1792,113 @@ if ($tab === 'members') {
 // ===========================================================================
 // LIVE ROOM (own video app at /live)
 // ===========================================================================
+if ($tab === 'screen') {
+    // Live screen: share one screen (e.g. TradingView) in the chart's place on /stock-exchange; visitors only watch.
+    $tz = lr_tz();
+    $fmt = fn($ts, $f = 'D j M, H:i') => (new DateTimeImmutable('@' . (int)$ts))->setTimezone($tz)->format($f);
+    $dur = function ($sec) { $sec = max(0, (int)$sec); $h = intdiv($sec, 3600); $m = intdiv($sec % 3600, 60); return $h ? $h . 'h ' . $m . 'm' : max(1, $m) . ' min'; };
+    echo '<header class="head"><div><h1>Live screen</h1><p class="muted">Show your screen (for example TradingView with your indicator) live in the chart\'s place on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a>. Visitors only watch: no microphone, camera or chat. Up to ' . SC_CAP . ' at once.</p></div>'
+       . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/stock-exchange#live-chart" target="_blank" rel="noopener">' . icon('ext') . 'See it on the website</a></div></header>';
+    if ((string)$settings['turnUrl'] === '') echo '<div class="notice">' . icon('warn') . '<span>No <b>TURN relay</b> is set: viewers on mobile data or strict home / office internet can stay on “Connecting…”. Add one in <a href="/admin/?tab=live#turn">Live room → TURN relay</a>.</span></div>';
+        // "Share my screen": the admin's own screen (TradingView or anything else) live to signed-in club members on /stock-exchange.
+        echo '<style>.ss-stage{position:relative;aspect-ratio:16/9;width:100%;max-height:70vh;background:#0b1220;border-radius:12px;overflow:hidden;display:grid;place-items:center}'
+           . '.ss-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0b1220}'
+           . '.ss-stage__ph{display:grid;justify-items:center;gap:12px;padding:20px;text-align:center;color:#cbd5e1}.ss-stage__ph b{color:#fff;font-size:1.15rem}'
+           . '.ss-stage video:not([hidden])~.ss-stage__ph{display:none}.ss-stage .btn{font-size:1.05rem;padding:14px 26px}</style>'
+           . '<section class="card stack ss" data-ss data-ss-token="' . h(qa_live_host_token(12)) . '" style="margin-bottom:20px">'
+           . '<div class="card__head"><h2>Share my screen</h2><span class="badge" data-ss-badge>Off</span></div>'
+           . '<div class="ss-stage"><video data-ss-video muted playsinline autoplay hidden></video>'
+           . '<div class="ss-stage__ph"><b>Your shared screen shows here</b><span>Press the button, choose a tab, window or your entire screen, then <b style="font-size:inherit">Share</b>.</span>'
+           . '<button type="button" class="btn btn--primary" data-ss-start>' . icon('video') . 'Share my screen</button></div></div>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn--primary" data-ss-stop hidden>Stop sharing</button><a class="btn btn--ghost" href="/stock-exchange#live-chart" target="_blank" rel="noopener" data-ss-view hidden>See it on the website</a>'
+           . '<p class="muted" style="margin:0" data-ss-status>Members watch it live on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a> (everyone, no sign-up needed; up to 25 at once). Keep this page open while sharing. Chrome or Edge on a computer.</p></div>'
+           . '<details style="border-top:1px solid #e5e7eb;padding-top:12px"><summary style="cursor:pointer;font-weight:600">Share from another computer that stays on</summary><div class="stack" style="margin-top:10px">'
+                     . '<p class="muted" style="margin:0">On a computer that stays on, open this link in Chrome, log in to TradingView in another Chrome window, then press <b>Start sharing</b> once and choose the TradingView window (or Entire screen) → <b>Share</b>. After that it keeps going by itself and reconnects after internet breaks; you get an email if it stops. Only after that computer or Chrome restarts you press Start sharing once again.</p>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><input readonly value="' . h(QA_SITE . '/admin/screen-host#key=' . qa_screen_key(365)) . '" style="flex:1;min-width:240px" onclick="this.select()" aria-label="Screen computer link">'
+           . '<button type="button" class="btn btn--primary btn--sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'Link copied\'})">Copy link</button></div>'
+           . '<small class="muted">Private link (works 1 year, no passwords in it): anyone with it can show their screen on your website. Don\'t share it.</small>'
+           . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_revoke"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Cancel every screen-computer link and stop the live screen?\')">Cancel all links (if one was lost or shared)</button></form></div></details>'
+           . '</section><script src="/admin/screen-share.js?v=8" defer></script>';
+
+        // ---- Broadcast control: status, Start/Stop/Pause/Resume/Restart, destinations, history, log ----
+        $scRoom = qa_read(SC_STORE);
+        $scHost = null; foreach ((array)($scRoom['peers'] ?? []) as $p) if (!empty($p['host']) && (int)($p['seen'] ?? 0) >= time() - LR_GONE) $scHost = $p;
+        $scSess = qa_read('screen-sessions'); $scLog = qa_read('screen-log');
+        $scOpen = ($scSess && empty($scSess[0]['end']) && $scHost) ? $scSess[0] : null;
+        $scDests = (array)$settings['screenDests'];
+        $scCount = []; foreach ((array)($scRoom['peers'] ?? []) as $p) if (empty($p['host']) && (int)($p['seen'] ?? 0) >= time() - LR_GONE) $scCount[$p['dest'] ?? 'stock'] = ($scCount[$p['dest'] ?? 'stock'] ?? 0) + 1;
+        $dayStart = (new DateTimeImmutable('today', $tz))->getTimestamp(); $liveToday = 0;
+        foreach ($scSess as $x) { $e = $x['end'] ?: time(); if ($e > $dayStart) $liveToday += $e - max($dayStart, (int)$x['start']); }
+        $scState = $settings['screenOff'] ? ['Stopped', 'red', 'Stopped in the admin. Press Start to go live again.']
+            : (!$scHost ? ['Not running', 'amber', 'No sharing computer is connected. Open the screen-computer link on it (or press “Share my screen” above).']
+            : ($settings['screenPaused'] ? ['Paused', 'amber', 'Members see “Paused for a moment”.'] : ['Live', 'green', 'Members can watch now.']));
+        $ctl = function (string $op, string $label, string $cls = 'btn btn--ghost btn--sm', string $confirm = '') {
+            return '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_ctl"><input type="hidden" name="op" value="' . h($op) . '"><button class="' . h($cls) . '"' . ($confirm ? ' onclick="return confirm(\'' . h($confirm) . '\')"' : '') . '>' . h($label) . '</button></form>';
+        };
+        echo '<section class="card stack" id="broadcast" style="margin-bottom:20px"><div class="card__head"><h2>Broadcast control</h2><span class="badge badge--' . $scState[1] . '">' . h($scState[0]) . '</span></div>'
+           . '<p class="muted" style="margin:0">' . h($scState[2]) . ' You can control it from here even when you are away from the screen computer.</p>';
+        echo '<div class="stats" style="margin:0">'
+           . '<div class="stat"><span class="stat__ic stat__ic--green">' . icon('video') . '</span><span><b>' . ($scOpen ? h($dur(time() - (int)$scOpen['start'])) : '—') . '</b>Live for (this session)</span></div>'
+           . '<div class="stat"><span class="stat__ic stat__ic--blue">' . icon('users') . '</span><span><b>' . array_sum($scCount) . ' / ' . SC_CAP . '</b>Watching now</span></div>'
+           . '<div class="stat"><span class="stat__ic stat__ic--teal">' . icon('cal') . '</span><span><b>' . h($dur($liveToday)) . '</b>Live today</span></div>'
+           . '<div class="stat"><span class="stat__ic stat__ic--amber">' . icon('chat') . '</span><span><b>' . (!empty($scRoom['hostSeen']) ? h($fmt((int)$scRoom['hostSeen'], 'H:i:s')) : '—') . '</b>Last contact with the screen computer</span></div></div>';
+        echo '<div style="display:flex;gap:8px;flex-wrap:wrap">'
+           . ($settings['screenOff'] ? $ctl('start', 'Start broadcasting', 'btn btn--primary btn--sm') : $ctl('stop', 'Stop broadcasting', 'btn btn--ghost btn--sm', 'Stop broadcasting for everyone? The screen computer waits until you press Start.'))
+           . (!$settings['screenOff'] ? ($settings['screenPaused'] ? $ctl('resume', 'Resume', 'btn btn--primary btn--sm') : $ctl('pause', 'Pause')) . $ctl('restart', 'Restart connections') : '')
+           . '<a class="btn btn--ghost btn--sm" href="/admin/?tab=screen#broadcast">Refresh</a></div>';
+
+        // destinations
+        $embed = fn(string $id) => '<iframe src="' . QA_SITE . '/live-screen?d=' . $id . '" width="100%" height="560" style="border:0;border-radius:12px;max-width:100%" allow="fullscreen; autoplay" allowfullscreen title="Live TradingView screen"></iframe>';
+        echo '<h3 style="margin:8px 0 0">Destinations</h3><p class="muted" style="margin:0">Where your live screen appears. Each one works on its own: if one page or website is down, the others keep going. All destinations share the limit of ' . SC_CAP . ' viewers at once.</p>';
+        echo '<div class="table"><table><thead><tr><th>Destination</th><th>Who can watch</th><th>Watching now</th><th>Last viewer</th><th>Status</th><th></th></tr></thead><tbody>';
+        echo '<tr><td><b>Stock exchange page</b><small class="muted" style="display:block"><a href="/stock-exchange" target="_blank" rel="noopener">/stock-exchange</a> · built in</small></td><td>Everyone</td><td>' . (int)($scCount['stock'] ?? 0) . '</td><td>' . (!empty($scRoom['dseen']['stock']) ? h($fmt((int)$scRoom['dseen']['stock'])) : '—') . '</td><td><span class="badge badge--green">On</span></td><td></td></tr>';
+        foreach ($scDests as $d) {
+            $btn = fn($do, $label, $cls = 'linkbtn', $cf = '') => '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="dest" value="' . h($d['id']) . '"><button class="' . $cls . '"' . ($cf ? ' onclick="return confirm(\'' . h($cf) . '\')"' : '') . '>' . h($label) . '</button></form>';
+            echo '<tr><td><b>' . h($d['name']) . '</b><small class="muted" style="display:block">' . ($d['kind'] === 'site' ? 'Other website: ' . h($d['where']) : 'Page: ' . h($d['where'])) . ' · when off: ' . h($d['chart'] ?? 'OANDA:XAUUSD') . ' chart</small>'
+               . '<details style="margin-top:4px"><summary class="muted" style="cursor:pointer"><small>Embed code &amp; link</small></summary><textarea readonly rows="3" style="width:100%;font-size:12px" onclick="this.select()">' . h($embed($d['id'])) . '</textarea>'
+               . '<small class="muted">Paste this into ' . ($d['kind'] === 'site' ? 'a page on ' . h($d['where']) : 'the page ' . h($d['where']) . ' (Admin → Blog/SEO page HTML, or ask your developer)') . '. Direct link: <a href="/live-screen?d=' . h($d['id']) . '" target="_blank" rel="noopener">/live-screen?d=' . h($d['id']) . '</a></small></details></td>'
+               . '<td>' . ($d['access'] === 'everyone' ? 'Everyone' : 'Members') . '</td><td>' . (int)($scCount[$d['id']] ?? 0) . '</td><td>' . (!empty($scRoom['dseen'][$d['id']]) ? h($fmt((int)$scRoom['dseen'][$d['id']])) : '—') . '</td>'
+               . '<td>' . (!empty($d['on']) ? '<span class="badge badge--green">On</span>' : '<span class="badge">Off</span>') . '</td>'
+               . '<td style="white-space:nowrap">' . $btn('live_dest_toggle', !empty($d['on']) ? 'Turn off' : 'Turn on') . ' · ' . $btn('live_dest_delete', 'Remove', 'linkbtn linkbtn--danger', 'Remove this destination? Its embed code stops working.') . '</td></tr>';
+        }
+        echo '</tbody></table></div>';
+        echo '<form method="post" class="stack" style="border:1px solid #e5e7eb;border-radius:12px;padding:14px">' . csrf_field() . '<input type="hidden" name="do" value="live_dest_add"><b>Add a destination</b>'
+           . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
+           . '<label>Name<input name="name" maxlength="80" required placeholder="e.g. Blog sidebar, My second website"></label>'
+           . '<label>Type<select name="kind"><option value="page">A page on this website</option><option value="site">Another website of mine</option></select></label>'
+           . '<label>Page or website<input name="where" maxlength="200" required placeholder="/blog  or  https://www.my-other-site.com"></label>'
+           . '<label>Who can watch<select name="access"><option value="members">Club members only (sign in)</option><option value="everyone">Everyone (no sign in)</option></select></label>'
+           . '<label>Chart shown when the live screen is off<select name="chart"><option value="OANDA:XAUUSD">Gold (XAU/USD)</option><option value="OANDA:XAGUSD">Silver</option><option value="TVC:USOIL">Crude oil</option><option value="COINBASE:BTCUSD">Bitcoin</option><option value="COINBASE:ETHUSD">Ethereum</option><option value="FX:EURUSD">EUR/USD</option><option value="FX:GBPUSD">GBP/USD</option><option value="SP:SPX">S&amp;P 500</option><option value="NASDAQ:TSLA">Tesla</option><option value="NASDAQ:AAPL">Apple</option></select></label></div>'
+           . '<div><button class="btn btn--primary btn--sm">Add destination</button></div>'
+           . '<small class="muted">Other websites: only the website you enter here can show the live screen inside its pages. “Everyone” shows your TradingView screen to any visitor of that page.</small></form>';
+
+        // history + log
+        echo '<details><summary style="cursor:pointer"><b>Broadcast history</b> <span class="muted">(' . count($scSess) . ' sessions)</span></summary>';
+        if (!$scSess) echo empty_state('No broadcasts yet.');
+        else {
+            echo '<div class="table"><table><thead><tr><th>Started</th><th>Length</th><th>From</th><th>Viewers (most at once)</th><th>Joins</th><th>Ended</th></tr></thead><tbody>';
+            foreach (array_slice($scSess, 0, 30) as $x) echo '<tr><td>' . h($fmt((int)$x['start'])) . '</td><td>' . h($dur(($x['end'] ?: time()) - (int)$x['start'])) . '</td><td>' . h($x['by']) . '</td><td>' . (int)$x['peak'] . '</td><td>' . (int)$x['joins'] . '</td><td>' . ($x['end'] ? h($fmt((int)$x['end'], 'H:i')) . ' · ' . h($x['why']) : '<b>running</b>') . '</td></tr>';
+            echo '</tbody></table></div>';
+        }
+        echo '</details>';
+        $errs = count(array_filter($scLog, fn($e) => $e['type'] === 'error' && (int)$e['at'] >= time() - 86400));
+        echo '<details' . ($errs ? ' open' : '') . '><summary style="cursor:pointer"><b>Broadcast log &amp; errors</b> ' . ($errs ? '<span class="badge badge--red">' . $errs . ' errors in 24 h</span>' : '<span class="muted">(no errors in 24 h)</span>') . '</summary>';
+        if (!$scLog) echo empty_state('Nothing logged yet.');
+        else {
+            echo '<ul class="list" style="max-height:320px;overflow:auto">';
+            foreach (array_slice($scLog, 0, 60) as $e) echo '<li><span class="grow"><small class="muted">' . h($fmt((int)$e['at'], 'D j M, H:i:s')) . '</small> ' . ($e['type'] === 'error' ? '<span class="badge badge--red">Error</span> ' : '') . h($e['text']) . '</span></li>';
+            echo '</ul>';
+        }
+        echo '</details>';
+        echo '<details><summary style="cursor:pointer"><b>Also stream to YouTube Live</b> <span class="muted">(optional)</span></summary><ol class="muted" style="line-height:1.7;padding-left:18px">'
+           . '<li>On the screen computer (cloud VPS), install the free <b>OBS Studio</b> from obsproject.com.</li>'
+           . '<li>In YouTube Studio → <b>Go live</b> → <b>Stream</b>, copy the <b>stream key</b>. (YouTube may need 24 h to turn on live streaming the first time.)</li>'
+           . '<li>In OBS → Settings → Stream: Service <b>YouTube</b>, paste the key. Add a source <b>Display capture</b> (the TradingView screen).</li>'
+           . '<li>Press <b>Start streaming</b>. In OBS → Settings → General you can turn on starting automatically.</li></ol>'
+           . '<p class="muted" style="margin:0"><small>YouTube is public: anyone can watch, not only members. Keep the TradingView logo visible on screen, and check TradingView’s terms for streaming its charts publicly. The stream key is kept in OBS on that computer, never on this website.</small></p></details>';
+        echo '</section>';
+}
+
 if ($tab === 'live') {
     $tz = lr_tz();
     $fmt = fn($ts, $f = 'D j M, H:i') => (new DateTimeImmutable('@' . (int)$ts))->setTimezone($tz)->format($f);
@@ -1862,103 +1972,7 @@ if ($tab === 'live') {
         if ((string)$settings['turnUrl'] === '') $tips[] = 'No <b>TURN relay</b> is set. People on mobile data or strict home / office internet can stay on <b>“Connecting…”</b> for a long time or not connect at all (live room and live screen). <a href="#turn">Add a TURN relay</a> below.';
         if ($tips) echo '<div class="notice">' . icon('warn') . '<ul><li>' . implode('</li><li>', $tips) . '</li></ul></div>';
 
-        // "Share my screen": the admin's own screen (TradingView or anything else) live to signed-in club members on /stock-exchange.
-        echo '<style>.ss-stage{position:relative;aspect-ratio:16/9;width:100%;max-height:70vh;background:#0b1220;border-radius:12px;overflow:hidden;display:grid;place-items:center}'
-           . '.ss-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0b1220}'
-           . '.ss-stage__ph{display:grid;justify-items:center;gap:12px;padding:20px;text-align:center;color:#cbd5e1}.ss-stage__ph b{color:#fff;font-size:1.15rem}'
-           . '.ss-stage video:not([hidden])~.ss-stage__ph{display:none}.ss-stage .btn{font-size:1.05rem;padding:14px 26px}</style>'
-           . '<section class="card stack ss" data-ss data-ss-token="' . h(qa_live_host_token(12)) . '" style="margin-bottom:20px">'
-           . '<div class="card__head"><h2>Share my screen</h2><span class="badge" data-ss-badge>Off</span></div>'
-           . '<div class="ss-stage"><video data-ss-video muted playsinline autoplay hidden></video>'
-           . '<div class="ss-stage__ph"><b>Your shared screen shows here</b><span>Press the button, choose a tab, window or your entire screen, then <b style="font-size:inherit">Share</b>.</span>'
-           . '<button type="button" class="btn btn--primary" data-ss-start>' . icon('video') . 'Share my screen</button></div></div>'
-           . '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn--primary" data-ss-stop hidden>Stop sharing</button><a class="btn btn--ghost" href="/stock-exchange#live-chart" target="_blank" rel="noopener" data-ss-view hidden>See it on the website</a>'
-           . '<p class="muted" style="margin:0" data-ss-status>Members watch it live on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a> (everyone, no sign-up needed; up to 25 at once). Keep this page open while sharing. Chrome or Edge on a computer.</p></div>'
-           . '<details style="border-top:1px solid #e5e7eb;padding-top:12px"><summary style="cursor:pointer;font-weight:600">Share from another computer that stays on</summary><div class="stack" style="margin-top:10px">'
-                     . '<p class="muted" style="margin:0">On a computer that stays on, open this link in Chrome, log in to TradingView in another Chrome window, then press <b>Start sharing</b> once and choose the TradingView window (or Entire screen) → <b>Share</b>. After that it keeps going by itself and reconnects after internet breaks; you get an email if it stops. Only after that computer or Chrome restarts you press Start sharing once again.</p>'
-           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><input readonly value="' . h(QA_SITE . '/admin/screen-host#key=' . qa_screen_key(365)) . '" style="flex:1;min-width:240px" onclick="this.select()" aria-label="Screen computer link">'
-           . '<button type="button" class="btn btn--primary btn--sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(()=>{this.textContent=\'Link copied\'})">Copy link</button></div>'
-           . '<small class="muted">Private link (works 1 year, no passwords in it): anyone with it can show their screen on your website. Don\'t share it.</small>'
-           . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_revoke"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Cancel every screen-computer link and stop the live screen?\')">Cancel all links (if one was lost or shared)</button></form></div></details>'
-           . '</section><script src="/admin/screen-share.js?v=8" defer></script>';
-
-        // ---- Broadcast control: status, Start/Stop/Pause/Resume/Restart, destinations, history, log ----
-        $scRoom = qa_read(SC_STORE);
-        $scHost = null; foreach ((array)($scRoom['peers'] ?? []) as $p) if (!empty($p['host']) && (int)($p['seen'] ?? 0) >= time() - LR_GONE) $scHost = $p;
-        $scSess = qa_read('screen-sessions'); $scLog = qa_read('screen-log');
-        $scOpen = ($scSess && empty($scSess[0]['end']) && $scHost) ? $scSess[0] : null;
-        $scDests = (array)$settings['screenDests'];
-        $scCount = []; foreach ((array)($scRoom['peers'] ?? []) as $p) if (empty($p['host']) && (int)($p['seen'] ?? 0) >= time() - LR_GONE) $scCount[$p['dest'] ?? 'stock'] = ($scCount[$p['dest'] ?? 'stock'] ?? 0) + 1;
-        $dayStart = (new DateTimeImmutable('today', $tz))->getTimestamp(); $liveToday = 0;
-        foreach ($scSess as $x) { $e = $x['end'] ?: time(); if ($e > $dayStart) $liveToday += $e - max($dayStart, (int)$x['start']); }
-        $scState = $settings['screenOff'] ? ['Stopped', 'red', 'Stopped in the admin. Press Start to go live again.']
-            : (!$scHost ? ['Not running', 'amber', 'No sharing computer is connected. Open the screen-computer link on it (or press “Start showing my screen” above).']
-            : ($settings['screenPaused'] ? ['Paused', 'amber', 'Members see “Paused for a moment”.'] : ['Live', 'green', 'Members can watch now.']));
-        $ctl = function (string $op, string $label, string $cls = 'btn btn--ghost btn--sm', string $confirm = '') {
-            return '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_screen_ctl"><input type="hidden" name="op" value="' . h($op) . '"><button class="' . h($cls) . '"' . ($confirm ? ' onclick="return confirm(\'' . h($confirm) . '\')"' : '') . '>' . h($label) . '</button></form>';
-        };
-        echo '<section class="card stack" id="broadcast" style="margin-bottom:20px"><div class="card__head"><h2>Broadcast control</h2><span class="badge badge--' . $scState[1] . '">' . h($scState[0]) . '</span></div>'
-           . '<p class="muted" style="margin:0">' . h($scState[2]) . ' You can control it from here even when you are away from the screen computer.</p>';
-        echo '<div class="stats" style="margin:0">'
-           . '<div class="stat"><span class="stat__ic stat__ic--green">' . icon('video') . '</span><span><b>' . ($scOpen ? h($dur(time() - (int)$scOpen['start'])) : '—') . '</b>Live for (this session)</span></div>'
-           . '<div class="stat"><span class="stat__ic stat__ic--blue">' . icon('users') . '</span><span><b>' . array_sum($scCount) . ' / ' . SC_CAP . '</b>Watching now</span></div>'
-           . '<div class="stat"><span class="stat__ic stat__ic--teal">' . icon('cal') . '</span><span><b>' . h($dur($liveToday)) . '</b>Live today</span></div>'
-           . '<div class="stat"><span class="stat__ic stat__ic--amber">' . icon('chat') . '</span><span><b>' . (!empty($scRoom['hostSeen']) ? h($fmt((int)$scRoom['hostSeen'], 'H:i:s')) : '—') . '</b>Last contact with the screen computer</span></div></div>';
-        echo '<div style="display:flex;gap:8px;flex-wrap:wrap">'
-           . ($settings['screenOff'] ? $ctl('start', 'Start broadcasting', 'btn btn--primary btn--sm') : $ctl('stop', 'Stop broadcasting', 'btn btn--ghost btn--sm', 'Stop broadcasting for everyone? The screen computer waits until you press Start.'))
-           . (!$settings['screenOff'] ? ($settings['screenPaused'] ? $ctl('resume', 'Resume', 'btn btn--primary btn--sm') : $ctl('pause', 'Pause')) . $ctl('restart', 'Restart connections') : '')
-           . '<a class="btn btn--ghost btn--sm" href="/admin/?tab=live#broadcast">Refresh</a></div>';
-
-        // destinations
-        $embed = fn(string $id) => '<iframe src="' . QA_SITE . '/live-screen?d=' . $id . '" width="100%" height="560" style="border:0;border-radius:12px;max-width:100%" allow="fullscreen; autoplay" allowfullscreen title="Live TradingView screen"></iframe>';
-        echo '<h3 style="margin:8px 0 0">Destinations</h3><p class="muted" style="margin:0">Where your live screen appears. Each one works on its own: if one page or website is down, the others keep going. All destinations share the limit of ' . SC_CAP . ' viewers at once.</p>';
-        echo '<div class="table"><table><thead><tr><th>Destination</th><th>Who can watch</th><th>Watching now</th><th>Last viewer</th><th>Status</th><th></th></tr></thead><tbody>';
-        echo '<tr><td><b>Stock exchange page</b><small class="muted" style="display:block"><a href="/stock-exchange" target="_blank" rel="noopener">/stock-exchange</a> · built in</small></td><td>Everyone</td><td>' . (int)($scCount['stock'] ?? 0) . '</td><td>' . (!empty($scRoom['dseen']['stock']) ? h($fmt((int)$scRoom['dseen']['stock'])) : '—') . '</td><td><span class="badge badge--green">On</span></td><td></td></tr>';
-        foreach ($scDests as $d) {
-            $btn = fn($do, $label, $cls = 'linkbtn', $cf = '') => '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="dest" value="' . h($d['id']) . '"><button class="' . $cls . '"' . ($cf ? ' onclick="return confirm(\'' . h($cf) . '\')"' : '') . '>' . h($label) . '</button></form>';
-            echo '<tr><td><b>' . h($d['name']) . '</b><small class="muted" style="display:block">' . ($d['kind'] === 'site' ? 'Other website: ' . h($d['where']) : 'Page: ' . h($d['where'])) . ' · when off: ' . h($d['chart'] ?? 'OANDA:XAUUSD') . ' chart</small>'
-               . '<details style="margin-top:4px"><summary class="muted" style="cursor:pointer"><small>Embed code &amp; link</small></summary><textarea readonly rows="3" style="width:100%;font-size:12px" onclick="this.select()">' . h($embed($d['id'])) . '</textarea>'
-               . '<small class="muted">Paste this into ' . ($d['kind'] === 'site' ? 'a page on ' . h($d['where']) : 'the page ' . h($d['where']) . ' (Admin → Blog/SEO page HTML, or ask your developer)') . '. Direct link: <a href="/live-screen?d=' . h($d['id']) . '" target="_blank" rel="noopener">/live-screen?d=' . h($d['id']) . '</a></small></details></td>'
-               . '<td>' . ($d['access'] === 'everyone' ? 'Everyone' : 'Members') . '</td><td>' . (int)($scCount[$d['id']] ?? 0) . '</td><td>' . (!empty($scRoom['dseen'][$d['id']]) ? h($fmt((int)$scRoom['dseen'][$d['id']])) : '—') . '</td>'
-               . '<td>' . (!empty($d['on']) ? '<span class="badge badge--green">On</span>' : '<span class="badge">Off</span>') . '</td>'
-               . '<td style="white-space:nowrap">' . $btn('live_dest_toggle', !empty($d['on']) ? 'Turn off' : 'Turn on') . ' · ' . $btn('live_dest_delete', 'Remove', 'linkbtn linkbtn--danger', 'Remove this destination? Its embed code stops working.') . '</td></tr>';
-        }
-        echo '</tbody></table></div>';
-        echo '<form method="post" class="stack" style="border:1px solid #e5e7eb;border-radius:12px;padding:14px">' . csrf_field() . '<input type="hidden" name="do" value="live_dest_add"><b>Add a destination</b>'
-           . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
-           . '<label>Name<input name="name" maxlength="80" required placeholder="e.g. Blog sidebar, My second website"></label>'
-           . '<label>Type<select name="kind"><option value="page">A page on this website</option><option value="site">Another website of mine</option></select></label>'
-           . '<label>Page or website<input name="where" maxlength="200" required placeholder="/blog  or  https://www.my-other-site.com"></label>'
-           . '<label>Who can watch<select name="access"><option value="members">Club members only (sign in)</option><option value="everyone">Everyone (no sign in)</option></select></label>'
-           . '<label>Chart shown when the live screen is off<select name="chart"><option value="OANDA:XAUUSD">Gold (XAU/USD)</option><option value="OANDA:XAGUSD">Silver</option><option value="TVC:USOIL">Crude oil</option><option value="COINBASE:BTCUSD">Bitcoin</option><option value="COINBASE:ETHUSD">Ethereum</option><option value="FX:EURUSD">EUR/USD</option><option value="FX:GBPUSD">GBP/USD</option><option value="SP:SPX">S&amp;P 500</option><option value="NASDAQ:TSLA">Tesla</option><option value="NASDAQ:AAPL">Apple</option></select></label></div>'
-           . '<div><button class="btn btn--primary btn--sm">Add destination</button></div>'
-           . '<small class="muted">Other websites: only the website you enter here can show the live screen inside its pages. “Everyone” shows your TradingView screen to any visitor of that page.</small></form>';
-
-        // history + log
-        echo '<details><summary style="cursor:pointer"><b>Broadcast history</b> <span class="muted">(' . count($scSess) . ' sessions)</span></summary>';
-        if (!$scSess) echo empty_state('No broadcasts yet.');
-        else {
-            echo '<div class="table"><table><thead><tr><th>Started</th><th>Length</th><th>From</th><th>Viewers (most at once)</th><th>Joins</th><th>Ended</th></tr></thead><tbody>';
-            foreach (array_slice($scSess, 0, 30) as $x) echo '<tr><td>' . h($fmt((int)$x['start'])) . '</td><td>' . h($dur(($x['end'] ?: time()) - (int)$x['start'])) . '</td><td>' . h($x['by']) . '</td><td>' . (int)$x['peak'] . '</td><td>' . (int)$x['joins'] . '</td><td>' . ($x['end'] ? h($fmt((int)$x['end'], 'H:i')) . ' · ' . h($x['why']) : '<b>running</b>') . '</td></tr>';
-            echo '</tbody></table></div>';
-        }
-        echo '</details>';
-        $errs = count(array_filter($scLog, fn($e) => $e['type'] === 'error' && (int)$e['at'] >= time() - 86400));
-        echo '<details' . ($errs ? ' open' : '') . '><summary style="cursor:pointer"><b>Broadcast log &amp; errors</b> ' . ($errs ? '<span class="badge badge--red">' . $errs . ' errors in 24 h</span>' : '<span class="muted">(no errors in 24 h)</span>') . '</summary>';
-        if (!$scLog) echo empty_state('Nothing logged yet.');
-        else {
-            echo '<ul class="list" style="max-height:320px;overflow:auto">';
-            foreach (array_slice($scLog, 0, 60) as $e) echo '<li><span class="grow"><small class="muted">' . h($fmt((int)$e['at'], 'D j M, H:i:s')) . '</small> ' . ($e['type'] === 'error' ? '<span class="badge badge--red">Error</span> ' : '') . h($e['text']) . '</span></li>';
-            echo '</ul>';
-        }
-        echo '</details>';
-        echo '<details><summary style="cursor:pointer"><b>Also stream to YouTube Live</b> <span class="muted">(optional)</span></summary><ol class="muted" style="line-height:1.7;padding-left:18px">'
-           . '<li>On the screen computer (cloud VPS), install the free <b>OBS Studio</b> from obsproject.com.</li>'
-           . '<li>In YouTube Studio → <b>Go live</b> → <b>Stream</b>, copy the <b>stream key</b>. (YouTube may need 24 h to turn on live streaming the first time.)</li>'
-           . '<li>In OBS → Settings → Stream: Service <b>YouTube</b>, paste the key. Add a source <b>Display capture</b> (the TradingView screen).</li>'
-           . '<li>Press <b>Start streaming</b>. In OBS → Settings → General you can turn on starting automatically.</li></ol>'
-           . '<p class="muted" style="margin:0"><small>YouTube is public: anyone can watch, not only members. Keep the TradingView logo visible on screen, and check TradingView’s terms for streaming its charts publicly. The stream key is kept in OBS on that computer, never on this website.</small></p></details>';
-        echo '</section>';
+        echo '<div class="notice">' . icon('screen') . '<span>Sharing your screen (TradingView) on the website, the screen-computer link and the broadcast controls are now in <a href="/admin/?tab=screen"><b>Live screen</b></a>.</span></div>';
 
         echo '<div class="grid2">';
         // go live

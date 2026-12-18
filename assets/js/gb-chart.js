@@ -560,12 +560,14 @@
     fvp(B);
     if (fit) S.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, B.length - 160), to: B.length + 45 });   // room on the right for the order block volume, like TradingView
     if (j.mtf) S.mtf = j.mtf;
-    var rows = [["30m", "30"], ["1H", "60"], ["4H", "240"]].map(function (r) {
+    // Trend table: 15 / 1H / 4H / 1D, then the latest candle pattern of the last 50 closed candles.
+    var rows = [["15", "15"], ["1H", "60"], ["4H", "240"], ["1D", "1D"]].map(function (r) {
       var t = S.mtf ? trendOf(S.mtf[r[1]]) : 0;
       return "<tr><th>" + r[0] + "</th><td class=\"" + (t > 0 ? "is-up" : t < 0 ? "is-dn" : "") + "\">" + (t > 0 ? "BULLISH" : t < 0 ? "BEARISH" : "—") + "</td></tr>";
     }).join("");
-    // var pat = A.pat ? "<tr><td colspan=\"2\" class=\"" + (A.pat[1] === true ? "is-up" : A.pat[1] === false ? "is-dn" : "") + "\">" + A.pat[0] + "</td></tr>" : "<tr><td colspan=\"2\">None</td></tr>";
-    table.innerHTML = "<table><tbody>" + rows + "</tbody></table>";   // the "Detected pattern" rows are hidden
+    var pat = "<tr><td colspan=\"2\" class=\"gb-tab__h\">Detected Pattern</td></tr>" +
+      (A.pat ? "<tr><td colspan=\"2\" class=\"" + (A.pat[1] === true ? "is-up" : A.pat[1] === false ? "is-dn" : "") + "\">" + A.pat[0] + "</td></tr>" : "<tr><td colspan=\"2\">None</td></tr>");
+    table.innerHTML = "<table><tbody>" + rows + pat + "</tbody></table>";
     gb.querySelector("[data-gb-src]").textContent = (j.src || "") + (S.ws && S.ws.readyState === 1 ? " · live" : "");
     live(j); tick();
     var srcWrap = gb.querySelector("[data-gb-src-wrap]"); if (srcWrap) srcWrap.hidden = !j.src;

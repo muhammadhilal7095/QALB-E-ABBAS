@@ -638,6 +638,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 return $st;
             });
             flash($del ? 'Destination removed.' : 'Destination updated.'); go('tab=screen#broadcast');
+        case 'live_turn_vps':
+            // Own TURN server on the VPS (owner only: the setup command holds the shared secret).
+            if (!is_owner()) { flash('Only the owner can set up the TURN server.', 'err'); go('tab=live#turn-vps'); }
+            $op = (string)($_POST['op'] ?? 'save');
+            if ($op === 'remove') {
+                qa_update('settings', function (array $st) { $st['turnHost'] = ''; $st['turnSecret'] = ''; return $st; });
+                flash('Your own TURN server is removed from the website. (coturn keeps running on the VPS until you stop it there.)'); go('tab=live#turn-vps');
+            }
+            $cur = qa_settings();
+            $host = strtolower(trim((string)($_POST['turnHost'] ?? $cur['turnHost'])));
+            if (!filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && !preg_match('/^(?=.{4,200}$)([a-z0-9-]+\.)+[a-z]{2,}$/', $host)) {
+                flash('Please enter the VPS address: its IPv4 address from Hostinger (e.g. 82.25.10.123) or a domain pointing to it (e.g. turn.qalbeabbas.com).', 'err'); go('tab=live#turn-vps');
+            }
+            $newSecret = $op === 'newsecret' || (string)$cur['turnSecret'] === '';   // keep the secret the VPS already has
+            qa_update('settings', function (array $st) use ($host, $newSecret) { $st['turnHost'] = $host; if ($newSecret) $st['turnSecret'] = bin2hex(random_bytes(24)); return $st; });
+            flash($newSecret ? 'Saved. Now copy the setup command below, run it on the VPS, then press “Test”.' . ($op === 'newsecret' ? ' (New secret: run the new command on the VPS, the old one stops working.)' : '') : 'VPS address saved.');
+            go('tab=live#turn-vps');
+        case 'live_turn_cf':
+            // Cloudflare Realtime TURN (no VPS needed). Owner only: it holds a secret.
+            if (!is_owner()) { flash('Only the owner can set up the TURN relay.', 'err'); go('tab=live#turn-cf'); }
+            if (($_POST['op'] ?? '') === 'remove') {
+                qa_update('settings', function (array $st) { $st['cfTurnId'] = ''; $st['cfTurnToken'] = ''; return $st; });
+                @unlink(qa_data_dir() . '/cf-turn.json');
+                flash('Cloudflare TURN removed from the website.'); go('tab=live#turn-cf');
+            }
+            $cur = qa_settings();
+            $id = trim((string)($_POST['cfTurnId'] ?? ''));
+            $tok = trim((string)($_POST['cfTurnToken'] ?? '')) ?: (string)$cur['cfTurnToken'];   // empty = keep the saved secret
+            if (!preg_match('/^[A-Za-z0-9_-]{8,80}$/', $id)) { flash('Please paste the TURN key ID from Cloudflare (Realtime → TURN Server → your key).', 'err'); go('tab=live#turn-cf'); }
+            if (!preg_match('/^[A-Za-z0-9_\-.~+\/=]{16,300}$/', $tok)) { flash('Please paste the TURN key secret (API token) that Cloudflare showed when you created the key.', 'err'); go('tab=live#turn-cf'); }
+            $err = null; $ice = qa_turn_cf(true, $err, $id, $tok);
+            if (!$ice) { flash('Cloudflare did not accept this key: ' . ($err ?: 'no answer') . '. Check the key ID and the secret, or create a new TURN key.', 'err'); go('tab=live#turn-cf'); }
+            qa_update('settings', function (array $st) use ($id, $tok) { $st['cfTurnId'] = $id; $st['cfTurnToken'] = $tok; return $st; });
+            flash('Cloudflare TURN connected. Press “Test in this browser” to check a real relay connection.'); go('tab=live#turn-cf');
+        case 'live_turn_check':
+            // Can the website reach the TURN server's port 3478 (TCP)? A quick sign that coturn runs and the firewall is open.
+            $h = (string)qa_settings()['turnHost'];
+            if ($h === '') { flash('Add the VPS address first.', 'err'); go('tab=live#turn-vps'); }
+            $t0 = microtime(true); $fp = @fsockopen($h, 3478, $errno, $errstr, 5);
+            if ($fp) { fclose($fp); flash('The TURN server answers on ' . $h . ':3478 (' . round((microtime(true) - $t0) * 1000) . ' ms). Press “Test in this browser” for the full check.'); }
+            else flash('No answer from ' . $h . ':3478. Check that the setup command finished with “TURN server is running.” and that ports 3478 (TCP + UDP) and 49160–49999 (UDP) are open in Hostinger → VPS → Firewall.', 'err');
+            go('tab=live#turn-vps');
         case 'live_screen_revoke':
             qa_update('settings', function (array $st) { $st['screenKeyVer'] = (int)($st['screenKeyVer'] ?? 1) + 1; return $st; });
             qa_update('myscreen', fn(array $r) => ['peers' => [], 'msgs' => [], 'seq' => 0, 'ended' => true, 'started' => time()]);
@@ -1799,7 +1841,7 @@ if ($tab === 'screen') {
     $dur = function ($sec) { $sec = max(0, (int)$sec); $h = intdiv($sec, 3600); $m = intdiv($sec % 3600, 60); return $h ? $h . 'h ' . $m . 'm' : max(1, $m) . ' min'; };
     echo '<header class="head"><div><h1>Live screen</h1><p class="muted">Show your screen (for example TradingView with your indicator) live in the chart\'s place on <a href="/stock-exchange#live-chart" target="_blank" rel="noopener">/stock-exchange</a>. Visitors only watch: no microphone, camera or chat. Up to ' . SC_CAP . ' at once.</p></div>'
        . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/stock-exchange#live-chart" target="_blank" rel="noopener">' . icon('ext') . 'See it on the website</a></div></header>';
-    if ((string)$settings['turnUrl'] === '') echo '<div class="notice">' . icon('warn') . '<span>No <b>TURN relay</b> is set: viewers on mobile data or strict home / office internet can stay on “Connecting…”. Add one in <a href="/admin/?tab=live#turn">Live room → TURN relay</a>.</span></div>';
+    if (!qa_turn_on()) echo '<div class="notice">' . icon('warn') . '<span>No <b>TURN relay</b> is set: viewers on mobile data or strict home / office internet can stay on “Connecting…”. Set one up in <a href="/admin/?tab=live#turn-cf">Live room → Cloudflare TURN</a>.</span></div>';
         // "Share my screen": the admin's own screen (TradingView or anything else) live to signed-in club members on /stock-exchange.
         echo '<style>.ss-stage{position:relative;aspect-ratio:16/9;width:100%;max-height:70vh;background:#0b1220;border-radius:12px;overflow:hidden;display:grid;place-items:center}'
            . '.ss-stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0b1220}'
@@ -1969,7 +2011,7 @@ if ($tab === 'live') {
         if (!$upcoming && !$isLive) $tips[] = 'No session is scheduled. Add one under <b>Upcoming sessions</b> so visitors see when you\'ll be live.';
         if ($settings['liveOn'] && !$hostIn) $tips[] = 'The website says <b>We\'re live now</b>, but you\'re not in the room yet. <a href="' . h($hostUrl) . '" target="_blank" rel="noopener">Open the room as host</a>.';
         if (!empty($room['locked']) && $people) $tips[] = 'The room is <b>locked</b>: new viewers can\'t join.';
-        if ((string)$settings['turnUrl'] === '') $tips[] = 'No <b>TURN relay</b> is set. People on mobile data or strict home / office internet can stay on <b>“Connecting…”</b> for a long time or not connect at all (live room and live screen). <a href="#turn">Add a TURN relay</a> below.';
+        if (!qa_turn_on()) $tips[] = 'No <b>TURN relay</b> is set. People on mobile data or strict home / office internet can stay on <b>“Connecting…”</b> for a long time or not connect at all (live room and live screen). Set up <a href="#turn-cf">Cloudflare TURN</a> (no server needed) or <a href="#turn-vps">your own TURN server</a> on your VPS below.';
         if ($tips) echo '<div class="notice">' . icon('warn') . '<ul><li>' . implode('</li><li>', $tips) . '</li></ul></div>';
 
         echo '<div class="notice">' . icon('screen') . '<span>Sharing your screen (TradingView) on the website, the screen-computer link and the broadcast controls are now in <a href="/admin/?tab=screen"><b>Live screen</b></a>.</span></div>';
@@ -2063,12 +2105,60 @@ if ($tab === 'live') {
        . '<label>Default session title<input name="liveTitle" value="' . h($settings['liveTitle']) . '" maxlength="120"></label>'
        . '<input type="hidden" name="liveNext" value="' . h($settings['liveNext']) . '">'
        . '<input type="hidden" name="liveOn" value="' . ($settings['liveOn'] ? '1' : '') . '">'
-       . '<details id="turn"' . ((string)$settings['turnUrl'] === '' ? ' open' : '') . '><summary><b>TURN relay</b> ' . ((string)$settings['turnUrl'] !== '' ? '<span class="badge badge--green">On</span>' : '<span class="badge badge--amber">Not set: recommended</span>') . '</summary>'
+       . '<details id="turn"><summary><b>Paid / other TURN relay</b> ' . ((string)$settings['turnUrl'] !== '' ? '<span class="badge badge--green">On</span>' : '<span class="badge">Not used</span>') . ' <small class="muted">(not needed with your own TURN server below)</small></summary>'
        . '<p class="muted"><small>Many mobile and home networks (especially in Pakistan) block direct video between two people. Without a TURN relay they stay on “Connecting…” or never connect. Get one free or cheaply (e.g. Metered.ca, Cloudflare Realtime TURN, Twilio) and paste its address, username and password here. Several addresses can be separated by commas, e.g. <code>turn:global.relay.metered.ca:80, turns:global.relay.metered.ca:443?transport=tcp</code>.</small></p>'
        . '<label>TURN address<input name="turnUrl" value="' . h((string)$settings['turnUrl']) . '" placeholder="turn:turn.example.com:3478" maxlength="200" autocomplete="off"></label>'
        . '<label>TURN username<input name="turnUser" value="' . h((string)$settings['turnUser']) . '" maxlength="120" autocomplete="off"></label>'
        . '<label>TURN password ' . ((string)$settings['turnPass'] !== '' ? '<small>(saved — leave empty to keep it)</small>' : '') . '<input type="password" name="turnPass" maxlength="200" autocomplete="new-password"></label></details>'
        . '<button class="btn btn--primary">Save live room</button></form>';
+    if (is_owner()) {
+        // Shared browser test: makes a real relay-only connection with the given ICE servers.
+        echo '<script>window.qaTurnTest=function(b,ice){var r=b.closest("section").querySelector("[data-turn-res]");if(!window.RTCPeerConnection){r.textContent="This browser can\'t run the test.";return;}r.textContent="Testing… (up to 10 seconds)";r.style.color="";var pc=new RTCPeerConnection({iceServers:ice,iceTransportPolicy:"relay"}),done=false,t0=Date.now();'
+           . 'function end(ok,t){if(done)return;done=true;clearTimeout(tm);try{pc.close()}catch(e){}r.textContent=t;r.style.color=ok?"#15803d":"#b91c1c";}'
+           . 'var tm=setTimeout(function(){end(false,"✗ No relay address from the TURN server within 10 seconds.")},10000);'
+           . 'pc.onicecandidate=function(e){if(e.candidate&&/ typ relay /.test(e.candidate.candidate)){end(true,"✓ TURN works: relay address "+(e.candidate.candidate.split(" ")[4]||"")+" in "+(Date.now()-t0)+" ms. Far-away and mobile people can now connect.");}};'
+           . 'pc.onicegatheringstatechange=function(){if(pc.iceGatheringState==="complete")setTimeout(function(){end(false,"✗ The TURN server gave no relay address. Check the settings and try again.")},300);};'
+           . 'pc.createDataChannel("t");pc.createOffer().then(function(o){return pc.setLocalDescription(o)}).catch(function(){end(false,"✗ This browser could not run the test.")});};</script>';
+        $cfOn = (string)$settings['cfTurnId'] !== '' && (string)$settings['cfTurnToken'] !== '';
+        echo '<section class="card stack" id="turn-cf" style="margin-top:20px"><div class="card__head"><h2>Cloudflare TURN (no VPS needed)</h2>' . ($cfOn ? '<span class="badge badge--green">Connected</span>' : '<span class="badge badge--amber">Not set</span>') . '</div>'
+           . '<p class="muted" style="margin:0">Fixes the long <b>“Connecting…”</b> in the live room (and the live screen) when people are far away or on mobile data. Cloudflare relays the video only for people who can’t connect directly, from a server near them. Cost: about $0.05 per GB relayed (roughly $0.03–0.05 per person per hour, only for those who need it).</p>'
+           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Sign in at <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">dash.cloudflare.com</a> (a free account; Cloudflare asks for a payment card for TURN use).</li>'
+           . '<li>Go to <b>Realtime → TURN Server</b> → <b>Create</b> a TURN key.</li><li>Copy the <b>key ID</b> and the <b>secret / API token</b> right away (Cloudflare shows the secret only once) and paste them here → Save.</li><li>Press <b>Test in this browser</b>.</li></ol>'
+           . '<form method="post" class="stack">' . csrf_field() . '<input type="hidden" name="do" value="live_turn_cf">'
+           . '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"><label>TURN key ID<input name="cfTurnId" value="' . h((string)$settings['cfTurnId']) . '" maxlength="80" autocomplete="off" required></label>'
+           . '<label>TURN key secret (API token) ' . ($cfOn ? '<small>(saved — leave empty to keep it)</small>' : '') . '<input type="password" name="cfTurnToken" maxlength="300" autocomplete="new-password"' . ($cfOn ? '' : ' required') . '></label></div>'
+           . '<div><button class="btn btn--primary">' . ($cfOn ? 'Save' : 'Connect Cloudflare TURN') . '</button></div></form>';
+        if ($cfOn) {
+            $cfIce = qa_turn_cf();
+            echo '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn btn--primary btn--sm" onclick="qaTurnTest(this,' . h(json_encode($cfIce, JSON_UNESCAPED_SLASHES)) . ')">Test in this browser</button>'
+               . '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_turn_cf"><input type="hidden" name="op" value="remove"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Stop using Cloudflare TURN?\')">Remove</button></form></div>'
+               . '<p style="margin:0" data-turn-res class="muted">' . ($cfIce ? '' : 'Cloudflare did not give a TURN login just now. Press Save again or check the key in Cloudflare.') . '</p>';
+        }
+        echo '</section>';
+        $th = (string)$settings['turnHost']; $tOn = $th !== '' && (string)$settings['turnSecret'] !== '';
+        echo '<section class="card stack" id="turn-vps" style="margin-top:20px"><div class="card__head"><h2>Or: your own TURN server (Hostinger VPS)</h2>' . ($tOn ? '<span class="badge badge--green">Set up</span>' : '<span class="badge badge--amber">Not set</span>') . '</div>'
+           . '<p class="muted" style="margin:0">Fixes the long <b>“Connecting…”</b> when people are far away or on mobile data: video and voice go through your own VPS when a direct connection is blocked. Free, on your server. Used by the live room and the live screen.</p>'
+           . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>In Hostinger → <b>VPS</b>, copy the VPS <b>IPv4 address</b> and paste it here → Save.</li>'
+           . '<li>Copy the <b>setup command</b> and run it on the VPS (Hostinger → VPS → <b>Browser terminal</b>, or SSH). It ends with <b>“TURN server is running.”</b></li>'
+           . '<li>If Hostinger’s VPS firewall is on, allow <b>3478 TCP + UDP</b> and <b>49160–49999 UDP</b> (Hostinger → VPS → Security → Firewall).</li><li>Press <b>Test in this browser</b>.</li></ol>'
+           . '<form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">' . csrf_field() . '<input type="hidden" name="do" value="live_turn_vps"><input type="hidden" name="op" value="save">'
+           . '<label style="flex:1;min-width:220px">VPS IPv4 address (or a domain pointing to it)<input name="turnHost" value="' . h($th) . '" placeholder="e.g. 82.25.10.123" maxlength="200" autocomplete="off" required></label>'
+           . '<button class="btn btn--primary">' . ($tOn ? 'Save address' : 'Save and create the setup command') . '</button></form>';
+        if ($tOn) {
+            $own = qa_turn_own(1);
+            echo '<label>Setup command (run once on the VPS)<textarea readonly rows="4" style="width:100%;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace" onclick="this.select()">' . h(qa_turn_setup_cmd($th, (string)$settings['turnSecret'])) . '</textarea></label>'
+               . '<small class="muted">It contains the server’s secret: don’t share it or paste it anywhere else.</small>'
+               . '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+               . '<button type="button" class="btn btn--primary btn--sm" onclick="navigator.clipboard.writeText(this.closest(\'section\').querySelector(\'textarea\').value).then(()=>{this.textContent=\'Command copied\'})">Copy command</button>'
+               . '<button type="button" class="btn btn--primary btn--sm" onclick="qaTurnTest(this,' . h(json_encode($own, JSON_UNESCAPED_SLASHES)) . ')">Test in this browser</button>'
+               . '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_turn_check"><button class="btn btn--ghost btn--sm">Check the port from the website</button></form>'
+               . '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_turn_vps"><input type="hidden" name="op" value="newsecret"><button class="linkbtn" onclick="return confirm(\'Make a new secret? You must run the new setup command on the VPS afterwards.\')">New secret</button></form>'
+               . '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="live_turn_vps"><input type="hidden" name="op" value="remove"><button class="linkbtn linkbtn--danger" onclick="return confirm(\'Stop using your own TURN server on the website?\')">Remove</button></form></div>'
+               . '<p style="margin:0" data-turn-res class="muted"></p>'
+               ;
+        }
+        echo '</section>';
+    }
         echo '</div></div>';
 
         // history

@@ -325,6 +325,20 @@
     var pc = new RTCPeerConnection({ iceServers: S.ice });
     var peer = { pc: pc, stream: new MediaStream(), tx: {}, ice: [], initiator: initiator };
     S.peers[id] = peer;
+    // Stuck on "Connecting…": try again a different way after 10 s (up to 2 times), and after 25 s tell people why.
+    S.firstTry = S.firstTry || {}; S.retries = S.retries || {};
+    if (!S.firstTry[id]) S.firstTry[id] = Date.now();
+    peer.born = Date.now();
+    peer.dog = setInterval(function () {
+      if (S.peers[id] !== peer) return clearInterval(peer.dog);
+      if (pc.connectionState === "connected") { clearInterval(peer.dog); delete S.firstTry[id]; delete S.retries[id]; blocked(id, false); return; }
+      if (Date.now() - S.firstTry[id] > 25000) blocked(id, true);
+      if (Date.now() - peer.born > 10000 && (S.retries[id] || 0) < 2) {
+        S.retries[id] = (S.retries[id] || 0) + 1;
+        if (peer.initiator) { closePeer(id); if (S.info[id] && need(S.info[id])) connect(id, true); }
+        else { peer.born = Date.now(); send(id, "restart", null); }
+      }
+    }, 2000);
     pc.onicecandidate = function (e) { if (e.candidate) send(id, "ice", e.candidate.toJSON()); };
     pc.ontrack = function (e) {
       peer.stream.getTracks().filter(function (t) { return t.kind === e.track.kind; }).forEach(function (t) { peer.stream.removeTrack(t); });
@@ -370,8 +384,11 @@
       .then(function () { send(from, "answer", { type: "answer", sdp: peer.pc.localDescription.sdp }); flushIce(peer); ensureTile(from); })
       .catch(function () {});
   }
+  // "Can't connect" on a tile: shown when a direct connection stays blocked (often mobile data / strict networks).
+  function blocked(id, on) { var el = tileEl(id); if (el) el.classList.toggle("is-blocked", on); }
   function closePeer(id) {
     var peer = S.peers[id]; if (!peer) return;
+    clearInterval(peer.dog);
     try { peer.pc.close(); } catch (x) { /* closed */ }
     if (peer.voice) { peer.voice.srcObject = null; peer.voice.remove(); }
     delete S.peers[id];

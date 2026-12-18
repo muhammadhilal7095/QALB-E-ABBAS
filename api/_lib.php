@@ -138,6 +138,10 @@ function qa_settings(): array {
         'turnUrl'        => '',      // optional relay for strict networks, e.g. turn:relay.example.com:443
         'turnUser'       => '',
         'turnPass'       => '',
+        'turnHost'       => '',      // own TURN server (coturn on the Hostinger VPS): its public IPv4 address or domain
+        'turnSecret'     => '',      // shared secret with that server; passwords are made from it per visitor and expire
+        'cfTurnId'       => '',      // Cloudflare Realtime TURN key ID (no server of our own needed)
+        'cfTurnToken'    => '',      // its secret ("API token"); never shown again in the admin
     ];
 }
 
@@ -716,8 +720,77 @@ function qa_activate_member(array $order): void {
 function qa_live_ice(): array {
     $s = qa_settings();
     $ice = [['urls' => ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478']]];
+    // Own TURN server (coturn on the VPS): a username that expires in 12 hours and a password made from the shared
+    // secret (the "TURN REST" scheme), so nobody can keep using the server with a copied password.
+    foreach (qa_turn_own() as $t) $ice[] = $t;
+    foreach (qa_turn_cf() as $t) if (!empty($t['username'])) $ice[] = $t;   // Cloudflare TURN (its STUN entries add nothing new)
     if ($s['turnUrl'] !== '') $ice[] = ['urls' => array_values(array_filter(array_map('trim', explode(',', (string)$s['turnUrl'])))), 'username' => (string)$s['turnUser'], 'credential' => (string)$s['turnPass']];
     return $ice;
+}
+/** The own TURN server's entry for RTCPeerConnection, or [] when none is set up. */
+function qa_turn_own(int $hours = 12): array {
+    $s = qa_settings();
+    $host = (string)($s['turnHost'] ?? ''); $secret = (string)($s['turnSecret'] ?? '');
+    if ($host === '' || $secret === '') return [];
+    $user = (time() + $hours * 3600) . ':qa';
+    return [['urls' => ["turn:$host:3478?transport=udp", "turn:$host:3478?transport=tcp"], 'username' => $user, 'credential' => base64_encode(hash_hmac('sha1', $user, $secret, true))]];
+}
+/** Is any TURN relay set (own server, Cloudflare or another one)? */
+function qa_turn_on(): bool {
+    $s = qa_settings();
+    return (string)$s['turnUrl'] !== '' || ((string)($s['turnHost'] ?? '') !== '' && (string)($s['turnSecret'] ?? '') !== '')
+        || ((string)($s['cfTurnId'] ?? '') !== '' && (string)($s['cfTurnToken'] ?? '') !== '');
+}
+/**
+ * Cloudflare Realtime TURN: ICE servers with a username and password that last 24 hours, fetched from Cloudflare
+ * and kept for 12 hours (everyone gets the same set; it stops working by itself a day later).
+ * $fresh: ask Cloudflare now (admin test). $err gets Cloudflare's answer when it fails.
+ */
+function qa_turn_cf(bool $fresh = false, ?string &$err = null, ?string $id = null, ?string $token = null): array {
+    $s = qa_settings();
+    $id = $id ?? (string)($s['cfTurnId'] ?? ''); $token = $token ?? (string)($s['cfTurnToken'] ?? '');
+    if ($id === '' || $token === '' || !function_exists('curl_init')) return [];
+    $file = qa_data_dir() . '/cf-turn.json';
+    $c = is_file($file) ? json_decode((string)@file_get_contents($file), true) : null;
+    if (!$fresh && is_array($c) && ($c['id'] ?? '') === $id && time() - (int)($c['at'] ?? 0) < 12 * 3600 && !empty($c['ice'])) return $c['ice'];
+    $ask = function (string $path) use ($id, $token, &$code) {
+        $ch = curl_init('https://rtc.live.cloudflare.com/v1/turn/keys/' . rawurlencode($id) . '/credentials/' . $path);
+        curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token, 'Content-Type: application/json'], CURLOPT_POSTFIELDS => '{"ttl":86400}']);
+        $raw = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        return [$code, json_decode($raw, true), $raw];
+    };
+    [$code, $j, $raw] = $ask('generate-ice-servers');
+    $list = is_array($j['iceServers'] ?? null) ? $j['iceServers'] : null;
+    if (!$list) {   // older endpoint: one object instead of a list
+        [$code, $j, $raw] = $ask('generate');
+        if (is_array($j['iceServers'] ?? null)) $list = isset($j['iceServers']['urls']) ? [$j['iceServers']] : $j['iceServers'];
+    }
+    $ok = [];
+    foreach ((array)$list as $e) if (is_array($e) && !empty($e['urls'])) $ok[] = array_filter(['urls' => (array)$e['urls'], 'username' => $e['username'] ?? null, 'credential' => $e['credential'] ?? null], fn($v) => $v !== null);
+    if (!array_filter($ok, fn($e) => !empty($e['username']))) {
+        $err = 'Cloudflare answered ' . ($code ?: 'nothing') . ($raw !== '' ? ': ' . mb_substr(preg_replace('/\s+/', ' ', $raw), 0, 160) : '');
+        return is_array($c) && ($c['id'] ?? '') === $id && !empty($c['ice']) && !$fresh ? $c['ice'] : [];
+    }
+    @file_put_contents($file, json_encode(['at' => time(), 'id' => $id, 'ice' => $ok]), LOCK_EX);
+    return $ok;
+}
+/** Commands that install and set up coturn on an Ubuntu / Debian VPS for this website. */
+function qa_turn_setup_cmd(string $host, string $secret): string {
+    $ip = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? "external-ip=$host\\n" : '';
+    $realm = parse_url(QA_SITE, PHP_URL_HOST) ?: 'qalbeabbas.com';
+    $conf = "listening-port=3478\\nfingerprint\\nuse-auth-secret\\nstatic-auth-secret=$secret\\nrealm=$realm\\n$ip"
+          . "min-port=49160\\nmax-port=49999\\ntotal-quota=300\\nstale-nonce=600\\nno-multicast-peers\\nno-cli\\n"
+          // never relay into private or special networks (keeps the server from being used to reach inside networks)
+          . "denied-peer-ip=0.0.0.0-0.255.255.255\\ndenied-peer-ip=10.0.0.0-10.255.255.255\\ndenied-peer-ip=100.64.0.0-100.127.255.255\\n"
+          . "denied-peer-ip=127.0.0.0-127.255.255.255\\ndenied-peer-ip=169.254.0.0-169.254.255.255\\ndenied-peer-ip=172.16.0.0-172.31.255.255\\n"
+          . "denied-peer-ip=192.0.0.0-192.0.0.255\\ndenied-peer-ip=192.168.0.0-192.168.255.255\\ndenied-peer-ip=198.18.0.0-198.19.255.255\\n"
+          . "denied-peer-ip=224.0.0.0-255.255.255.255\\n";
+    return "sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y coturn"
+         . " && printf '" . $conf . "' | sudo tee /etc/turnserver.conf >/dev/null"
+         . " && (sudo sed -i 's/^#\\?TURNSERVER_ENABLED=.*/TURNSERVER_ENABLED=1/' /etc/default/coturn 2>/dev/null || true)"
+         . " && (if command -v ufw >/dev/null && sudo ufw status | grep -q 'Status: active'; then sudo ufw allow 3478/tcp && sudo ufw allow 3478/udp && sudo ufw allow 49160:49999/udp; fi)"
+         . " && sudo systemctl enable coturn && sudo systemctl restart coturn && systemctl is-active coturn && echo 'TURN server is running.'";
 }
 
 function qa_live_secret(): string {

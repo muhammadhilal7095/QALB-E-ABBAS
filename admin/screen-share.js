@@ -115,7 +115,11 @@
       Object.keys(S.pcs).forEach(function (id) { if (!want[id]) closePc(id); });
       (j.msgs || []).forEach(handle);
       show();
-    }).catch(function () {}).then(function () { if (S.on) wait(poll, 1200); });
+    }).catch(function () {}).then(function () {
+      // Quick while someone is still connecting, calmer once everyone is watching.
+      var busy = Object.keys(S.pcs).some(function (k) { return S.pcs[k].pc.connectionState !== "connected"; });
+      if (S.on) wait(poll, busy ? 350 : 1200);
+    });
   }
   // Screen computer: join again with the same screen share (no new picker needed).
   function rejoin() {

@@ -838,7 +838,7 @@
         if (j.hostId !== S.host) { S.host = j.hostId; closePc(); }
         (j.msgs || []).forEach(handle);
       }).catch(noop).then(function () {
-        if (S.id === me) setTimeout(poll, S.pc && S.pc.connectionState === "connected" ? 2500 : 900);
+        if (S.id === me) setTimeout(poll, S.pc && S.pc.connectionState === "connected" ? 2500 : 350);   // quick while connecting
       });
     }
     function handle(m) {
@@ -849,6 +849,7 @@
         S.pc = pc;
         pc.onicecandidate = function (e) { if (e.candidate) send("ice", e.candidate.toJSON()); };
         pc.ontrack = function (e) {
+          /* lowest delay */ try { if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0; else if ("playoutDelayHint" in e.receiver) e.receiver.playoutDelayHint = 0; } catch (x) { /* not supported */ } 
           video.srcObject = e.streams && e.streams[0] ? e.streams[0] : new MediaStream([e.track]);
           video.hidden = false; say("");
           var p = video.play(); if (p && p.catch) p.catch(noop);

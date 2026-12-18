@@ -443,7 +443,9 @@
   /* ---------- the chart ---------- */
   var S = { lib: null, chart: null, main: null, vol: null, markers: null, ov: null, dr: null, sym: "", iv: "", timer: null, mtfAt: 0, mtf: null, ok: false, busy: false, type: "candles", last: null };
   // Switched off and taken out of the Indicators menu: fvg, pd, eq, lv, ema, st, vol (their code stays, unused).
-  var IND_KEY = "qaGbInd2", IND = { ms: true, ob: true, obv: true, fvg: false, table: true, swl: true, pd: false, eq: false, lv: false, ema: false, st: false, vol: false, fvp: true };
+  // Defaults as in the owner's TradingView setup: structure, order blocks with volume, trend table on; gaps and swing labels off.
+  // (Key bumped so earlier saved choices don't keep the old defaults.)
+  var IND_KEY = "qaGbInd3", IND = { ms: true, ob: true, obv: true, fvg: false, table: true, swl: false, pd: false, eq: false, lv: false, ema: false, st: false, vol: false, fvp: false };
   var IND_LIST = [["ms", "Buy and Sell: market structure (BOS / CHoCH)"], ["ob", "Buy and Sell: order blocks + ▲ BUY / ▼ SELL"], ["obv", "Buy and Sell: buy / sell volume in order blocks"],
     ["table", "Buy and Sell: trend table"], ["swl", "Buy and Sell: swing points (HH / HL / LH / LL)"], ["fvp", "FVG Indicator"]];
   try { var saved = JSON.parse(localStorage.getItem(IND_KEY) || "null"); if (saved) IND_LIST.forEach(function (x) { if (typeof saved[x[0]] === "boolean") IND[x[0]] = saved[x[0]]; }); } catch (e) {}

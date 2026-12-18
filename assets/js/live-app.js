@@ -425,7 +425,7 @@
     clearInterval(peer.dog);
     if (peer.pc) { try { peer.pc.close(); } catch (x) { /* closed */ } }
     if (S.sfuMode) sfuDrop(id);
-    if (peer.voice) { peer.voice.srcObject = null; peer.voice.remove(); }
+    voiceOff(peer);
     delete S.peers[id];
     var el = tileEl(id); if (el && !(S.info[id] && tileWanted(S.info[id]))) removeTile(id);
   }
@@ -480,7 +480,7 @@
     for (var i = 0; i < n; i++) d[i] = MU[bin.charCodeAt(i)];
     var now = actx.currentTime;
     if (r.when < now + 0.05 || r.when > now + 2.5) r.when = now + 0.4;   // a small buffer against an uneven line; never drift far behind
-    var src = actx.createBufferSource(); src.buffer = b; src.connect(actx.destination); src.start(r.when); r.when += b.duration;
+    var src = actx.createBufferSource(); src.buffer = b; src.connect(outChain()); src.start(r.when); r.when += b.duration;
   }
   // the speaker: send only while someone wants it
   var RS = { on: false, ask: 0, pcm: [], pos: 0, node: null, mic: null, track: null, t: 0 };
@@ -614,7 +614,7 @@
     if (S.done) return;
     if (why) toast(why);
     try { SF.pc.close(); } catch (x) { /* closed */ }
-    Object.keys(S.peers).forEach(function (id) { var pe = S.peers[id]; if (pe.voice) { pe.voice.srcObject = null; pe.voice.remove(); } delete S.peers[id]; });
+    Object.keys(S.peers).forEach(function (id) { voiceOff(S.peers[id]); delete S.peers[id]; });
     setTimeout(function () { if (!S.done) sfuStart(); }, 1500);   // the next poll pulls everyone again
   }
   function sfuPublish() {
@@ -670,7 +670,7 @@
   function sfuDrop(id, keepTile) {
     var mids = SF.mids[id] || []; delete SF.mids[id]; delete SF.pulled[id]; delete SF.want[id];
     mids.forEach(function (m) { delete SF.midPeer[m]; });
-    var pe = S.peers[id]; if (pe) { pe.stream.getTracks().forEach(function (t) { pe.stream.removeTrack(t); }); if (pe.voice) { pe.voice.srcObject = null; pe.voice.remove(); pe.voice = null; } pe.analyser = null; }
+    var pe = S.peers[id]; if (pe) { pe.stream.getTracks().forEach(function (t) { pe.stream.removeTrack(t); }); voiceOff(pe); pe.analyser = null; }
     if (!keepTile) delete S.peers[id];
     if (mids.length && SF.session) sfuQueue(function () { return sfuCall("close", { mids: mids }).catch(function () {}); });
   }
@@ -806,7 +806,38 @@
   function playVoice(peer, track) {
     if (!peer.voice) { peer.voice = document.createElement("audio"); peer.voice.autoplay = true; peer.voice.setAttribute("playsinline", ""); peer.voice.hidden = true; document.body.appendChild(peer.voice); }
     peer.voice.srcObject = new MediaStream([track]);
+    peer.voice.muted = false; peer.loud = null;
     var pr = peer.voice.play(); if (pr && pr.catch) pr.catch(soundBlocked);
+    louder(peer);
+  }
+  // Louder on every laptop and phone: each voice is also played through a gain (2x) and a limiter, so quiet
+  // voices come out clearly and loud ones don't distort. The hidden <audio> keeps the sound flowing (Chrome
+  // needs it) but is muted while the louder path plays; if the browser's sound engine isn't running, the
+  // <audio> plays the voice as before, so nobody is ever left without sound.
+  var OUT = null;
+  function outChain() {
+    if (OUT) return OUT;
+    var g = actx.createGain(); g.gain.value = 2;
+    var c = actx.createDynamicsCompressor(); c.threshold.value = -16; c.knee.value = 6; c.ratio.value = 12; c.attack.value = 0.003; c.release.value = 0.25;
+    g.connect(c); c.connect(actx.destination);
+    return (OUT = g);
+  }
+  function louder(peer) {
+    var tr = peer.voice && peer.voice.srcObject && peer.voice.srcObject.getAudioTracks()[0];
+    if (!tr || peer.loud === tr) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state !== "running") return;
+      if (peer.loudSrc) { try { peer.loudSrc.disconnect(); } catch (x) { /* gone */ } }
+      peer.loudSrc = actx.createMediaStreamSource(new MediaStream([tr])); peer.loudSrc.connect(outChain());
+      peer.loud = tr; peer.voice.muted = true;
+    } catch (x) { peer.voice.muted = false; }
+  }
+  function voiceOff(pe) {
+    if (!pe) return;
+    if (pe.loudSrc) { try { pe.loudSrc.disconnect(); } catch (x) { /* gone */ } pe.loudSrc = null; }
+    pe.loud = null;
+    if (pe.voice) { pe.voice.srcObject = null; pe.voice.remove(); pe.voice = null; }
   }
   // The browser didn't allow sound to start by itself: one tap turns it on for everyone in the call.
   function soundBlocked() {
@@ -851,7 +882,8 @@
     }
     // Browsers keep sound analysis asleep until the person has clicked something; wake it as soon as they have.
     if (actx && actx.state === "suspended" && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) actx.resume().catch(function () {});
-    if (VB.waiting && actx && actx.state === "running" && S.speaker) applyAll();   // sound engine is up: switch to the boosted voice
+    if (VB.waiting && actx && actx.state === "running" && S.speaker) applyAll();
+    if (actx && actx.state === "running") for (var vid in S.peers) if (S.peers[vid].voice && !S.peers[vid].loud) louder(S.peers[vid]);   // switch voices to the louder path   // sound engine is up: switch to the boosted voice
     var me = tileEl("me");
     if (me && meAn) me.classList.toggle("is-talking", S.mic && loud(meAn) > 4);
   }, 300);

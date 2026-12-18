@@ -295,7 +295,9 @@
   // ---------- WebRTC ----------
   // No camera video in this room: the only picture is the host's shared screen.
   function outVideo() { if (!S.speaker || !S.host) return null; return S.share && S.screen ? S.screen.getVideoTracks()[0] || null : null; }
-  function outAudio() { return S.speaker ? boosted(micTrack()) : null; }
+  // Only the host's voice is boosted. Invited viewers (mostly phones, often on the loudspeaker) are sent as they
+  // are: boosting a phone mic also makes room noise and the echo of the host's own voice louder.
+  function outAudio() { if (!S.speaker) return null; return S.host ? boosted(micTrack()) : micTrack(); }
   // Voice boost: the voice is made louder before it is sent (gain), and a compressor keeps loud words from
   // distorting, so every viewer hears the host clearly without turning their own volume up. Mute still works
   // (a muted microphone gives silence). Until the browser's sound engine runs, the plain microphone is sent.

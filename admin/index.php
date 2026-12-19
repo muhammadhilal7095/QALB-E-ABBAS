@@ -1155,7 +1155,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=14"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=15"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -1281,16 +1281,17 @@ page_start($nav[$tab][0]);
 echo '<aside class="side"><div class="side__brand"><img src="/assets/img/logo-wordmark-light.webp" alt="Qalb-E-Abbas" width="150" height="31"><small>Admin</small></div><button type="button" class="side__menu" aria-expanded="false" aria-controls="side-panel" data-side-toggle>' . icon('menu') . '<span>' . h($nav[$tab][0]) . '</span></button>'
    . '<div class="side__scrim" data-side-close hidden></div><div class="side__panel" id="side-panel"><div class="side__phead"><img src="/assets/img/logo-wordmark-light.webp" alt="" width="130" height="27"><small>Admin</small></div><nav class="side__nav" id="side-nav" aria-label="Admin">';
 // Menu groups: a small heading before the first item of each group
-$groups = ['orders' => 'Business', 'enquiries' => 'Business', 'reviews' => 'Business', 'prices' => 'Business', 'members' => 'Business', 'live' => 'Live', 'screen' => 'Live', 'assistant' => 'Content', 'blog' => 'Content', 'freetools' => 'Content', 'media' => 'Content', 'seo' => 'Content', 'payments' => 'Settings', 'settings' => 'Settings', 'team' => 'Settings', 'account' => 'Settings'];
+$groups = ['dashboard' => 'Overview', 'orders' => 'Business', 'enquiries' => 'Business', 'reviews' => 'Business', 'prices' => 'Business', 'members' => 'Business', 'live' => 'Live', 'screen' => 'Live', 'assistant' => 'Content', 'blog' => 'Content', 'freetools' => 'Content', 'media' => 'Content', 'seo' => 'Content', 'payments' => 'Settings', 'settings' => 'Settings', 'team' => 'Settings', 'account' => 'Settings'];
 $shown = [];
 foreach ($nav as $k => [$label, $ic]) {
     $g = $groups[$k] ?? null;
     if ($g && empty($shown[$g])) { $shown[$g] = true; echo '<span class="side__group">' . h($g) . '</span>'; }
     $n = $count[$k] ?? 0;
-    echo '<a href="/admin/?tab=' . $k . '"' . ($k === $tab ? ' class="is-active" aria-current="page"' : '') . '>' . icon($ic) . '<span>' . h($label) . '</span>' . ($n ? '<em>' . $n . '</em>' : '') . '</a>';
+    echo '<a href="/admin/?tab=' . $k . '"' . ($k === $tab ? ' class="is-active" aria-current="page"' : '') . '><span class="side__ic">' . icon($ic) . '</span><span>' . h($label) . '</span>' . ($n ? '<em>' . $n . '</em>' : '') . '</a>';
 }
-echo '</nav><div class="side__foot"><p class="side__me"><span class="side__av" aria-hidden="true">' . h(mb_strtoupper(mb_substr(trim((string)($me['name'] ?? '')) ?: 'A', 0, 1))) . '</span><span><b>' . h($me['name'] ?? '') . '</b><small>' . h($me['email'] ?? '') . '</small></span></p><a href="/" target="_blank" rel="noopener">' . icon('ext') . '<span>View website</span></a>'
-   . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="logout"><button>' . icon('out') . '<span>Sign out</span></button></form></div></div></aside>'
+echo '</nav><div class="side__foot"><a class="side__site" href="/" target="_blank" rel="noopener">' . icon('ext') . '<span>View website</span></a>'
+   . '<div class="side__acct"><span class="side__av" aria-hidden="true">' . h(mb_strtoupper(mb_substr(trim((string)($me['name'] ?? '')) ?: 'A', 0, 1))) . '</span><span class="side__who"><b>' . h($me['name'] ?? '') . '</b><small>' . h($me['email'] ?? '') . '</small></span>'
+   . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="logout"><button class="side__out" title="Sign out" aria-label="Sign out">' . icon('out') . '</button></form></div></div></div></aside>'
    // Phones: the menu slides in from the left over the page; tap outside, press Esc or pick a page to close it.
    . '<script>(function(){var s=document.querySelector(".side"),b=s.querySelector("[data-side-toggle]"),sc=s.querySelector("[data-side-close]");'
    . 'function set(o){s.classList.toggle("is-open",o);b.setAttribute("aria-expanded",o);sc.hidden=!o;document.documentElement.classList.toggle("side-lock",o);}'

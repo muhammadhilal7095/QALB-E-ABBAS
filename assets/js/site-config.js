@@ -102,7 +102,7 @@ window.SITE_CONFIG = {
     { label: "About Us", link: "about", match: ["/about"] },
     { label: "Contact Us", link: "contact", match: ["/contact"] },
     { label: "Blog", link: "blog", match: ["/blog", "/beginners-guide"] },
-    { label: "Free Tools", link: "/free-tools", match: ["/free-tools"] }
+    { label: "Free Tools", link: "/free-tools", match: ["/free-tools"], soft: true }
   ],
 
   /* Services mega menu / mobile accordion. href values point at sections of

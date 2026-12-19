@@ -142,7 +142,8 @@
         '<span class="drawer__feat-text"><b>' + esc(item.label) + "</b>" + (h.sub ? "<small>" + esc(h.sub) + "</small>" : "") + "</span>" +
         icon("arrow-right", "drawer__feat-go") + "</a>";
     }
-    return '<a class="' + extraClass + (active ? " is-active" : "") + attrs + ">" + esc(item.label) + "</a>";
+    // soft: lightly highlighted link (Free Tools)
+    return '<a class="' + extraClass + (item.soft ? " " + extraClass + "--soft" : "") + (active ? " is-active" : "") + attrs + ">" + esc(item.label) + "</a>";
   }
 
   // "Free assessment" opens the assessment for the page you're on (eBay page → eBay questions);

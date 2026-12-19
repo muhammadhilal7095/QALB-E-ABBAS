@@ -222,6 +222,11 @@ p { text-wrap: pretty; }
 .nav__link:hover, .nav__link.is-active, .nav__item--mega.is-open .nav__link { color: var(--brand); }
 .nav__link:hover::after, .nav__link.is-active::after, .nav__item--mega.is-open .nav__link::after { transform: scaleX(1); }
 .nav__link.is-active { font-weight: 600; }
+/* Free Tools: light green pill so it stands out a little (same size as the other links) */
+.nav__link--soft { min-height: 34px; border-radius: 999px; background: #E9F8EF; color: #13803F; box-shadow: inset 0 0 0 1px #BFE8CF; }
+.nav__link--soft::after { display: none; }
+.nav__link--soft:hover, .nav__link--soft.is-active { color: #0E6B33; background: #DDF3E6; box-shadow: inset 0 0 0 1.5px #13803F; }
+.drawer__link.drawer__link--soft { color: #13803F; }
 .nav__chev { width: 16px; height: 16px; transition: transform .25s var(--ease); }
 .nav__trigger[aria-expanded="true"] .nav__chev { transform: rotate(180deg); }
 

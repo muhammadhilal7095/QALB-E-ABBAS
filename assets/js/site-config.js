@@ -101,7 +101,9 @@ window.SITE_CONFIG = {
     { label: "Team", link: "team", match: ["/team"] },
     { label: "About Us", link: "about", match: ["/about"] },
     { label: "Contact Us", link: "contact", match: ["/contact"] },
-    { label: "Blog", link: "blog", match: ["/blog", "/beginners-guide"] }
+    { label: "Blog", link: "blog", match: ["/blog", "/beginners-guide"] },
+    // drawer: only in the phone menu (the desktop menu has no room for an eighth item; desktop has it in the top strip)
+    { label: "Free Tools", link: "/free-tools", match: ["/free-tools"], drawer: true }
   ],
 
   /* Services mega menu / mobile accordion. href values point at sections of
@@ -193,7 +195,7 @@ window.SITE_CONFIG = {
     // "Company" column
     quickLinks: [
       ["About Us", "about"], ["Our Team", "team"], ["Qalb-E-Abbas University", "university"],
-      ["Blog", "blog"], ["Contact Us", "contact"], ["Leave a Review", "/leave-review"], ["Support", "support"], ["Finance", "finance"]
+      ["Blog", "blog"], ["Free Tools", "/free-tools"], ["Contact Us", "contact"], ["Leave a Review", "/leave-review"], ["Support", "support"], ["Finance", "finance"]
     ],
     legal: [["Privacy Policy", "privacy"], ["Terms and Conditions", "terms"], ["Disclaimer", "disclaimer"]]
   }

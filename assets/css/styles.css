@@ -7879,3 +7879,34 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 
 /* Gold Bank chart: countdown to the candle close under the live price (like TradingView) */
 .se-gb__clock { position: absolute; right: 0; z-index: 4; padding: 1px 0; border-radius: 0 0 2px 2px; color: #fff; font: 500 11px/16px -apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+
+/* ==========================================================================
+   Free tools page (/free-tools): free AI prompts and free tools from Admin → Free tools
+   ========================================================================== */
+.ft-hero { padding: clamp(36px, 6vw, 72px) 0 clamp(28px, 4vw, 48px); background: radial-gradient(120% 140% at 100% 0%, #1F55E0 0%, #0B1B36 55%); color: #fff; }
+.ft-hero__kicker { margin: 14px 0 6px; color: #7DB3FF; font-weight: 700; font-size: .9rem; letter-spacing: .04em; text-transform: uppercase; }
+.ft-hero__title { margin: 0 0 12px; color: #fff; font-size: clamp(1.8rem, 4.2vw, 2.9rem); line-height: 1.12; }
+.ft-hero__lead { max-width: 720px; margin: 0; color: rgba(255, 255, 255, .84); font-size: clamp(1rem, 1.6vw, 1.12rem); line-height: 1.6; }
+.ft-list { padding-top: clamp(24px, 4vw, 40px); }
+.ft-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 26px; }
+.ft-tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); }
+.ft-tabs button { padding: 8px 16px; border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; }
+.ft-tabs button span { margin-left: 4px; color: var(--muted); font-weight: 600; }
+.ft-tabs button[aria-pressed="true"] { background: var(--brand); color: #fff; }
+.ft-tabs button[aria-pressed="true"] span { color: rgba(255, 255, 255, .8); }
+.ft-search { flex: 1 1 260px; max-width: 380px; }
+.ft-search input { width: 100%; padding: 11px 16px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font: inherit; color: var(--ink); }
+.ft-search input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+.ft-group { margin-bottom: clamp(32px, 5vw, 52px); }
+.ft-group__title { margin: 0 0 16px; color: var(--ink); font-size: clamp(1.3rem, 2.4vw, 1.7rem); }
+.ft-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 18px; }
+.ft-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-sm); }
+.ft-card__title { margin: 0; color: var(--ink); font-size: 1.08rem; line-height: 1.35; }
+.ft-card__text { margin: 0; color: var(--text); line-height: 1.6; }
+.ft-card .btn { align-self: flex-start; margin-top: auto; }
+.ft-tag { align-self: flex-start; padding: 3px 10px; border-radius: 999px; background: var(--tint); color: var(--brand); font-size: .78rem; font-weight: 700; }
+.ft-prompt { max-height: 220px; margin: 0; padding: 12px 14px; overflow: auto; border-radius: var(--radius-sm); background: var(--soft); border: 1px solid var(--line); color: var(--text); font: .9rem/1.55 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+.ft-copy.is-done { background: #15803D; border-color: #15803D; }
+.ft-empty, .ft-none { margin: 0; padding: 18px 20px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); background: var(--soft); }
+.ft-note { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; color: var(--muted); font-size: .9rem; line-height: 1.55; }
+.ft-note .icon { flex: none; margin-top: 3px; }

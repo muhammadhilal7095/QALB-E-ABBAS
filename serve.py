@@ -23,6 +23,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         path = url.path
         if PHP and (path.rstrip("/") == "/admin" or path.startswith("/admin/") and (path.endswith("/") or path.endswith(".php")) or path.endswith(".php")):
             return self.to_php()
+        if PHP and path.rstrip("/") == "/free-tools":   # like the live site: the cards are added by api/page.php
+            self.path = "/api/page.php?p=free-tools"; return self.to_php()
         if path == "/api/live.php": return serve_live.live_status(self)
         if path == "/api/news.php": return serve_live.news(self)
         if path == "/api/forecast.php": return serve_live.forecast(self)

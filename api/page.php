@@ -14,6 +14,15 @@ header('Vary: Accept');
 // Tell AI assistants and crawlers where the site summary and page list are.
 header('Link: </llms.txt>; rel="describedby"; type="text/plain", </sitemap.xml>; rel="sitemap"; type="application/xml"', false);
 $html = (string)file_get_contents($file);
+// Free tools page: the prompts and tools added in Admin → Free tools.
+if ($slug === 'free-tools') {
+    try {
+        require_once __DIR__ . '/_freetools.php';
+        $html = str_replace('<!-- FREE-TOOLS -->', ft_render(), $html);
+    } catch (Throwable $e) {
+        $html = str_replace('<!-- FREE-TOOLS -->', '<p class="ft-empty">The list could not be loaded just now. Please refresh the page.</p>', $html);
+    }
+}
 try {
     require_once __DIR__ . '/_seo.php';
     $o = seo_overrides()[$slug] ?? [];
@@ -38,7 +47,7 @@ if (preg_match('#(^|,)\s*text/(markdown|x-markdown)\b#', $accept)) {
 
 // The footer is drawn by JavaScript; these plain links let crawlers that don't run
 // JavaScript find the About, Contact and legal pages. The script replaces them.
-$footerLinks = [['About us', '/about'], ['Our team', '/team'], ['Contact', '/contact'], ['Services', '/services'], ['Blog', '/blog'],
+$footerLinks = [['About us', '/about'], ['Our team', '/team'], ['Contact', '/contact'], ['Services', '/services'], ['Blog', '/blog'], ['Free tools', '/free-tools'],
     ['Privacy Policy', '/privacy'], ['Terms and Conditions', '/terms'], ['Disclaimer', '/disclaimer']];
 $nav = '<nav class="sr-only" aria-label="Site links"><ul>';
 foreach ($footerLinks as [$t, $h]) $nav .= '<li><a href="' . $h . '">' . $t . '</a></li>';

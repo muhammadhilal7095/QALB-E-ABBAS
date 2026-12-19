@@ -104,8 +104,8 @@
   "date": "2026-12-13"
  },
  "privacy": {
-  "hash": "v2:c3cdd7493baf",
-  "date": "2026-12-13"
+  "hash": "v2:2a12a61df17f",
+  "date": "2026-12-19"
  },
  "real-estate": {
   "hash": "v2:b528cb19870b",
@@ -188,8 +188,8 @@
   "date": "2026-11-22"
  },
  "stock-exchange": {
-  "hash": "v2:f433e9a358b2",
-  "date": "2026-12-13"
+  "hash": "v2:0cb719b9749b",
+  "date": "2026-12-19"
  },
  "stock-exchange-join": {
   "hash": "v2:a475388a7e8f",
@@ -228,8 +228,8 @@
   "date": "2026-12-13"
  },
  "live": {
-  "hash": "v2:5517e6bd1660",
-  "date": "2026-12-13"
+  "hash": "v2:26183e3eedef",
+  "date": "2026-12-19"
  },
  "ai-automation": {
   "hash": "v2:d6db13b3fb5f",
@@ -258,5 +258,9 @@
  "web-development": {
   "hash": "v2:c22fb8798940",
   "date": "2026-12-13"
+ },
+ "free-tools": {
+  "hash": "v2:a692af161a37",
+  "date": "2026-12-19"
  }
 }

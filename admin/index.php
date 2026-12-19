@@ -75,6 +75,7 @@ function icon(string $n): string {
         'video' => '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
         'screen' => '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><circle cx="12" cy="10" r="2"/>',
         'menu' => '<path d="M3 6h18M3 12h18M3 18h18"/>',
+        'gift' => '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M3 12h18M12 8v13"/><path d="M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zM12 8c1.5-3 5-4 5-1.5S14 8 12 8z"/>',
         'arrow' => '<path d="M5 12h14M13 6l6 6-6 6"/>',
         'warn' => '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
     ][$n] ?? '';
@@ -120,7 +121,7 @@ function check_password(string $p): bool {
 // The owner (login above) manages them in "Team access" and chooses which
 // sections each person may open. Stored in qa-data/admin-team.json.
 // ---------------------------------------------------------------------------
-const TEAM_SECTIONS = ['orders' => 'Bookings & orders', 'enquiries' => 'Enquiries', 'reviews' => 'Reviews', 'prices' => 'Prices', 'members' => 'Members (Stock Club)', 'live' => 'Live room', 'screen' => 'Live screen', 'assistant' => 'Assistant', 'blog' => 'Blog', 'media' => 'Media library', 'seo' => 'SEO'];
+const TEAM_SECTIONS = ['orders' => 'Bookings & orders', 'enquiries' => 'Enquiries', 'reviews' => 'Reviews', 'prices' => 'Prices', 'members' => 'Members (Stock Club)', 'live' => 'Live room', 'screen' => 'Live screen', 'assistant' => 'Assistant', 'blog' => 'Blog', 'freetools' => 'Free tools', 'media' => 'Media library', 'seo' => 'SEO'];
 function team_all(): array { return qa_read('admin-team'); }
 function team_find(string $id): ?array { return qa_find('admin-team', $id); }
 function team_by_email(string $email): ?array {
@@ -282,6 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             str_starts_with($do, 'live_') => 'live',
             str_starts_with($do, 'assistant_') => 'assistant',
             str_starts_with($do, 'post_'), $do === 'blog_upload' => 'blog',
+            str_starts_with($do, 'ft_') => 'freetools',
             str_starts_with($do, 'seo_') => 'seo',
             str_starts_with($do, 'media_') => 'media',
             default => 'owner',
@@ -811,6 +813,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('WhatsApp link emailed to ' . $m['email'] . '.');
             } else flash('Save the WhatsApp group link first, and make sure the member is active.', 'err');
             go('tab=members');
+        case 'ft_save':
+            $kind = ($_POST['kind'] ?? '') === 'tool' ? 'tool' : 'prompt';
+            $fid = preg_replace('/[^a-f0-9]/', '', (string)($_POST['fid'] ?? ''));
+            $title = qa_text($_POST['title'] ?? '', 120);
+            $text = trim(str_replace("\r\n", "\n", (string)($_POST['text'] ?? '')));
+            $text = mb_substr(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $text) ?? '', 0, 8000);
+            $url = qa_text($_POST['url'] ?? '', 500);
+            if ($url !== '' && !preg_match('#^(https?://|/)#i', $url)) {
+                if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $url) && !preg_match('#^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(/|$)#i', $url)) $url = 'bad';   // javascript:, data: …: not allowed
+                else $url = 'https://' . ltrim($url, '/');
+            }
+            if ($url !== '' && !preg_match('#^(https?://[^\s"<>]+|/[^\s"<>]*)$#i', $url)) { flash('That link doesn\'t look right. Use a full address like https://example.com', 'err'); go('tab=freetools&item=' . ($fid ?: 'new&kind=' . $kind)); }
+            if (mb_strlen($title) < 2 || ($kind === 'prompt' && mb_strlen($text) < 5) || ($kind === 'tool' && $url === '')) {
+                flash($kind === 'prompt' ? 'Please write a title and the prompt.' : 'Please write the tool name and its link.', 'err');
+                go('tab=freetools&item=' . ($fid ?: 'new&kind=' . $kind));
+            }
+            $row = ['kind' => $kind, 'title' => $title, 'category' => qa_text($_POST['category'] ?? '', 40), 'text' => $text, 'url' => $kind === 'tool' ? $url : '', 'live' => !empty($_POST['live']), 'updatedAt' => qa_now()];
+            qa_update('free-tools', function (array $d) use ($row, $fid) {
+                $list = array_values(array_filter((array)($d['items'] ?? []), 'is_array'));
+                $found = false;
+                foreach ($list as $i => $x) if ($fid !== '' && ($x['id'] ?? '') === $fid) { $list[$i] = $row + $x; $found = true; }
+                if (!$found) array_unshift($list, $row + ['id' => qa_id(), 'createdAt' => qa_now()]);
+                $d['items'] = $list;
+                return $d;
+            });
+            flash(($row['kind'] === 'prompt' ? 'Prompt' : 'Tool') . ' saved.' . ($row['live'] ? ' It is on the Free tools page now.' : ' It is hidden from the website.')); go('tab=freetools');
+        case 'ft_toggle':
+        case 'ft_delete':
+            $fid = preg_replace('/[^a-f0-9]/', '', (string)($_POST['fid'] ?? ''));
+            qa_update('free-tools', function (array $d) use ($fid, $do) {
+                $list = array_values(array_filter((array)($d['items'] ?? []), 'is_array'));
+                if ($do === 'ft_delete') $list = array_values(array_filter($list, fn($x) => ($x['id'] ?? '') !== $fid));
+                else foreach ($list as $i => $x) if (($x['id'] ?? '') === $fid) $list[$i]['live'] = empty($x['live']);
+                $d['items'] = $list;
+                return $d;
+            });
+            flash($do === 'ft_delete' ? 'Deleted.' : 'Updated.'); go('tab=freetools');
         case 'assistant_settings':
             qa_update('assistant', function (array $a) {
                 $a['enabled'] = !empty($_POST['enabled']);
@@ -1231,7 +1270,7 @@ $assistLog = qa_read('assistant-log');
 $members = qa_read('members');
 $count['members'] = count(array_filter($members, fn($m) => ($m['status'] ?? '') === 'active' && empty($m['joinedGroup'])));
 $count['assistant'] = count(array_filter($assistLog, fn($r) => ($r['hit'] ?? '') === '' && ($r['kind'] ?? '') === 'typed' && empty($r['handled']) && strtotime($r['at']) > time() - 30 * 86400));
-$nav = ['dashboard' => ['Dashboard', 'home'], 'orders' => ['Bookings & orders', 'cart'], 'enquiries' => ['Enquiries', 'mail'], 'reviews' => ['Reviews', 'star'], 'prices' => ['Prices', 'tag'], 'members' => ['Members', 'users'], 'live' => ['Live room', 'video'], 'screen' => ['Live screen', 'screen'], 'assistant' => ['Assistant', 'bot'], 'blog' => ['Blog', 'pen'], 'media' => ['Media library', 'image'], 'seo' => ['SEO', 'search'], 'settings' => ['Settings', 'cog']];
+$nav = ['dashboard' => ['Dashboard', 'home'], 'orders' => ['Bookings & orders', 'cart'], 'enquiries' => ['Enquiries', 'mail'], 'reviews' => ['Reviews', 'star'], 'prices' => ['Prices', 'tag'], 'members' => ['Members', 'users'], 'live' => ['Live room', 'video'], 'screen' => ['Live screen', 'screen'], 'assistant' => ['Assistant', 'bot'], 'blog' => ['Blog', 'pen'], 'freetools' => ['Free tools', 'gift'], 'media' => ['Media library', 'image'], 'seo' => ['SEO', 'search'], 'settings' => ['Settings', 'cog']];
 if (is_owner()) { $nav = array_slice($nav, 0, -1, true) + ['payments' => ['Payments', 'money']] + array_slice($nav, -1, null, true); $nav['team'] = ['Team access', 'key']; }
 else { unset($nav['settings']); $nav['account'] = ['My account', 'key']; }
 $nav = array_filter($nav, fn($k) => can($k) || (in_array($k, ['team', 'payments'], true) && is_owner()), ARRAY_FILTER_USE_KEY);
@@ -2235,6 +2274,50 @@ if ($tab === 'live') {
 // ===========================================================================
 // ASSISTANT (chat box on the website)
 // ===========================================================================
+if ($tab === 'freetools') {
+    require_once QA_ROOT . '/api/_freetools.php';
+    $fts = ft_items();
+    if (isset($_GET['item'])) {
+        $fid = preg_replace('/[^a-f0-9]/', '', (string)$_GET['item']);
+        $x = ['id' => '', 'kind' => ($_GET['kind'] ?? '') === 'tool' ? 'tool' : 'prompt', 'title' => '', 'category' => '', 'text' => '', 'url' => '', 'live' => true];
+        foreach ($fts as $y) if ($fid !== '' && $y['id'] === $fid) $x = $y;
+        $isTool = $x['kind'] === 'tool';
+        $cats = array_values(array_unique(array_filter(array_column($fts, 'category'))));
+        echo '<a class="back" href="/admin/?tab=freetools">' . icon('back') . 'Free tools</a>';
+        echo '<header class="head"><div><h1>' . ($x['id'] ? 'Edit ' : 'Add a ') . ($isTool ? 'free tool' : 'free prompt') . '</h1><p class="muted">Shown on <a href="/free-tools" target="_blank" rel="noopener">qalbeabbas.com/free-tools</a> as soon as you save.</p></div></header>';
+        echo '<form method="post" class="card stack narrow">' . csrf_field() . '<input type="hidden" name="do" value="ft_save"><input type="hidden" name="fid" value="' . h($x['id']) . '">'
+           . '<label>Type<select name="kind" onchange="this.form.querySelector(\'[data-ft-url]\').hidden=this.value!==\'tool\';this.form.querySelector(\'[data-ft-tl]\').textContent=this.value===\'tool\'?\'What the tool does (optional)\':\'The prompt\'">'
+           . '<option value="prompt"' . (!$isTool ? ' selected' : '') . '>Free prompt</option><option value="tool"' . ($isTool ? ' selected' : '') . '>Free tool</option></select></label>'
+           . '<label>Title<input name="title" value="' . h($x['title']) . '" maxlength="120" required placeholder="' . ($isTool ? 'e.g. Canva' : 'e.g. Write an Amazon product description') . '"></label>'
+           . '<label>Category <small>optional, e.g. Amazon, Marketing, Trading</small><input name="category" value="' . h($x['category']) . '" maxlength="40" list="ft-cats"><datalist id="ft-cats">' . implode('', array_map(fn($c) => '<option value="' . h($c) . '">', $cats)) . '</datalist></label>'
+           . '<label><span data-ft-tl>' . ($isTool ? 'What the tool does (optional)' : 'The prompt') . '</span><textarea name="text" rows="10" maxlength="8000" placeholder="Write it exactly as visitors should see and copy it. Use [brackets] for the parts people fill in.">' . h($x['text']) . '</textarea></label>'
+           . '<label data-ft-url' . ($isTool ? '' : ' hidden') . '>Link to the tool<input name="url" value="' . h($x['url']) . '" maxlength="500" placeholder="https://…"></label>'
+           . '<label class="check"><input type="checkbox" name="live" value="1"' . ($x['live'] ? ' checked' : '') . '> Show on the website</label>'
+           . '<button class="btn btn--primary">Save</button></form>';
+        if ($x['id']) echo '<form method="post" class="narrow" style="margin-top:12px" onsubmit="return confirm(\'Delete this?\')">' . csrf_field() . '<input type="hidden" name="do" value="ft_delete"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="linkbtn linkbtn--danger">Delete</button></form>';
+    } else {
+        $np = count(array_filter($fts, fn($x) => $x['kind'] === 'prompt')); $nt = count($fts) - $np;
+        echo '<header class="head"><div><h1>Free tools</h1><p class="muted">Free AI prompts and free tools for the <a href="/free-tools" target="_blank" rel="noopener">Free tools page</a>. Newest first.</p></div>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/free-tools" target="_blank" rel="noopener">' . icon('ext') . ' View the page</a><a class="btn btn--primary" href="/admin/?tab=freetools&item=new&kind=prompt">+ Add a prompt</a><a class="btn btn--primary" href="/admin/?tab=freetools&item=new&kind=tool">+ Add a tool</a></div></header>';
+        echo '<div class="stats"><div class="stat"><span class="stat__ic stat__ic--blue">' . icon('chat') . '</span><span><b>' . $np . '</b>Free prompts</span></div><div class="stat"><span class="stat__ic stat__ic--teal">' . icon('gift') . '</span><span><b>' . $nt . '</b>Free tools</span></div></div>';
+        foreach (['prompt' => 'Free prompts', 'tool' => 'Free tools'] as $k => $label) {
+            $rows = array_values(array_filter($fts, fn($x) => $x['kind'] === $k));
+            echo '<section class="card" style="margin-top:20px"><div class="card__head"><h2>' . $label . ' (' . count($rows) . ')</h2></div>';
+            if (!$rows) echo empty_state($k === 'prompt' ? 'No prompts yet. Add your first one with “+ Add a prompt”.' : 'No tools yet. Add your first one with “+ Add a tool”.');
+            else {
+                echo '<ul class="list">';
+                foreach ($rows as $x) {
+                    echo '<li style="display:flex;gap:10px;align-items:center;padding:10px 0"><span class="grow"><b>' . h($x['title']) . '</b><small>' . ($x['category'] !== '' ? h($x['category']) . ' · ' : '') . ($x['live'] ? 'On the website' : '<b>Hidden</b>') . ($x['updatedAt'] ? ' · ' . ago($x['updatedAt']) : '') . '</small></span>'
+                       . '<a class="btn btn--ghost btn--sm" href="/admin/?tab=freetools&item=' . h($x['id']) . '">Edit</a>'
+                       . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="ft_toggle"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="linkbtn">' . ($x['live'] ? 'Hide' : 'Show') . '</button></form></li>';
+                }
+                echo '</ul>';
+            }
+            echo '</section>';
+        }
+    }
+}
+
 if ($tab === 'assistant') {
     $as = qa_assistant();
     $since = time() - 30 * 86400;

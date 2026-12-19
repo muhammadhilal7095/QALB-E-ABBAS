@@ -172,6 +172,7 @@
       "</ul>" +
       '<div class="topbar__links">' +
         (uni ? '<a class="topbar__uni" href="' + esc(resolveLink(uni.link)) + '">' + (uni.highlight.logo ? '<span class="topbar__uni-logo">' + featIcon(uni.highlight) + "</span>" : icon("graduation")) + "<span><b>" + esc(uni.label) + "</b>: " + esc(uni.highlight.promo || uni.highlight.sub) + "</span>" + icon("arrow-right", "topbar__go") + "</a>" : "") +
+        '<a class="topbar__link" href="/free-tools">' + icon("lightbulb") + "Free tools</a>" +
         '<a class="topbar__link" href="' + esc(assessmentLink()) + '">' + icon("check-circle") + "Free assessment</a>" +
       "</div>" +
     "</div></div>";
@@ -236,7 +237,7 @@
 
   function renderHeader(mount) {
     var file = currentFile();
-    var items = CFG.nav.map(function (item) {
+    var items = CFG.nav.filter(function (item) { return !item.drawer; }).map(function (item) {
       if (item.mega) {
         var active = item.match.indexOf(file) !== -1;
         return '<li class="nav__item nav__item--mega">' +

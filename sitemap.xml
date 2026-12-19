@@ -310,7 +310,7 @@
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/services/sv-office-meeting.webp</image:loc></image:image>
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/services/sv-dashboard.webp</image:loc></image:image>
   </url>
-  <url><loc>https://www.qalbeabbas.com/stock-exchange</loc><lastmod>2026-12-13</lastmod><priority>0.8</priority>
+  <url><loc>https://www.qalbeabbas.com/stock-exchange</loc><lastmod>2026-12-19</lastmod><priority>0.8</priority>
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/services/sv-tablet-charts.webp</image:loc></image:image>
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/services/sv-nyc-bridge.webp</image:loc></image:image>
   </url>
@@ -506,6 +506,7 @@
   </url>
   <url><loc>https://www.qalbeabbas.com/candlestick-patterns</loc><lastmod>2026-12-13</lastmod><priority>0.6</priority></url>
   <url><loc>https://www.qalbeabbas.com/contact</loc><lastmod>2026-12-13</lastmod><priority>0.6</priority></url>
+  <url><loc>https://www.qalbeabbas.com/free-tools</loc><lastmod>2026-12-19</lastmod><priority>0.6</priority></url>
   <url><loc>https://www.qalbeabbas.com/stock-exchange-join</loc><lastmod>2026-12-04</lastmod><priority>0.6</priority></url>
   <url><loc>https://www.qalbeabbas.com/team</loc><lastmod>2026-12-13</lastmod><priority>0.6</priority>
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/team/qalb-e-abbas.webp</image:loc></image:image>
@@ -520,5 +521,5 @@
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/team/raisat-ali-warraich.webp</image:loc></image:image>
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/services/sv-office-meeting.webp</image:loc></image:image>
   </url>
-  <url><loc>https://www.qalbeabbas.com/live</loc><lastmod>2026-12-13</lastmod><priority>0.5</priority></url>
+  <url><loc>https://www.qalbeabbas.com/live</loc><lastmod>2026-12-19</lastmod><priority>0.5</priority></url>
 </urlset>

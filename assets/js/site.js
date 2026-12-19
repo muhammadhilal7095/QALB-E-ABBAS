@@ -893,7 +893,7 @@
         window.gtag("js", new Date());
         window.gtag("config", id, { anonymize_ip: true });
       }
-      if (gtm) {   // Google Tag Manager, also only after the visitor accepts
+      if (gtm && !window.__qaGtm) {   // Google Tag Manager (pages already load it in <head> with Consent Mode)
         if (!window.gtag) { window.gtag = function () { window.dataLayer.push(arguments); }; window.gtag("js", new Date()); }
         window.dataLayer.push({ "gtm.start": new Date().getTime(), event: "gtm.js" });
         var g = document.createElement("script"); g.async = true;
@@ -911,8 +911,10 @@
         '<button type="button" class="btn btn--primary btn--sm" data-c="yes">Accept analytics</button></div>';
       el.addEventListener("click", function (e) {
         var b = e.target.closest("[data-c]"); if (!b) return;
-        set(b.getAttribute("data-c") === "yes" ? "granted" : "denied");
-        if (get() === "granted") load();
+        var v = b.getAttribute("data-c") === "yes" ? "granted" : "denied";
+        set(v);
+        if (window.__qaGtm && window.gtag) window.gtag("consent", "update", { analytics_storage: v });
+        if (v === "granted") load();
         el.remove();
       });
       document.body.appendChild(el);

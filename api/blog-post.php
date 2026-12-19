@@ -91,7 +91,7 @@ header('Cache-Control: public, max-age=300');
 if ($preview) header('X-Robots-Tag: noindex');
 ?><!doctype html>
 <html lang="en">
-<head><?= $head ?></head>
+<head><?= $head ?><?php try { require_once __DIR__ . '/_seo.php'; echo seo_global_tags(); } catch (Throwable $x) { /* optional */ } ?></head>
 <body>
   <a class="skip-link" href="/blog/<?= $e($post['slug']) ?>#main">Skip to main content</a>
   <div id="header-mount" class="header-placeholder"></div>

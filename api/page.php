@@ -5,6 +5,12 @@
 declare(strict_types=1);
 
 $slug = (string)($_GET['p'] ?? 'index');
+// A redirect saved in Admin → SEO → Redirects also works for pages that still exist.
+try {
+    require_once __DIR__ . '/_seo.php';
+    $r = seo_find_redirect($slug === 'index' ? '/' : '/' . $slug);
+    if ($r) seo_do_redirect($r);
+} catch (Throwable $e) { /* serve the page */ }
 if (!preg_match('/^[a-z0-9-]+$/', $slug)) $slug = '404';
 $file = dirname(__DIR__) . '/' . $slug . '.html';
 if (!is_file($file)) { http_response_code(404); $file = dirname(__DIR__) . '/404.html'; $slug = '404'; }
@@ -27,6 +33,7 @@ try {
     require_once __DIR__ . '/_seo.php';
     $o = seo_overrides()[$slug] ?? [];
     if ($o) $html = seo_apply($html, $o);
+    $html = seo_global_head($html);   // verification tags + analytics IDs from Admin → SEO → General
 } catch (Throwable $e) {
     // Serve the page unchanged.
 }

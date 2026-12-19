@@ -1049,9 +1049,98 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'ogTitle' => qa_text($_POST['ogTitle'] ?? '', 120), 'ogDescription' => qa_text($_POST['ogDescription'] ?? '', 320),
                 'ogImage' => $img, 'ogImageAlt' => qa_text($_POST['ogImageAlt'] ?? '', 200),
                 'keyword' => qa_text($_POST['keyword'] ?? '', 80), 'noindex' => !empty($_POST['noindex']), 'updatedAt' => qa_now(),
+                'keywords2' => qa_text($_POST['keywords2'] ?? '', 300), 'nofollow' => !empty($_POST['nofollow']),
+                'twitterCard' => ($_POST['twitterCard'] ?? '') === 'summary' ? 'summary' : 'summary_large_image',
             ];
+            $canon = qa_text($_POST['canonical'] ?? '', 300);
+            if ($canon !== '' && !preg_match('#^https://[^\s"<>]+$#', $canon)) { flash('The canonical link must be a full address starting with https://', 'err'); go('tab=seo&page=' . $slug); }
+            $row['canonical'] = $canon;
+            // Extra structured data: must be valid JSON-LD (an object or a list with @context and @type).
+            $schema = trim((string)($_POST['schema'] ?? ''));
+            if ($schema !== '') {
+                $j = json_decode($schema, true);
+                $items = is_array($j) && array_is_list($j) ? $j : [$j];
+                $ok = is_array($j) && strlen($schema) <= 20000;
+                foreach ($items as $it) if (!is_array($it) || (empty($it['@type']) && empty($it['@graph']))) $ok = false;
+                if (!$ok) { flash('The extra schema is not valid JSON-LD. Paste a JSON object with "@context": "https://schema.org" and an "@type" (at most 20,000 characters).', 'err'); go('tab=seo&page=' . $slug); }
+                $schema = json_encode($j, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+            $row['schema'] = $schema;
             qa_update('seo-pages', function (array $all) use ($slug, $row) { $all[$slug] = $row; return $all; });
             flash('Saved. The live page uses the new SEO straight away.'); go('tab=seo&page=' . $slug);
+
+        // --- SEO: site-wide settings, robots, redirects, 404 log, Google numbers ---
+        case 'seo_general_save':
+            $ga4 = strtoupper(trim((string)($_POST['ga4'] ?? ''))); $gtm = strtoupper(trim((string)($_POST['gtm'] ?? '')));
+            if ($ga4 !== '' && !preg_match('/^G-[A-Z0-9]{4,20}$/', $ga4)) { flash('The Google Analytics ID looks like G-ABC123XYZ.', 'err'); go('tab=seo&view=general'); }
+            if ($gtm !== '' && !preg_match('/^GTM-[A-Z0-9]{4,12}$/', $gtm)) { flash('The Google Tag Manager ID looks like GTM-ABC1234.', 'err'); go('tab=seo&view=general'); }
+            // Verification: accept the code or the whole <meta ...> tag Google/Bing show.
+            $code = function (string $v): string { $v = trim($v); if (preg_match('/content="([^"]+)"/', $v, $m)) $v = $m[1]; return $v; };
+            $gv = $code((string)($_POST['googleVerify'] ?? '')); $bv = $code((string)($_POST['bingVerify'] ?? ''));
+            foreach ([$gv, $bv] as $v) if ($v !== '' && !preg_match('/^[A-Za-z0-9_\-]{8,120}$/', $v)) { flash('A verification code can only contain letters, numbers, - and _. Paste the code (or the whole meta tag) from Google or Bing.', 'err'); go('tab=seo&view=general'); }
+            qa_update('seo-settings', function (array $st) use ($ga4, $gtm, $gv, $bv) { $st['ga4'] = $ga4; $st['gtm'] = $gtm; $st['googleVerify'] = $gv; $st['bingVerify'] = $bv; return $st; });
+            flash('Saved. Every page uses these straight away.'); go('tab=seo&view=general');
+
+        case 'seo_robots_save':
+            $lines = preg_split('/\R/', trim((string)($_POST['robotsExtra'] ?? '')));
+            $clean = [];
+            foreach ($lines as $i => $ln) {
+                $ln = trim($ln);
+                if ($ln === '' || $ln[0] === '#') { $clean[] = $ln; continue; }
+                if (!preg_match('/^(User-agent|Allow|Disallow|Crawl-delay|Sitemap|Content-Signal)\s*:\s*\S.{0,300}$/i', $ln)) { flash('Line ' . ($i + 1) . ' is not a robots.txt rule (use User-agent:, Allow:, Disallow:, Crawl-delay:, Sitemap: or Content-Signal:).', 'err'); go('tab=seo&view=robots'); }
+                $clean[] = $ln;
+            }
+            $txt = implode("\n", $clean);
+            if (strlen($txt) > 5000) { flash('Keep the extra rules under 5,000 characters.', 'err'); go('tab=seo&view=robots'); }
+            qa_update('seo-settings', function (array $st) use ($txt) { $st['robotsExtra'] = $txt; return $st; });
+            flash('Saved. /robots.txt shows the new rules straight away.'); go('tab=seo&view=robots');
+
+        case 'seo_redirect_add':
+                        $from = trim((string)($_POST['from'] ?? '')); $to = trim((string)($_POST['to'] ?? ''));
+            if (preg_match('#^https?://(www\.)?qalbeabbas\.com(/.*)?$#i', $from, $m)) $from = $m[2] ?? '/';
+            if ($from === '' || $from[0] !== '/' || strlen($from) > 300 || str_contains($from, '..')) { flash('The old address must start with / (for example /old-service).', 'err'); go('tab=seo&view=redirects'); }
+            if (!preg_match('#^(/[^\s"<>]*|https://[^\s"<>]+)$#', $to) || strlen($to) > 500) { flash('The new address must start with / or https://', 'err'); go('tab=seo&view=redirects'); }
+            $from = seo_norm_path($from);
+            if (preg_match('#^/(admin|api)(/|$)#', $from)) { flash('Admin and API addresses cannot be redirected.', 'err'); go('tab=seo&view=redirects'); }
+            if ($from === seo_norm_path($to) && $to[0] === '/') { flash('The old and new address are the same.', 'err'); go('tab=seo&view=redirects'); }
+            foreach (seo_redirects() as $r) if ($to[0] === '/' && $r['from'] === seo_norm_path($to) && $r['to'] !== '' && seo_norm_path($r['to']) === $from) { flash('That would make a loop with an existing redirect.', 'err'); go('tab=seo&view=redirects'); }
+            $type = (int)($_POST['type'] ?? 301) === 302 ? 302 : 301;
+            qa_update('seo-redirects', function (array $all) use ($from, $to, $type) {
+                $all = array_values(array_filter($all, fn($r) => $r['from'] !== $from));
+                $all[] = ['from' => $from, 'to' => $to, 'type' => $type, 'hits' => 0, 'createdAt' => qa_now()];
+                return $all;
+            });
+            qa_update('seo-404', function (array $all) use ($from) { unset($all[$from]); return $all; });
+            flash("Redirect saved: $from → $to ($type)."); go('tab=seo&view=redirects');
+
+        case 'seo_redirect_delete':
+            $from = (string)($_POST['from'] ?? '');
+            qa_update('seo-redirects', fn(array $all) => array_values(array_filter($all, fn($r) => $r['from'] !== $from)));
+            flash('Redirect removed.'); go('tab=seo&view=redirects');
+
+        case 'seo_404_delete':
+            $path = (string)($_POST['path'] ?? '');
+            qa_update('seo-404', function (array $all) use ($path) { if ($path === '*') return []; unset($all[$path]); return $all; });
+            flash($path === '*' ? '404 log cleared.' : 'Removed from the 404 log.'); go('tab=seo&view=404');
+
+        case 'seo_google_save':
+            if (!is_owner()) { flash('Only the owner can change the Google connection.', 'err'); go('tab=seo&view=analytics'); }
+            require_once QA_ROOT . '/api/_google.php';
+            if (!empty($_POST['remove'])) { qa_update('seo-google', fn() => []); qa_update('seo-analytics', fn() => []); flash('Google connection removed.'); go('tab=seo&view=analytics'); }
+            $key = trim((string)($_POST['key'] ?? ''));
+            if ($key !== '') { $k = g_parse_key($key); if (is_string($k)) { flash($k, 'err'); go('tab=seo&view=analytics'); } }
+            $site = trim((string)($_POST['site'] ?? ''));
+            if ($site !== '' && !preg_match('#^(sc-domain:[a-z0-9.-]+|https://[^\s"<>]+/)$#i', $site)) { flash('The Search Console property is either sc-domain:qalbeabbas.com or https://www.qalbeabbas.com/ (with the / at the end).', 'err'); go('tab=seo&view=analytics'); }
+            $prop = preg_replace('/\D/', '', (string)($_POST['ga4Property'] ?? ''));
+            qa_update('seo-google', function (array $g) use ($key, $site, $prop) { if ($key !== '') $g['key'] = $key; $g['site'] = $site; $g['ga4Property'] = $prop; return $g; });
+            qa_update('seo-analytics', fn() => []);
+            flash('Saved. Press "Refresh from Google" to load the numbers.'); go('tab=seo&view=analytics');
+
+        case 'seo_google_refresh':
+            require_once QA_ROOT . '/api/_google.php';
+            $res = g_analytics(true);
+            flash(!empty($res['gscError']) || !empty($res['ga4Error']) ? 'Google returned an error. See the message below.' : 'Numbers loaded from Google.', !empty($res['gscError']) || !empty($res['ga4Error']) ? 'err' : 'ok');
+            go('tab=seo&view=analytics');
 
         case 'seo_page_reset':
             $slug = preg_replace('/[^a-z0-9-]/', '', (string)($_POST['page'] ?? ''));
@@ -1155,7 +1244,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=18"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=19"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2492,7 +2581,13 @@ if ($tab === 'seo' && isset($_GET['page'])) {
         echo '<input name="ogImage" value="' . h($o['ogImage'] ?? '') . '" maxlength="500" placeholder="' . h($def['ogImage']) . '"></label>'
            . ($e['ogImage'] ? '<img class="seo-share" src="' . h($e['ogImage']) . '" alt="">' : '')
            . '<label>Share image description (alt text)<input name="ogImageAlt" value="' . h($o['ogImageAlt'] ?? '') . '" maxlength="200" placeholder="' . h($def['ogImageAlt']) . '"></label>'
+           . '<label>Share card on X <small>Large image or small square</small><select name="twitterCard"><option value="summary_large_image"' . ($e['twitterCard'] !== 'summary' ? ' selected' : '') . '>Large image</option><option value="summary"' . ($e['twitterCard'] === 'summary' ? ' selected' : '') . '>Small image</option></select></label>'
+           . '<h2 style="margin-top:8px">Advanced</h2>'
+           . '<label>Secondary keywords <small>Other phrases this page covers, separated by commas. Kept as a note for planning; not shown on the page.</small><input name="keywords2" value="' . h($e['keywords2']) . '" maxlength="300" placeholder="e.g. FBA account management, Amazon PPC UK"></label>'
+           . '<label>Canonical URL <small>Leave as is unless this content lives at another address.</small><input name="canonical" value="' . h($o['canonical'] ?? '') . '" maxlength="300" placeholder="' . h($def['canonical'] ?: $url) . '" spellcheck="false"></label>'
            . '<label class="check"><input type="checkbox" name="noindex" value="1"' . ($e['noindex'] ? ' checked' : '') . '> Hide this page from Google (noindex) and remove it from the sitemap</label>'
+           . '<label class="check"><input type="checkbox" name="nofollow" value="1"' . ($e['nofollow'] ? ' checked' : '') . '> Ask search engines not to follow the links on this page (nofollow)</label>'
+           . '<label>Extra schema (JSON-LD) <small>Already on this page: ' . h(implode(', ', seo_schema_types($html)) ?: 'none') . '. Paste extra structured data only if needed, e.g. a VideoObject.</small><textarea name="schema" rows="5" spellcheck="false" class="mono" placeholder="{&quot;@context&quot;: &quot;https://schema.org&quot;, &quot;@type&quot;: &quot;…&quot;}">' . h($e['schema'] !== '' ? json_encode(json_decode($e['schema'], true), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : '') . '</textarea></label>'
            . '<div class="btn-row"><button class="btn btn--primary">Save SEO</button><a class="btn btn--ghost" href="' . h($url) . '" target="_blank" rel="noopener">View page</a></div></form>';
         echo '<section class="card"><div class="card__head"><h2>Page check</h2>' . score_badge($score) . '</div><ul class="checks">';
         foreach ($checks as [$label, $ok, $detail]) echo '<li class="' . ($ok ? 'is-ok' : 'is-no') . '"><b>' . h($label) . '</b>' . ($detail !== '' ? ' — <small class="muted">' . h($detail) . '</small>' : '') . '</li>';
@@ -2505,54 +2600,199 @@ if ($tab === 'seo' && isset($_GET['page'])) {
     }
 } elseif ($tab === 'seo') {
     $posts = array_filter(blog_posts(), 'blog_is_live');
-    echo '<header class="head"><div><h1>SEO</h1><p class="muted">Page titles &amp; descriptions, Google &amp; Bing setup, sitemaps and the SEO health of your blog.</p></div></header>';
-    $ov = seo_overrides();
-    echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Page SEO</h2><small class="muted">Click a page to edit its Google title, description, share image and visibility</small></div><div class="table"><table><thead><tr><th>Page</th><th>SEO title</th><th>Score</th><th>Status</th></tr></thead><tbody>';
-    foreach (seo_pages() as $slug => $file) {
-        $html = (string)@file_get_contents($file);
-        $o = $ov[$slug] ?? [];
-        $e = seo_effective(seo_defaults($html), $o);
-        $sc = seo_score(seo_checks($html, $e));
-        $st = $e['noindex'] ? '<span class="badge badge--grey">Hidden</span>' : ($o ? '<span class="badge badge--blue">Edited</span>' : '<span class="badge badge--grey">Original</span>');
-        echo '<tr onclick="location=\'/admin/?tab=seo&page=' . h($slug) . '\'"><td><a href="/admin/?tab=seo&page=' . h($slug) . '">' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</a></td><td><small style="color:var(--ink)">' . h(mb_strimwidth($e['title'], 0, 70, '…')) . '</small></td><td>' . score_badge($sc) . '</td><td>' . $st . '</td></tr>';
-    }
-    echo '</tbody></table></div></section>';
-    echo '<div class="grid2">';
-    echo '<section class="card stack"><h2>1. Connect Google Search Console</h2><ol class="steps"><li>Open <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a> → Add property → <b>URL prefix</b> → <code>' . h(QA_SITE) . '</code>.</li>'
-       . '<li>Choose <b>HTML file</b> verification and download the file (e.g. <code>google1a2b3c.html</code>).</li><li>Open the file, copy its text, and add it below. Then press <b>Verify</b> in Google.</li>'
-       . '<li>In Search Console → <b>Sitemaps</b>, submit <code>sitemap.xml</code> and <code>sitemap-blog.xml</code>.</li></ol>'
-       . '<p class="muted">Bing: <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a> can import everything from Google Search Console in one click.</p></section>';
-    $files = (array)($settings['verifyFiles'] ?? []);
-    echo '<section class="card stack"><h2>2. Verification files</h2>';
-    if ($files) {
-        echo '<ul class="list">';
-        foreach ($files as $name => $body) echo '<li style="display:flex;align-items:center;gap:10px;padding:8px 0"><span class="grow"><a href="/' . h($name) . '" target="_blank" rel="noopener">/' . h($name) . '</a></span><form method="post">' . csrf_field() . '<input type="hidden" name="do" value="seo_verify_delete"><input type="hidden" name="file" value="' . h($name) . '"><button class="linkbtn linkbtn--danger">Remove</button></form></li>';
-        echo '</ul>';
-    }
-    echo '<form method="post" class="stack">' . csrf_field() . '<input type="hidden" name="do" value="seo_verify_add"><label>File name<input name="file" placeholder="google1a2b3c4d5e6f.html" required></label><label>File contents<textarea name="body" rows="3" placeholder="google-site-verification: google1a2b3c4d5e6f.html" required></textarea></label><button class="btn btn--primary">Add verification file</button></form></section>';
-    echo '</div>';
-    echo '<section class="card"><div class="card__head"><h2>Sitemaps &amp; tools</h2></div><div class="tools">'
-       . '<a href="/sitemap.xml" target="_blank" rel="noopener"><b>sitemap.xml</b><small>All website pages</small></a>'
-       . '<a href="/sitemap-blog.xml" target="_blank" rel="noopener"><b>sitemap-blog.xml</b><small>' . count($posts) . ' published post' . (count($posts) === 1 ? '' : 's') . '</small></a>'
-       . '<a href="/robots.txt" target="_blank" rel="noopener"><b>robots.txt</b><small>Tells search engines what to crawl</small></a>'
-       . '<a href="https://pagespeed.web.dev/analysis?url=' . rawurlencode(QA_SITE . '/') . '" target="_blank" rel="noopener"><b>PageSpeed Insights</b><small>Speed &amp; Core Web Vitals</small></a>'
-       . '<a href="https://search.google.com/test/rich-results?url=' . rawurlencode(QA_SITE . '/') . '" target="_blank" rel="noopener"><b>Rich Results Test</b><small>Check structured data</small></a>'
-       . '<a href="https://search.google.com/search-console" target="_blank" rel="noopener"><b>Search Console</b><small>Clicks, rankings &amp; errors</small></a>'
-       . '</div></section>';
-    echo '<section class="card"><div class="card__head"><h2>Blog SEO health</h2><a href="/admin/?tab=blog&new=1">+ New post</a></div>';
-    $all = blog_posts();
-    if (!$all) echo empty_state('No blog posts yet.');
-    else {
-        echo '<div class="table"><table><thead><tr><th>Post</th><th>Score</th><th>To improve</th></tr></thead><tbody>';
-        foreach ($all as $p) {
-            $chk = blog_seo_checks($p);
-            $todo = array_slice(array_values(array_filter($chk['checks'], fn($c) => !$c['ok'])), 0, 3);
-            echo '<tr onclick="location=\'/admin/?tab=blog&id=' . h($p['id']) . '\'"><td><a href="/admin/?tab=blog&id=' . h($p['id']) . '">' . h($p['title']) . '</a><small>' . post_badge($p) . '</small></td><td>' . score_badge($chk['score']) . '</td><td><small>' . ($todo ? implode('<br>', array_map(fn($c) => '• ' . h($c['text']), $todo)) : 'Looks great ✓') . '</small></td></tr>';
+    $view = preg_replace('/[^a-z0-9]/', '', (string)($_GET['view'] ?? 'pages')) ?: 'pages';
+    $views = ['pages' => 'Pages', 'general' => 'General', 'redirects' => 'Redirects', '404' => '404 errors', 'robots' => 'Robots & sitemap', 'audit' => 'Audit', 'analytics' => 'Analytics'];
+    if (!isset($views[$view])) $view = 'pages';
+    $g = seo_global();
+    $log404 = qa_read('seo-404');
+    $views['404'] .= $log404 ? ' (' . count($log404) . ')' : '';
+    echo '<header class="head"><div><h1>SEO</h1><p class="muted">Page SEO, site-wide tags, redirects, 404 errors, robots.txt, an audit and real Google numbers.</p></div></header>';
+    echo '<div class="toolbar"><div class="chips">';
+    foreach ($views as $k => $label) echo '<a class="chip' . ($k === $view ? ' is-on' : '') . '" href="/admin/?tab=seo' . ($k === 'pages' ? '' : '&view=' . $k) . '">' . h($label) . '</a>';
+    echo '</div></div>';
+
+    if ($view === 'pages') {
+        $ov = seo_overrides();
+        echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Page SEO</h2><small class="muted">Click a page to edit its title, description, keywords, canonical, share image, schema and visibility</small></div><div class="table"><table><thead><tr><th>Page</th><th>SEO title</th><th>Score</th><th>Status</th></tr></thead><tbody>';
+        foreach (seo_pages() as $slug => $file) {
+            $html = (string)@file_get_contents($file);
+            $o = $ov[$slug] ?? [];
+            $e = seo_effective(seo_defaults($html), $o);
+            $sc = seo_score(seo_checks($html, $e));
+            $st = $e['noindex'] ? '<span class="badge badge--grey">Hidden</span>' : ($o ? '<span class="badge badge--blue">Edited</span>' : '<span class="badge badge--grey">Original</span>');
+            echo '<tr onclick="location=\'/admin/?tab=seo&page=' . h($slug) . '\'"><td><a href="/admin/?tab=seo&page=' . h($slug) . '">' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</a></td><td><small style="color:var(--ink)">' . h(mb_strimwidth($e['title'], 0, 70, '…')) . '</small></td><td>' . score_badge($sc) . '</td><td>' . $st . '</td></tr>';
         }
-        echo '</tbody></table></div>';
+        echo '</tbody></table></div></section>';
+        echo '<p class="muted"><small>Page addresses (slugs) come from the page files and cannot be renamed here. If a page moves, add a 301 in <a href="/admin/?tab=seo&view=redirects">Redirects</a> so Google and old links follow it.</small></p>';
+        echo '<section class="card"><div class="card__head"><h2>Blog SEO health</h2><a href="/admin/?tab=blog&new=1">+ New post</a></div>';
+        $all = blog_posts();
+        if (!$all) echo empty_state('No blog posts yet.');
+        else {
+            echo '<div class="table"><table><thead><tr><th>Post</th><th>Score</th><th>To improve</th></tr></thead><tbody>';
+            foreach ($all as $p) {
+                $chk = blog_seo_checks($p);
+                $todo = array_slice(array_values(array_filter($chk['checks'], fn($c) => !$c['ok'])), 0, 3);
+                echo '<tr onclick="location=\'/admin/?tab=blog&id=' . h($p['id']) . '\'"><td><a href="/admin/?tab=blog&id=' . h($p['id']) . '">' . h($p['title']) . '</a><small>' . post_badge($p) . '</small></td><td>' . score_badge($chk['score']) . '</td><td><small>' . ($todo ? implode('<br>', array_map(fn($c) => '• ' . h($c['text']), $todo)) : 'Looks great ✓') . '</small></td></tr>';
+            }
+            echo '</tbody></table></div>';
+        }
+        echo '</section>';
+        echo '<section class="card"><h2>Writing tips that help ranking</h2><ul class="bul" style="margin-top:10px"><li>One clear topic per post, answering a real question your clients ask.</li><li>Use the focus keyword naturally in the title, first paragraph, one subheading and the URL — never repeat it unnaturally.</li><li>Add your own experience: real examples, numbers, screenshots. Google rewards first-hand expertise.</li><li>Link to a related service page and to official sources (Amazon, GOV.UK, IRS).</li><li>Update older posts when rules or fees change — the “Updated” date shows on the post.</li></ul></section>';
     }
-    echo '</section>';
-    echo '<section class="card"><h2>Writing tips that help ranking</h2><ul class="bul" style="margin-top:10px"><li>One clear topic per post, answering a real question your clients ask.</li><li>Use the focus keyword naturally in the title, first paragraph, one subheading and the URL — never repeat it unnaturally.</li><li>Add your own experience: real examples, numbers, screenshots. Google rewards first-hand expertise.</li><li>Link to a related service page and to official sources (Amazon, GOV.UK, IRS).</li><li>Update older posts when rules or fees change — the “Updated” date shows on the post.</li></ul></section>';
+
+    if ($view === 'general') {
+        echo '<div class="grid2">';
+        echo '<form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="seo_general_save"><h2>Analytics &amp; verification</h2>'
+           . '<label>Google Analytics 4 measurement ID <small>Starts with G-. Loads only after a visitor accepts cookies.</small><input name="ga4" value="' . h($g['ga4']) . '" maxlength="24" placeholder="G-XXXXXXXXXX" spellcheck="false" autocomplete="off"></label>'
+           . '<label>Google Tag Manager ID <small>Optional. Starts with GTM-. Also waits for cookie consent.</small><input name="gtm" value="' . h($g['gtm']) . '" maxlength="16" placeholder="GTM-XXXXXXX" spellcheck="false" autocomplete="off"></label>'
+           . '<label>Google Search Console verification <small>Paste the code or the whole &lt;meta name="google-site-verification" …&gt; tag (HTML tag method).</small><input name="googleVerify" value="' . h($g['googleVerify']) . '" maxlength="300" spellcheck="false" autocomplete="off"></label>'
+           . '<label>Bing Webmaster verification <small>Paste the code or the whole &lt;meta name="msvalidate.01" …&gt; tag.</small><input name="bingVerify" value="' . h($g['bingVerify']) . '" maxlength="300" spellcheck="false" autocomplete="off"></label>'
+           . '<button class="btn btn--primary">Save</button>'
+           . '<p class="muted"><small>These go into the &lt;head&gt; of every page and blog post. Leave a box empty to turn it off.</small></p></form>';
+        echo '<section class="card stack"><h2>Connect Google Search Console</h2><ol class="steps"><li>Open <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a> → Add property → <b>URL prefix</b> → <code>' . h(QA_SITE) . '</code> (or a <b>Domain</b> property via DNS).</li>'
+           . '<li>Choose <b>HTML tag</b> and paste it on the left, or <b>HTML file</b> and add the file below. Then press <b>Verify</b> in Google.</li>'
+           . '<li>In Search Console → <b>Sitemaps</b>, submit <code>sitemap.xml</code> and <code>sitemap-blog.xml</code>.</li></ol>'
+           . '<p class="muted">Bing: <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a> can import everything from Google Search Console in one click.</p></section>';
+        echo '</div>';
+        $files = (array)($settings['verifyFiles'] ?? []);
+        echo '<section class="card stack narrow"><h2>Verification files</h2>';
+        if ($files) {
+            echo '<ul class="list">';
+            foreach ($files as $name => $body) echo '<li style="display:flex;align-items:center;gap:10px;padding:8px 0"><span class="grow"><a href="/' . h($name) . '" target="_blank" rel="noopener">/' . h($name) . '</a></span><form method="post">' . csrf_field() . '<input type="hidden" name="do" value="seo_verify_delete"><input type="hidden" name="file" value="' . h($name) . '"><button class="linkbtn linkbtn--danger">Remove</button></form></li>';
+            echo '</ul>';
+        }
+        echo '<form method="post" class="stack">' . csrf_field() . '<input type="hidden" name="do" value="seo_verify_add"><label>File name<input name="file" placeholder="google1a2b3c4d5e6f.html" required></label><label>File contents<textarea name="body" rows="3" placeholder="google-site-verification: google1a2b3c4d5e6f.html" required></textarea></label><button class="btn btn--primary">Add verification file</button></form></section>';
+    }
+
+    if ($view === 'redirects') {
+        $reds = seo_redirects();
+        $pre = preg_replace('/[^\x21-\x7e]/', '', (string)($_GET['from'] ?? ''));
+        echo '<form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="seo_redirect_add"><h2>Add a redirect</h2>'
+           . '<div class="redir-row"><label>Old address <small>Starts with /</small><input name="from" value="' . h($pre) . '" maxlength="300" placeholder="/old-page" required spellcheck="false"></label>'
+           . '<label>New address <small>/new-page or https://…</small><input name="to" maxlength="500" placeholder="/new-page" required spellcheck="false"></label>'
+           . '<label>Type<select name="type"><option value="301">301 · moved for good</option><option value="302">302 · temporary</option></select></label></div>'
+           . '<div class="btn-row"><button class="btn btn--primary">Save redirect</button></div>'
+           . '<p class="muted"><small>Use 301 when a page has moved or been removed for good, so Google passes its ranking to the new page. Admin and API addresses cannot be redirected.</small></p></form>';
+        echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Redirects</h2><small class="muted">' . count($reds) . ' saved</small></div>';
+        if (!$reds) echo '<div style="padding:0 20px 20px">' . empty_state('No redirects yet.') . '</div>';
+        else {
+            echo '<div class="table"><table><thead><tr><th>Old address</th><th>New address</th><th>Type</th><th>Used</th><th></th></tr></thead><tbody>';
+            foreach (array_reverse($reds) as $r) {
+                echo '<tr><td><a href="' . h($r['from']) . '" target="_blank" rel="noopener"><code>' . h($r['from']) . '</code></a></td><td><code>' . h($r['to']) . '</code></td><td><span class="badge badge--' . ((int)$r['type'] === 301 ? 'blue' : 'amber') . '">' . (int)$r['type'] . '</span></td>'
+                   . '<td><small>' . (int)($r['hits'] ?? 0) . '×' . (!empty($r['last']) ? ' · ' . ago($r['last']) : '') . '</small></td>'
+                   . '<td><form method="post" onsubmit="return confirm(\'Remove this redirect?\')">' . csrf_field() . '<input type="hidden" name="do" value="seo_redirect_delete"><input type="hidden" name="from" value="' . h($r['from']) . '"><button class="linkbtn linkbtn--danger">Remove</button></form></td></tr>';
+            }
+            echo '</tbody></table></div>';
+        }
+        echo '</section>';
+    }
+
+    if ($view === '404') {
+        uasort($log404, fn($a, $b) => strcmp((string)($b['last'] ?? ''), (string)($a['last'] ?? '')));
+        echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Addresses that were not found</h2>'
+           . ($log404 ? '<form method="post" onsubmit="return confirm(\'Clear the whole 404 log?\')">' . csrf_field() . '<input type="hidden" name="do" value="seo_404_delete"><input type="hidden" name="path" value="*"><button class="linkbtn linkbtn--danger">Clear all</button></form>' : '') . '</div>';
+        if (!$log404) echo '<div style="padding:0 20px 20px">' . empty_state('No 404 errors logged yet. Broken addresses that visitors or Google open will appear here.') . '</div>';
+        else {
+            echo '<div class="table"><table><thead><tr><th>Address</th><th>Times</th><th>Last seen</th><th>Came from</th><th></th></tr></thead><tbody>';
+            foreach ($log404 as $path => $r) {
+                $refs = (array)($r['refs'] ?? []); arsort($refs);
+                echo '<tr><td><code>' . h((string)$path) . '</code></td><td>' . (int)($r['count'] ?? 0) . '</td><td><small>' . ago($r['last'] ?? null) . '</small></td><td><small>' . ($refs ? h(implode(', ', array_slice(array_keys($refs), 0, 3))) : '—') . '</small></td>'
+                   . '<td style="white-space:nowrap"><a class="btn btn--ghost btn--sm" href="/admin/?tab=seo&view=redirects&from=' . rawurlencode((string)$path) . '">Redirect</a> '
+                   . '<form method="post" style="display:inline">' . csrf_field() . '<input type="hidden" name="do" value="seo_404_delete"><input type="hidden" name="path" value="' . h((string)$path) . '"><button class="linkbtn linkbtn--danger">Remove</button></form></td></tr>';
+            }
+            echo '</tbody></table></div>';
+        }
+        echo '</section><p class="muted"><small>Bot probes (wp-admin, .php, .env and similar) are not logged. The log keeps the 500 most recent addresses.</small></p>';
+    }
+
+    if ($view === 'robots') {
+        echo '<div class="grid2">';
+        echo '<form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="seo_robots_save"><h2>Extra robots.txt rules</h2>'
+           . '<p class="muted"><small>Added at the end of the built-in robots.txt (which already allows search engines, blocks /admin and /api, and lists the sitemaps). One rule per line.</small></p>'
+           . '<label>Rules<textarea name="robotsExtra" rows="8" spellcheck="false" placeholder="User-agent: *&#10;Disallow: /private-page">' . h($g['robotsExtra']) . '</textarea></label>'
+           . (preg_match('#^\s*Disallow:\s*/\s*$#mi', $g['robotsExtra']) ? '<div class="notice">' . icon('warn') . '<p>A <code>Disallow: /</code> line blocks the whole website for that crawler. Make sure that is what you want.</p></div>' : '')
+           . '<button class="btn btn--primary">Save rules</button></form>';
+        echo '<section class="card stack"><h2>robots.txt now</h2><pre class="code-view">' . h(robots_preview()) . '</pre><a class="btn btn--ghost" href="/robots.txt" target="_blank" rel="noopener">Open /robots.txt</a></section>';
+        echo '</div>';
+        echo '<section class="card"><div class="card__head"><h2>Sitemaps &amp; tools</h2></div><div class="tools">'
+           . '<a href="/sitemap.xml" target="_blank" rel="noopener"><b>sitemap.xml</b><small>All website pages (hidden pages and pages with another canonical are left out)</small></a>'
+           . '<a href="/sitemap-blog.xml" target="_blank" rel="noopener"><b>sitemap-blog.xml</b><small>' . count($posts) . ' published post' . (count($posts) === 1 ? '' : 's') . '</small></a>'
+           . '<a href="https://pagespeed.web.dev/analysis?url=' . rawurlencode(QA_SITE . '/') . '" target="_blank" rel="noopener"><b>PageSpeed Insights</b><small>Speed &amp; Core Web Vitals</small></a>'
+           . '<a href="https://search.google.com/test/rich-results?url=' . rawurlencode(QA_SITE . '/') . '" target="_blank" rel="noopener"><b>Rich Results Test</b><small>Check structured data</small></a>'
+           . '<a href="https://validator.schema.org/#url=' . rawurlencode(QA_SITE . '/') . '" target="_blank" rel="noopener"><b>Schema validator</b><small>All JSON-LD on a page</small></a>'
+           . '<a href="https://search.google.com/search-console" target="_blank" rel="noopener"><b>Search Console</b><small>Clicks, rankings &amp; errors</small></a>'
+           . '</div><p class="muted" style="margin:12px 0 0"><small>The sitemaps update by themselves when pages or posts change. Every page loads over HTTPS, and the server sends long cache times for images, CSS and JS.</small></p></section>';
+    }
+
+    if ($view === 'audit') {
+        $au = seo_audit();
+        $withIssues = array_filter($au['pages'], fn($p) => $p['issues']);
+        $tile = fn(string $label, int $n) => '<div class="audit-tile' . ($n ? ' audit-tile--bad' : ' audit-tile--ok') . '"><b>' . $n . '</b><span>' . h($label) . '</span></div>';
+        echo '<div class="audit-tiles">' . $tile('Pages to improve', count($withIssues)) . $tile('Broken internal links', count($au['broken'])) . $tile('Images without alt text', count($au['noAlt'])) . $tile('Duplicate titles', count($au['dupTitles'])) . $tile('Duplicate descriptions', count($au['dupDescs'])) . '</div>';
+        echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Pages</h2><small class="muted">Titles 30–62 characters, descriptions 110–165, one H1</small></div><div class="table"><table><thead><tr><th>Page</th><th>Issues</th></tr></thead><tbody>';
+        foreach ($au['pages'] as $slug => $p) echo '<tr onclick="location=\'/admin/?tab=seo&page=' . h($slug) . '\'"><td><a href="/admin/?tab=seo&page=' . h($slug) . '">' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</a></td><td><small>' . ($p['issues'] ? h(implode(' · ', $p['issues'])) : '<span class="ok">No issues ✓</span>') . '</small></td></tr>';
+        echo '</tbody></table></div></section>';
+        $list = function (string $title, array $rows, callable $fmt) { echo '<section class="card"><h2>' . h($title) . '</h2>' . ($rows ? '<ul class="bul" style="margin-top:10px">' . implode('', array_map(fn($r) => '<li>' . $fmt($r) . '</li>', $rows)) . '</ul>' : '<p class="muted ok">None found ✓</p>') . '</section>'; };
+        echo '<div class="grid2">';
+        $list('Broken internal links', $au['broken'], fn($r) => '<code>' . h($r['href']) . '</code> <small class="muted">on ' . h($r['page']) . '</small>');
+        $list('Images without alt text', $au['noAlt'], fn($r) => '<code>' . h($r['src']) . '</code> <small class="muted">on ' . h($r['page']) . '</small>');
+        $list('Duplicate titles', $au['dupTitles'], fn($r) => h(implode(', ', $r)));
+        $list('Duplicate descriptions', $au['dupDescs'], fn($r) => h(implode(', ', $r)));
+        echo '</div><p class="muted"><small>The audit reads the website pages on this server. Page speed and Core Web Vitals come from Google: use PageSpeed Insights in Robots &amp; sitemap.</small></p>';
+    }
+
+    if ($view === 'analytics') {
+        require_once __DIR__ . '/../api/_google.php';
+        $gs = g_settings();
+        $k = $gs['key'] !== '' ? g_parse_key($gs['key']) : null;
+        $email = is_array($k) ? $k[0] : '';
+        $an = $gs['key'] !== '' ? g_analytics(false) : [];
+        $n = fn($v) => number_format((float)$v);
+        if ($gs['key'] === '' || ($gs['site'] === '' && $gs['ga4Property'] === '')) {
+            echo '<div class="notice">' . icon('warn') . '<p>Not connected yet. Numbers appear here only after Google is connected below. Nothing is estimated or made up.</p></div>';
+        } else {
+            echo '<div class="card__head"><p class="muted" style="margin:0">' . (!empty($an['at']) ? 'From Google, ' . ago($an['at']) . ' (refreshes every 6 hours).' : '') . '</p><form method="post">' . csrf_field() . '<input type="hidden" name="do" value="seo_google_refresh"><button class="btn btn--ghost btn--sm">Refresh from Google</button></form></div>';
+            if (!empty($an['gscError'])) echo '<div class="notice">' . icon('warn') . '<p><b>Search Console:</b> ' . h($an['gscError']) . '</p></div>';
+            if (!empty($an['ga4Error'])) echo '<div class="notice">' . icon('warn') . '<p><b>Google Analytics:</b> ' . h($an['ga4Error']) . '</p></div>';
+            if (!empty($an['gsc'])) {
+                $s = $an['gsc'];
+                echo '<h2 style="margin:6px 0 10px">Google search · ' . h($s['from']) . ' to ' . h($s['to']) . '</h2><div class="audit-tiles">'
+                   . '<div class="audit-tile"><b>' . $n($s['clicks']) . '</b><span>Clicks</span></div><div class="audit-tile"><b>' . $n($s['impressions']) . '</b><span>Impressions</span></div>'
+                   . '<div class="audit-tile"><b>' . round($s['ctr'] * 100, 1) . '%</b><span>Click rate</span></div><div class="audit-tile"><b>' . ($s['impressions'] ? round($s['position'], 1) : '—') . '</b><span>Average position</span></div>';
+                if (!empty($an['ga4'])) echo '<div class="audit-tile"><b>' . $n($an['ga4']['organic']['users']) . '</b><span>Visitors from Google (GA4)</span></div>';
+                echo '</div>';
+                $tbl = function (string $title, array $rows, bool $isUrl) use ($n) {
+                    echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>' . h($title) . '</h2></div>';
+                    if (!$rows) { echo '<div style="padding:0 20px 20px">' . empty_state('No data from Google for this period yet.') . '</div></section>'; return; }
+                    echo '<div class="table"><table><thead><tr><th>' . ($isUrl ? 'Page' : 'Search') . '</th><th>Clicks</th><th>Impressions</th><th>Position</th></tr></thead><tbody>';
+                    foreach ($rows as $r) echo '<tr><td>' . ($isUrl ? '<a href="' . h($r['key']) . '" target="_blank" rel="noopener">' . h(preg_replace('#^https?://[^/]+#', '', $r['key']) ?: '/') . '</a>' : h($r['key'])) . '</td><td>' . $n($r['clicks']) . '</td><td>' . $n($r['impressions']) . '</td><td>' . round($r['position'], 1) . '</td></tr>';
+                    echo '</tbody></table></div></section>';
+                };
+                echo '<div class="grid2">'; $tbl('Top pages', $s['pages'], true); $tbl('Top searches', $s['queries'], false); echo '</div>';
+                echo '<section class="card"><h2>Sitemaps in Search Console</h2>';
+                if (!$s['sitemaps']) echo '<p class="muted">No sitemap submitted yet. Submit sitemap.xml and sitemap-blog.xml in Search Console.</p>';
+                else { echo '<ul class="bul" style="margin-top:10px">'; foreach ($s['sitemaps'] as $m) echo '<li><code>' . h($m['path']) . '</code> · ' . $n($m['submitted']) . ' addresses submitted' . ($m['lastDownloaded'] ? ' · read by Google ' . ago($m['lastDownloaded']) : '') . ($m['errors'] ? ' · <b class="bad">' . (int)$m['errors'] . ' errors</b>' : '') . '</li>'; echo '</ul>'; }
+                echo '<p class="muted" style="margin:10px 0 0"><small>Google does not give the number of indexed pages through its API. See it in Search Console → <a href="https://search.google.com/search-console/index" target="_blank" rel="noopener">Pages</a>.</small></p></section>';
+            } elseif (!empty($an['ga4'])) {
+                echo '<div class="audit-tiles"><div class="audit-tile"><b>' . $n($an['ga4']['organic']['users']) . '</b><span>Visitors from Google (GA4, 28 days)</span></div><div class="audit-tile"><b>' . $n($an['ga4']['organic']['sessions']) . '</b><span>Visits from Google</span></div><div class="audit-tile"><b>' . $n($an['ga4']['all']['users']) . '</b><span>All visitors</span></div></div>';
+            }
+        }
+        if (is_owner()) {
+            echo '<form method="post" class="card stack narrow">' . csrf_field() . '<input type="hidden" name="do" value="seo_google_save"><h2>Connect Google</h2>'
+               . '<ol class="steps"><li>In <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud</a>, create a project, turn on the <b>Google Search Console API</b> and the <b>Google Analytics Data API</b>.</li>'
+               . '<li>Create a <b>service account</b>, then Keys → Add key → <b>JSON</b>. A file downloads.</li>'
+               . '<li>Add the service account email as a user in Search Console (Settings → Users, <b>Restricted</b> is enough) and as a <b>Viewer</b> in GA4 (Admin → Property access).</li>'
+               . '<li>Open the JSON file, copy everything and paste it below. Never send this key in chat or email.</li></ol>'
+               . ($email !== '' ? '<p>Connected service account: <code>' . h($email) . '</code></p>' : '')
+               . '<label>Service account key (JSON)' . ($gs['key'] !== '' ? ' <small class="ok">saved · paste a new one to replace it</small>' : '') . '<textarea name="key" rows="4" spellcheck="false" autocomplete="off" placeholder="' . ($gs['key'] !== '' ? '••••••••' : '{ &quot;type&quot;: &quot;service_account&quot;, … }') . '"></textarea></label>'
+               . '<label>Search Console property <small>sc-domain:qalbeabbas.com for a Domain property, or ' . h(QA_SITE) . '/ for a URL prefix property</small><input name="site" value="' . h($gs['site']) . '" maxlength="200" spellcheck="false" placeholder="sc-domain:qalbeabbas.com"></label>'
+               . '<label>GA4 property ID <small>Numbers only: GA4 → Admin → Property details (not the G- ID)</small><input name="ga4Property" value="' . h($gs['ga4Property']) . '" maxlength="20" inputmode="numeric" placeholder="123456789"></label>'
+               . '<button class="btn btn--primary">Save connection</button></form>';
+            if ($gs['key'] !== '') echo '<form method="post" class="narrow" onsubmit="return confirm(\'Remove the Google key and the saved numbers?\')">' . csrf_field() . '<input type="hidden" name="do" value="seo_google_save"><input type="hidden" name="remove" value="1"><button class="linkbtn linkbtn--danger">Remove Google connection</button></form>';
+        } else {
+            echo '<p class="muted">Only the owner can connect Google.</p>';
+        }
+    }
 }
 
 // ===========================================================================

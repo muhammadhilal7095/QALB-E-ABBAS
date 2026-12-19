@@ -872,20 +872,33 @@
      Loads Google Analytics 4 only after the visitor accepts analytics cookies.
      The choice is remembered; "Cookie settings" in the footer reopens the banner. */
   function initAnalytics() {
-    var id = CFG.analytics && CFG.analytics.ga4Id;
-    if (!id || !/^G-[A-Z0-9]+$/i.test(id)) return;
+    // IDs: site-config.js, or the ones saved in Admin → SEO → General (window.QA_SEO, added by the server).
+    var ADM = window.QA_SEO || {};
+    var id = (CFG.analytics && CFG.analytics.ga4Id) || ADM.ga4 || "";
+    var gtm = ADM.gtm || "";
+    if (!/^G-[A-Z0-9]+$/i.test(id)) id = "";
+    if (!/^GTM-[A-Z0-9]+$/i.test(gtm)) gtm = "";
+    if (!id && !gtm) return;
     var KEY = "qa-consent";
     function get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
     function set(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* private mode */ } }
     function load() {
       if (window.__gaLoaded) return; window.__gaLoaded = true;
-      var s = document.createElement("script"); s.async = true;
-      s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(id);
-      document.head.appendChild(s);
       window.dataLayer = window.dataLayer || [];
-      window.gtag = function () { window.dataLayer.push(arguments); };
-      window.gtag("js", new Date());
-      window.gtag("config", id, { anonymize_ip: true });
+      if (id) {
+        var s = document.createElement("script"); s.async = true;
+        s.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(id);
+        document.head.appendChild(s);
+        window.gtag = function () { window.dataLayer.push(arguments); };
+        window.gtag("js", new Date());
+        window.gtag("config", id, { anonymize_ip: true });
+      }
+      if (gtm) {   // Google Tag Manager, also only after the visitor accepts
+        window.dataLayer.push({ "gtm.start": new Date().getTime(), event: "gtm.js" });
+        var g = document.createElement("script"); g.async = true;
+        g.src = "https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(gtm);
+        document.head.appendChild(g);
+      }
     }
     function banner() {
       if (document.querySelector(".cookie-banner")) return;

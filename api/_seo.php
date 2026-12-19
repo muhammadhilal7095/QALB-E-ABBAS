@@ -45,6 +45,9 @@ function seo_defaults(string $html): array {
         'ogImage' => seo_attr($html, '#<meta property="og:image" content="([^"]*)"#'),
         'ogImageAlt' => seo_attr($html, '#<meta property="og:image:alt" content="([^"]*)"#'),
         'noindex' => str_contains(seo_attr($html, '#<meta name="robots" content="([^"]*)"#'), 'noindex'),
+        'nofollow' => str_contains(seo_attr($html, '#<meta name="robots" content="([^"]*)"#'), 'nofollow'),
+        'canonical' => seo_attr($html, '#<link rel="canonical" href="([^"]*)"#'),
+        'twitterCard' => seo_attr($html, '#<meta name="twitter:card" content="([^"]*)"#') ?: 'summary_large_image',
     ];
 }
 
@@ -58,7 +61,12 @@ function seo_effective(array $def, array $o): array {
         'ogDescription' => ($o['ogDescription'] ?? '') !== '' ? $o['ogDescription'] : $desc,
         'ogImage' => $pick('ogImage'), 'ogImageAlt' => $pick('ogImageAlt'),
         'noindex' => array_key_exists('noindex', $o) ? (bool)$o['noindex'] : $def['noindex'],
+        'nofollow' => array_key_exists('nofollow', $o) ? (bool)$o['nofollow'] : !empty($def['nofollow']),
         'keyword' => (string)($o['keyword'] ?? ''),
+        'keywords2' => (string)($o['keywords2'] ?? ''),
+        'canonical' => ($o['canonical'] ?? '') !== '' ? $o['canonical'] : ($def['canonical'] ?? ''),
+        'twitterCard' => in_array($o['twitterCard'] ?? '', ['summary', 'summary_large_image'], true) ? $o['twitterCard'] : ($def['twitterCard'] ?? 'summary_large_image'),
+        'schema' => (string)($o['schema'] ?? ''),
     ];
 }
 
@@ -72,7 +80,10 @@ function seo_apply(string $html, array $o): string {
     $map = [
         '#<title>.*?</title>#s' => '<title>' . $a($e['title']) . '</title>',
         '#<meta name="description" content="[^"]*">#' => '<meta name="description" content="' . $a($e['description']) . '">',
-        '#<meta name="robots" content="[^"]*">#' => '<meta name="robots" content="' . ($e['noindex'] ? 'noindex, follow' : 'index, follow, max-image-preview:large') . '">',
+        '#<meta name="robots" content="[^"]*">#' => '<meta name="robots" content="' . seo_robots_value($e['noindex'], $e['nofollow']) . '">',
+        '#<link rel="canonical" href="[^"]*">#' => '<link rel="canonical" href="' . $a($e['canonical']) . '">',
+        '#<meta property="og:url" content="[^"]*">#' => '<meta property="og:url" content="' . $a($e['canonical']) . '">',
+        '#<meta name="twitter:card" content="[^"]*">#' => '<meta name="twitter:card" content="' . $a($e['twitterCard']) . '">',
         '#<meta property="og:title" content="[^"]*">#' => '<meta property="og:title" content="' . $a($e['ogTitle']) . '">',
         '#<meta property="og:description" content="[^"]*">#' => '<meta property="og:description" content="' . $a($e['ogDescription']) . '">',
         '#<meta name="twitter:title" content="[^"]*">#' => '<meta name="twitter:title" content="' . $a($e['ogTitle']) . '">',
@@ -86,8 +97,155 @@ function seo_apply(string $html, array $o): string {
     if (($o['ogImage'] ?? '') !== '') $map['#\s*<meta property="og:image:(?:width|height)" content="[^"]*">#'] = '';
     $head = strstr($html, '</head>', true);
     if ($head === false) return $html;
+    $rest = substr($html, strlen($head));   // from </head> on, kept as is
+    if ($e['canonical'] === '') { unset($map['#<link rel="canonical" href="[^"]*">#'], $map['#<meta property="og:url" content="[^"]*">#']); }
     foreach ($map as $re => $to) $head = preg_replace($re, str_replace(['\\', '$'], ['\\\\', '\\$'], $to), $head, 1) ?? $head;
-    return $head . substr($html, strlen($head));
+    // Extra structured data added for this page (checked to be valid JSON when saved).
+    if ($e['schema'] !== '') $head .= '<script type="application/ld+json">' . str_replace('</', '<\\/', $e['schema']) . "</script>\n";
+    return $head . $rest;
+}
+
+function seo_robots_value(bool $noindex, bool $nofollow): string {
+    return ($noindex ? 'noindex' : 'index') . ', ' . ($nofollow ? 'nofollow' : 'follow') . ($noindex ? '' : ', max-image-preview:large');
+}
+
+// ---------------------------------------------------------------------------
+// Site-wide SEO settings (Admin → SEO → General)
+// ---------------------------------------------------------------------------
+function seo_global(): array {
+    static $g = null;
+    if ($g === null) $g = qa_read('seo-settings') + ['ga4' => '', 'gtm' => '', 'googleVerify' => '', 'bingVerify' => '', 'robotsExtra' => ''];
+    return $g;
+}
+
+/** Schema.org types already in the page's JSON-LD (built by schema:build). */
+function seo_schema_types(string $html): array {
+    $types = [];
+    preg_match_all('#<script type="application/ld\+json">(.*?)</script>#s', $html, $m);
+    $walk = function ($n) use (&$walk, &$types) {
+        if (!is_array($n)) return;
+        if (isset($n['@type'])) foreach ((array)$n['@type'] as $t) if (is_string($t)) $types[$t] = true;
+        foreach ($n as $v) if (is_array($v)) $walk($v);
+    };
+    foreach ($m[1] as $j) $walk(json_decode($j, true));
+    return array_keys($types);
+}
+
+/** robots.txt as served: the built file plus the admin's extra rules. */
+function robots_preview(): string {
+    $txt = (string)@file_get_contents(QA_ROOT . '/robots.txt');
+    $extra = trim((string)seo_global()['robotsExtra']);
+    if ($extra !== '') $txt = rtrim($txt) . "\n\n# Added in the admin (Admin → SEO → Robots & sitemap)\n" . $extra . "\n";
+    return $txt;
+}
+
+/** Verification tags and the analytics IDs, added to every page's <head>. */
+function seo_global_head(string $html): string {
+    $tags = seo_global_tags();
+    if ($tags === '' || ($i = strpos($html, '</head>')) === false) return $html;
+    return substr($html, 0, $i) . $tags . substr($html, $i);
+}
+
+function seo_global_tags(): string {
+    $g = seo_global();
+    $a = fn(string $v) => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $tags = '';
+    if ($g['googleVerify'] !== '') $tags .= '<meta name="google-site-verification" content="' . $a($g['googleVerify']) . '">' . "\n";
+    if ($g['bingVerify'] !== '') $tags .= '<meta name="msvalidate.01" content="' . $a($g['bingVerify']) . '">' . "\n";
+    $cfg = array_filter(['ga4' => $g['ga4'], 'gtm' => $g['gtm']]);
+    if ($cfg) $tags .= '<script>window.QA_SEO=' . json_encode($cfg, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>' . "\n";
+    return $tags;
+}
+
+// ---------------------------------------------------------------------------
+// Redirects and 404 log (Admin → SEO → Redirects / 404 errors)
+// ---------------------------------------------------------------------------
+/** Normalise a path for matching: lower case, no query, no trailing slash (except "/"). */
+function seo_norm_path(string $p): string {
+    $p = strtolower(rawurldecode((string)parse_url($p, PHP_URL_PATH)));
+    $p = '/' . ltrim($p, '/');
+    return $p === '/' ? '/' : rtrim($p, '/');
+}
+
+function seo_redirects(): array { return qa_read('seo-redirects'); }
+
+function seo_find_redirect(string $path): ?array {
+    $n = seo_norm_path($path);
+    foreach (seo_redirects() as $r) if (($r['from'] ?? '') === $n) return $r;
+    return null;
+}
+
+/** Send the visitor on and count the hit. */
+function seo_do_redirect(array $r): void {
+    try {
+        qa_update('seo-redirects', function (array $all) use ($r) {
+            foreach ($all as &$x) if ($x['from'] === $r['from']) { $x['hits'] = (int)($x['hits'] ?? 0) + 1; $x['last'] = qa_now(); }
+            return $all;
+        });
+    } catch (Throwable $e) { /* counting is optional */ }
+    $to = $r['to'];
+    if ($to[0] === '/') $to = QA_SITE . $to;
+    header('Location: ' . $to, true, (int)($r['type'] ?? 301) === 302 ? 302 : 301);
+    header('Cache-Control: no-cache');
+    exit;
+}
+
+/** Remember a missing page (path, how often, when, which site linked to it). At most 500 paths are kept. */
+function seo_log_404(string $path, string $referer): void {
+    $n = seo_norm_path($path);
+    if (strlen($n) > 200) $n = substr($n, 0, 200);
+    $ref = (string)parse_url($referer, PHP_URL_HOST);
+    qa_update('seo-404', function (array $all) use ($n, $ref) {
+        $row = $all[$n] ?? ['count' => 0, 'first' => qa_now(), 'refs' => []];
+        $row['count']++; $row['last'] = qa_now();
+        if ($ref !== '') { $row['refs'][$ref] = ($row['refs'][$ref] ?? 0) + 1; arsort($row['refs']); $row['refs'] = array_slice($row['refs'], 0, 5, true); }
+        $all[$n] = $row;
+        if (count($all) > 500) { uasort($all, fn($a, $b) => strcmp($b['last'], $a['last'])); $all = array_slice($all, 0, 500, true); }
+        return $all;
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Site audit (Admin → SEO → Audit): reads the built pages, nothing is fetched from outside
+// ---------------------------------------------------------------------------
+function seo_link_ok(string $href): bool {
+    $p = (string)parse_url($href, PHP_URL_PATH);
+    if ($p === '' || $p === '/') return true;
+    $p = rawurldecode($p);
+    if (preg_match('#^/(blog/[a-z0-9-]+|blog-img/|api/|admin|sitemap(-blog)?\.xml|robots\.txt|llms\.txt|live-screen|cart|\.well-known/)#', $p)) return true;
+    $f = QA_ROOT . $p;
+    if (is_file($f) || is_file(rtrim($f, '/') . '.html')) return true;
+    return seo_find_redirect($p) !== null;
+}
+
+function seo_audit(): array {
+    $ov = seo_overrides();
+    $pages = []; $titles = []; $descs = []; $broken = []; $noAlt = [];
+    foreach (seo_pages() as $slug => $file) {
+        $html = (string)@file_get_contents($file);
+        $e = seo_effective(seo_defaults($html), $ov[$slug] ?? []);
+        $main = ($i = strpos($html, '<main')) !== false ? substr($html, $i) : $html;
+        $main = ($j = strpos($main, '</main>')) !== false ? substr($main, 0, $j) : $main;
+        preg_match_all('#<h1\b#i', $main, $h1);
+        $issues = [];
+        $tl = mb_strlen($e['title']); $dl = mb_strlen($e['description']);
+        if ($tl < 30 || $tl > 62) $issues[] = "Title is $tl characters";
+        if ($dl < 110 || $dl > 165) $issues[] = "Description is $dl characters";
+        if (count($h1[0]) !== 1) $issues[] = count($h1[0]) . ' H1 headings';
+        if ($e['noindex']) $issues[] = 'Hidden from Google';
+        if ($e['canonical'] !== '' && rtrim($e['canonical'], '/') !== rtrim(seo_url($slug), '/')) $issues[] = 'Canonical points to another page';
+        preg_match_all('#<img\b[^>]*>#i', $main, $imgs);
+        foreach ($imgs[0] as $t) if (!preg_match('/\balt="/', $t) && !preg_match('/\baria-hidden="true"|\brole="presentation"/', $t)) {
+            $noAlt[] = ['page' => $slug, 'src' => seo_attr($t, '/\bsrc="([^"]*)"/')];
+        }
+        preg_match_all('#<a\b[^>]*href="(/[^"]*)"#i', $html, $links);
+        foreach (array_unique($links[1]) as $href) if (!str_starts_with($href, '//') && !seo_link_ok($href)) $broken[] = ['page' => $slug, 'href' => $href];
+        $titles[mb_strtolower($e['title'])][] = $slug; $descs[mb_strtolower($e['description'])][] = $slug;
+        $pages[$slug] = ['title' => $e['title'], 'issues' => $issues];
+    }
+    $dupT = array_values(array_filter($titles, fn($l) => count($l) > 1));
+    $dupD = array_values(array_filter($descs, fn($l) => count($l) > 1));
+    return ['pages' => $pages, 'broken' => $broken, 'noAlt' => $noAlt, 'dupTitles' => $dupT, 'dupDescs' => $dupD];
 }
 
 /** On-page SEO checks for the admin. Each: [label, ok, detail]. */

@@ -20,6 +20,7 @@ RewriteRule ^blog-img/([a-z0-9.-]+)$ api/blog-image.php?f=$1 [L]
 RewriteRule ^sitemap-blog\.xml$ api/sitemap-blog.php [L]
 RewriteRule ^live-screen/?$ api/live-screen.php [L,QSA]
 RewriteRule ^sitemap\.xml$ api/sitemap.php [L]
+RewriteRule ^robots\.txt$ api/robots.php [L]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^(google[0-9a-f]+\.html|yandex_[0-9a-f]+\.html|BingSiteAuth\.xml)$ api/verify.php?f=$1 [L]
 
@@ -52,7 +53,7 @@ RewriteRule ^(serve(_live)?\.py|.*\.md)$ - [R=404,L]
 RewriteRule ^api/_ - [R=404,L]
 
 # 4. Custom "page not found" page
-ErrorDocument 404 /404.html
+ErrorDocument 404 /api/notfound.php
 
 # 5. Compression
 <IfModule mod_deflate.c>

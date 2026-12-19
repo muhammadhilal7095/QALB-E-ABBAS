@@ -444,3 +444,82 @@ function seo_gsc_recommendations(array $qp, array $ov): array {
     $by = fn(array $a, string $k) => (usort($a, fn($x, $y) => $y[$k] <=> $x[$k]) ? array_slice($a, 0, 15) : $a);
     return ['quick' => $by($out['quick'], 'impressions'), 'ctr' => $by($out['ctr'], 'impressions'), 'new' => $by($out['new'], 'impressions')];
 }
+
+// ---------------------------------------------------------------------------
+// Sitemaps: which pages are listed, the visitor sitemap page (/sitemap)
+// ---------------------------------------------------------------------------
+const SEO_LEGAL = ['privacy', 'terms', 'disclaimer'];
+
+/** Every page with whether it is in a sitemap and why: slug => [in, where, reason, lastmod]. */
+function seo_sitemap_status(): array {
+    $ov = seo_overrides(); $pc = pc_all();
+    $built = (string)@file_get_contents(QA_ROOT . '/sitemap.xml');
+    $blogPages = json_decode((string)@file_get_contents(QA_ROOT . '/api/_blog-pages.json'), true) ?: [];
+    $blogUrls = array_column(is_array($blogPages) ? $blogPages : [], 'date', 'url');
+    $out = [];
+    foreach (seo_pages() as $slug => $file) {
+        $url = seo_url($slug);
+        $html = (string)@file_get_contents($file);
+        $e = seo_effective(seo_defaults($html), $ov[$slug] ?? []);
+        $date = preg_match('#<loc>' . preg_quote($url, '#') . '</loc><lastmod>([0-9-]{10})#', $built, $m) ? $m[1] : ($blogUrls[$url] ?? gmdate('Y-m-d', (int)@filemtime($file)));
+        foreach ([$ov[$slug]['updatedAt'] ?? '', $pc[$slug]['updatedAt'] ?? ''] as $t) if ($t !== '' && substr((string)$t, 0, 10) > $date) $date = substr((string)$t, 0, 10);
+        $elsewhere = $e['canonical'] !== '' && rtrim($e['canonical'], '/') !== rtrim($url, '/');
+        if ($e['noindex']) $row = [false, '', 'Hidden from Google (noindex)'];
+        elseif ($elsewhere) $row = [false, '', 'Canonical points to another page'];
+        elseif (isset($blogUrls[$url])) $row = [true, 'sitemap-blog.xml', 'Guide / article'];
+        else $row = [true, 'sitemap.xml', ''];
+        $out[$slug] = ['in' => $row[0], 'where' => $row[1], 'reason' => $row[2], 'lastmod' => $date, 'title' => $e['title'], 'priority' => preg_match('#<loc>' . preg_quote($url, '#') . '</loc><lastmod>[0-9-]{10}</lastmod><priority>([0-9.]+)#', $built, $pm) ? $pm[1] : '0.5'];
+    }
+    return $out;
+}
+
+/** The list on /sitemap: grouped pages plus blog posts. */
+function seo_html_sitemap(): string {
+    $groups = [
+        'Company' => ['index', 'about', 'team', 'services', 'contact', 'book-consultation', 'free-tools'],
+        'E-commerce & marketplaces' => ['ecommerce-services', 'amazon-fba', 'ebay', 'etsy', 'walmart', 'tiktok-shop', 'shopify-development', 'aliexpress'],
+        'Product sourcing' => ['product-sourcing', 'china-sourcing', 'pakistan-sourcing', 'turkey-sourcing'],
+        'Company formation, tax & trademarks' => ['company-formation', 'uk-ltd-formation', 'us-llc-formation', 'uae-company-formation', 'malta-company-formation', 'pakistan-company-formation', 'taxation', 'tax-filing', 'pakistan-tax-filing', 'trademark-registration'],
+        'Marketing' => ['marketing-services', 'digital-marketing', 'social-media-marketing', 'seo', 'email-marketing', 'influencer-marketing', 'affiliate-marketing'],
+        'Automation & development' => ['ai-automation', 'whatsapp-automation', 'instagram-automation', 'facebook-automation', 'tiktok-automation', 'web-development', 'website-development', 'app-development', 'crm-development'],
+        'Education, trading & property' => ['university', 'education-consultancy', 'stock-exchange', 'stock-exchange-join', 'candlestick-patterns', 'live', 'real-estate'],
+        'Guides & blog' => ['blog', 'beginners-guide'],
+    ];
+    $st = seo_sitemap_status();
+    $a = fn(string $v) => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $name = function (string $slug, string $title) {
+        if ($slug === 'index') return 'Home';
+        $t = trim(preg_split('/\s+[|–—]\s+/u', $title)[0]);
+        $t = trim(preg_split('/:\s/u', $t)[0]);
+        return $t !== '' ? $t : ucwords(str_replace('-', ' ', $slug));
+    };
+    $used = [];
+    $show = fn(string $s) => isset($st[$s]) && ($st[$s]['in'] || in_array($s, SEO_LEGAL, true));
+    foreach ($st as $s => $r) if (str_starts_with($s, 'blog-') && $r['in']) $groups['Guides & blog'][] = $s;
+    $html = '<div class="smap">';
+    $card = function (string $title, array $items) use ($a) {
+        if (!$items) return '';
+        $o = '<section class="smap__group"><h2>' . $a($title) . '</h2><ul>';
+        foreach ($items as [$href, $label]) $o .= '<li><a href="' . $a($href) . '">' . $a($label) . '</a></li>';
+        return $o . '</ul></section>';
+    };
+    foreach ($groups as $g => $slugs) {
+        $items = [];
+        foreach ($slugs as $s) if ($show($s) && !isset($used[$s])) { $used[$s] = 1; $items[] = [$s === 'index' ? '/' : '/' . $s, $name($s, $st[$s]['title'])]; }
+        if ($g === 'Guides & blog') {
+            try {
+                require_once __DIR__ . '/_blog.php';
+                foreach (blog_posts() as $p) if (blog_is_live($p) && empty($p['noindex'])) $items[] = [parse_url(blog_url($p), PHP_URL_PATH) ?: '/blog', (string)$p['title']];
+            } catch (Throwable $e) { /* pages only */ }
+        }
+        $html .= $card($g, $items);
+    }
+    // Anything new that is not in a group yet still shows up.
+    $more = [];
+    foreach ($st as $s => $r) if (!isset($used[$s]) && $r['in'] && $s !== 'sitemap' && !in_array($s, SEO_LEGAL, true)) $more[] = ['/' . $s, $name($s, $r['title'])];
+    $html .= $card('More pages', $more);
+    $legal = [];
+    foreach (SEO_LEGAL as $s) if (isset($st[$s])) $legal[] = ['/' . $s, $name($s, $st[$s]['title'])];
+    $html .= $card('Legal', $legal);
+    return $html . '</div><p class="smap__xml">For search engines: <a href="/sitemap.xml">sitemap.xml</a> · <a href="/sitemap-blog.xml">sitemap-blog.xml</a> · <a href="/sitemap_index.xml">sitemap_index.xml</a></p>';
+}

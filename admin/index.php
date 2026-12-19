@@ -1289,6 +1289,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qa_update('seo-analytics', fn() => []);
             flash('Saved. Press "Refresh from Google" to load the numbers.'); go('tab=seo&view=analytics');
 
+        case 'seo_sitemap_submit':
+            require_once __DIR__ . '/../api/_google.php';
+            $done = []; $err = '';
+            foreach (['sitemap_index.xml', 'sitemap.xml', 'sitemap-blog.xml'] as $f) {
+                try { g_submit_sitemap(QA_SITE . '/' . $f); $done[] = $f; }
+                catch (Throwable $x) { $err = $x->getMessage(); break; }
+            }
+            if ($err !== '') {
+                if (stripos($err, 'permission') !== false) $err .= ' Give the service account "Full" permission in Search Console → Settings → Users and permissions, then try again.';
+                flash(($done ? 'Submitted ' . implode(', ', $done) . '. ' : '') . 'Google said: ' . $err, 'err');
+            } else { seo_log('', 'Sitemaps submitted to Google'); flash('Sitemaps submitted to Google Search Console. Google reads them over the next hours or days.'); }
+            go('tab=seo&view=robots');
+
         case 'seo_google_refresh':
             require_once QA_ROOT . '/api/_google.php';
             $res = g_analytics(true);
@@ -1398,7 +1411,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=21"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=22"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2751,6 +2764,9 @@ if ($tab === 'assistant') {
 // ===========================================================================
 // SEO
 // ===========================================================================
+function g_connected_for_sitemaps(): bool {
+    try { require_once __DIR__ . '/../api/_google.php'; $g = g_settings(); return $g['key'] !== '' && $g['site'] !== ''; } catch (Throwable $e) { return false; }
+}
 function seo_page_tabs(string $slug, string $on): string {
     return '<nav class="subtabs" aria-label="Page editor"><a class="' . ($on === 'seo' ? 'is-on' : '') . '" href="/admin/?tab=seo&page=' . h($slug) . '">SEO &amp; keywords</a><a class="' . ($on === 'text' ? 'is-on' : '') . '" href="/admin/?tab=seo&content=' . h($slug) . '">Edit text</a><a class="' . ($on === 'sections' ? 'is-on' : '') . '" href="/admin/?tab=seo&content=' . h($slug) . '&part=sections">Add content</a></nav>';
 }
@@ -3123,20 +3139,44 @@ if ($tab === 'seo' && isset($_GET['page'])) {
     if ($view === 'robots') {
         echo '<div class="grid2">';
         echo '<form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="seo_robots_save"><h2>Extra robots.txt rules</h2>'
-           . '<p class="muted"><small>Added at the end of the built-in robots.txt (which already allows search engines, blocks /admin and /api, and lists the sitemaps). One rule per line.</small></p>'
+           . '<p class="muted"><small>Added at the end of the built-in robots.txt (which already allows search engines, blocks /admin and lists the sitemaps). One rule per line.</small></p>'
            . '<label>Rules<textarea name="robotsExtra" rows="8" spellcheck="false" placeholder="User-agent: *&#10;Disallow: /private-page">' . h($g['robotsExtra']) . '</textarea></label>'
            . (preg_match('#^\s*Disallow:\s*/\s*$#mi', $g['robotsExtra']) ? '<div class="notice">' . icon('warn') . '<p>A <code>Disallow: /</code> line blocks the whole website for that crawler. Make sure that is what you want.</p></div>' : '')
            . '<button class="btn btn--primary">Save rules</button></form>';
         echo '<section class="card stack"><h2>robots.txt now</h2><pre class="code-view">' . h(robots_preview()) . '</pre><a class="btn btn--ghost" href="/robots.txt" target="_blank" rel="noopener">Open /robots.txt</a></section>';
         echo '</div>';
-        echo '<section class="card"><div class="card__head"><h2>Sitemaps &amp; tools</h2></div><div class="tools">'
-           . '<a href="/sitemap.xml" target="_blank" rel="noopener"><b>sitemap.xml</b><small>All website pages (hidden pages and pages with another canonical are left out)</small></a>'
-           . '<a href="/sitemap-blog.xml" target="_blank" rel="noopener"><b>sitemap-blog.xml</b><small>' . count($posts) . ' published post' . (count($posts) === 1 ? '' : 's') . '</small></a>'
+        $sm = seo_sitemap_status();
+        $inMain = count(array_filter($sm, fn($r) => $r['in'] && $r['where'] === 'sitemap.xml'));
+        $inBlog = count(array_filter($sm, fn($r) => $r['in'] && $r['where'] === 'sitemap-blog.xml'));
+        $out = count(array_filter($sm, fn($r) => !$r['in']));
+        $blogLive = count($posts);
+        echo '<section class="card"><div class="card__head"><h2>Sitemaps</h2><small class="muted">Update by themselves when pages, SEO or posts change</small></div>'
+           . '<div class="audit-tiles"><div class="audit-tile audit-tile--ok"><b>' . $inMain . '</b><span>Pages in sitemap.xml</span></div><div class="audit-tile audit-tile--ok"><b>' . ($inBlog + $blogLive) . '</b><span>Guides &amp; posts in sitemap-blog.xml</span></div><div class="audit-tile"><b>' . $out . '</b><span>Pages left out on purpose</span></div><div class="audit-tile"><b>' . count($sm) . '</b><span>Pages on the website</span></div></div>'
+           . '<div class="tools">'
+           . '<a href="/sitemap_index.xml" target="_blank" rel="noopener"><b>sitemap_index.xml</b><small>Lists both sitemaps: submit this one</small></a>'
+           . '<a href="/sitemap.xml" target="_blank" rel="noopener"><b>sitemap.xml</b><small>' . $inMain . ' pages with images</small></a>'
+           . '<a href="/sitemap-blog.xml" target="_blank" rel="noopener"><b>sitemap-blog.xml</b><small>' . ($inBlog + $blogLive) . ' guides &amp; posts</small></a>'
+           . '<a href="/sitemap" target="_blank" rel="noopener"><b>/sitemap</b><small>Sitemap page for visitors</small></a>'
+           . '</div>';
+        $gConnected = g_connected_for_sitemaps();
+        echo '<div class="btn-row" style="margin-top:14px">' . ($gConnected ? '<form method="post" class="inline">' . csrf_field() . '<input type="hidden" name="do" value="seo_sitemap_submit"><button class="btn btn--primary">Submit sitemaps to Google</button></form>' : '<a class="btn btn--ghost" href="/admin/?tab=seo&view=analytics">Connect Google to submit sitemaps from here</a>')
+           . '<a class="btn btn--ghost" href="https://search.google.com/search-console/sitemaps" target="_blank" rel="noopener">Open Search Console sitemaps</a><a class="btn btn--ghost" href="https://www.bing.com/webmasters/sitemaps" target="_blank" rel="noopener">Open Bing sitemaps</a></div>'
+           . '<p class="muted" style="margin:10px 0 0"><small>' . ($gConnected ? 'Submitting needs the service account as a <b>Full</b> user in Search Console (Restricted can only read). ' : '') . 'You only need to submit once; Google re-reads the sitemaps by itself.</small></p></section>';
+        echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Every page</h2><input type="search" class="sm-find" placeholder="Filter…" aria-label="Filter pages" oninput="var q=this.value.toLowerCase();document.querySelectorAll(\'.sm-table tbody tr\').forEach(function(r){r.hidden=q&&r.textContent.toLowerCase().indexOf(q)<0})"></div>'
+           . '<div class="table"><table class="sm-table"><thead><tr><th>Page</th><th>Sitemap</th><th>Last change</th><th>Priority</th><th></th></tr></thead><tbody>';
+        foreach ($sm as $slug => $r) {
+            echo '<tr><td><a href="' . h(seo_url($slug)) . '" target="_blank" rel="noopener">' . h($slug === 'index' ? '/' : '/' . $slug) . '</a></td>'
+               . '<td>' . ($r['in'] ? '<span class="badge badge--green">' . h($r['where']) . '</span>' : '<span class="badge badge--grey">Not listed</span> <small class="muted">' . h($r['reason']) . '</small>') . '</td>'
+               . '<td><small>' . h(date('j M Y', strtotime($r['lastmod']))) . '</small></td><td><small>' . ($r['in'] && $r['where'] === 'sitemap.xml' ? h($r['priority']) : '—') . '</small></td>'
+               . '<td><a class="btn btn--ghost btn--sm" href="/admin/?tab=seo&page=' . h($slug) . '">' . ($r['in'] ? 'SEO' : 'Change') . '</a></td></tr>';
+        }
+        echo '</tbody></table></div></section>';
+        echo '<section class="card"><div class="card__head"><h2>Tools</h2></div><div class="tools">'
            . '<a href="https://pagespeed.web.dev/analysis?url=' . rawurlencode(QA_SITE . '/') . '" target="_blank" rel="noopener"><b>PageSpeed Insights</b><small>Speed &amp; Core Web Vitals</small></a>'
            . '<a href="https://search.google.com/test/rich-results?url=' . rawurlencode(QA_SITE . '/') . '" target="_blank" rel="noopener"><b>Rich Results Test</b><small>Check structured data</small></a>'
            . '<a href="https://validator.schema.org/#url=' . rawurlencode(QA_SITE . '/') . '" target="_blank" rel="noopener"><b>Schema validator</b><small>All JSON-LD on a page</small></a>'
            . '<a href="https://search.google.com/search-console" target="_blank" rel="noopener"><b>Search Console</b><small>Clicks, rankings &amp; errors</small></a>'
-           . '</div><p class="muted" style="margin:12px 0 0"><small>The sitemaps update by themselves when pages or posts change. Every page loads over HTTPS, and the server sends long cache times for images, CSS and JS.</small></p></section>';
+           . '</div><p class="muted" style="margin:12px 0 0"><small>A page is left out of the sitemap when it is hidden from Google (noindex) or its canonical points to another page. Change either in the page\'s SEO settings and the sitemap follows straight away.</small></p></section>';
     }
 
     if ($view === 'audit') {

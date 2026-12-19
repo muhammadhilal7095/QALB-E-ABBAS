@@ -29,6 +29,11 @@ if ($slug === 'free-tools') {
         $html = str_replace('<!-- FREE-TOOLS -->', '<p class="ft-empty">The list could not be loaded just now. Please refresh the page.</p>', $html);
     }
 }
+// Visitor sitemap (/sitemap): every public page, grouped.
+if ($slug === 'sitemap') {
+    try { require_once __DIR__ . '/_seo.php'; $html = str_replace('<!-- SITEMAP -->', seo_html_sitemap(), $html); }
+    catch (Throwable $e) { $html = str_replace('<!-- SITEMAP -->', '<p><a href="/sitemap.xml">sitemap.xml</a></p>', $html); }
+}
 // Text edits and added sections from Admin → SEO → page → Content.
 try {
     require_once __DIR__ . '/_content.php';
@@ -60,7 +65,7 @@ if (preg_match('#(^|,)\s*text/(markdown|x-markdown)\b#', $accept)) {
 // The footer is drawn by JavaScript; these plain links let crawlers that don't run
 // JavaScript find the About, Contact and legal pages. The script replaces them.
 $footerLinks = [['About us', '/about'], ['Our team', '/team'], ['Contact', '/contact'], ['Services', '/services'], ['Blog', '/blog'], ['Free tools', '/free-tools'],
-    ['Privacy Policy', '/privacy'], ['Terms and Conditions', '/terms'], ['Disclaimer', '/disclaimer']];
+    ['Privacy Policy', '/privacy'], ['Terms and Conditions', '/terms'], ['Disclaimer', '/disclaimer'], ['Sitemap', '/sitemap']];
 $nav = '<nav class="sr-only" aria-label="Site links"><ul>';
 foreach ($footerLinks as [$t, $h]) $nav .= '<li><a href="' . $h . '">' . $t . '</a></li>';
 $nav .= '</ul></nav>';

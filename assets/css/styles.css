@@ -1063,6 +1063,18 @@ html.modal-open { overflow: hidden; }
 .prose ul, .prose ol { padding-left: 1.3em; }
 .prose li { margin-bottom: .35em; }
 
+/* Visitor sitemap (/sitemap) */
+.smap { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; }
+.smap__group { padding: 22px 24px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.smap__group h2 { margin: 0 0 12px; font-size: 1.05rem; font-weight: 800; color: var(--ink); }
+.smap__group ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.smap__group a { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 0; color: var(--ink); text-decoration: none; font-size: .95rem; line-height: 1.35; }
+.smap__group a::before { content: ""; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--brand); opacity: .55; }
+.smap__group a:hover { color: var(--brand); }
+.smap__group a:hover::before { opacity: 1; }
+.smap__xml { margin-top: 28px; font-size: .875rem; color: var(--muted, #667085); text-align: center; }
+.smap__xml a { color: var(--brand); }
+
 /* Sections added in Admin → SEO → page → Add content */
 .qa-added__body { margin-inline: auto; }
 .qa-added__body > :first-child { margin-top: 0; }

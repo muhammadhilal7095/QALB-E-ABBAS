@@ -131,7 +131,7 @@ writeFileSync(join(SITE, "robots.txt"),
   "#   search    = yes: search engines and AI search may index the site and show links and short excerpts.\n" +
   "#   ai-input  = yes: AI assistants may read pages to answer a user's question (with a link to the page).\n" +
   "#   ai-train  = no:  please don't use the content to train or fine-tune AI models.\n" +
-  `User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nAllow: /\nDisallow: /admin/\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/sitemap-blog.xml\n`);
+  `User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nAllow: /\nDisallow: /admin/\n\nSitemap: ${SITE_URL}/sitemap_index.xml\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/sitemap-blog.xml\n`);
 
 console.log(`SEO tags written to ${pages.length - missing.length} pages; sitemap.xml lists ${sitemap.length} pages and ${sitemap.reduce((n, s) => n + s.images.length, 0)} images.`);
 if (missing.length) console.warn(`No SEO entry (skipped): ${missing.join(", ")}`);

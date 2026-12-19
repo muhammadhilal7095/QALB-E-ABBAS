@@ -1317,3 +1317,5 @@ a.kw-chip { padding-right: 11px; }
 }
 @media (max-width: 420px) { .perm2__ic { display: none; } }
 @media (max-width: 340px) { .perm2__grid { grid-template-columns: minmax(0, 1fr); } }
+
+.sm-find { max-width: 220px; padding: 7px 10px; font-size: .85rem; }

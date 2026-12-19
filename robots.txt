@@ -7,5 +7,6 @@ Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 Disallow: /admin/
 
+Sitemap: https://www.qalbeabbas.com/sitemap_index.xml
 Sitemap: https://www.qalbeabbas.com/sitemap.xml
 Sitemap: https://www.qalbeabbas.com/sitemap-blog.xml

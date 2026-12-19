@@ -144,6 +144,16 @@ function g_ga4(string $email, string $key, string $property): array {
     return $now + ['prev' => $before, 'daily' => $daily];
 }
 
+/** Ask Google to (re)read a sitemap. Needs the service account as a Full user (or Owner) in Search Console. */
+function g_submit_sitemap(string $sitemapUrl): void {
+    $set = g_settings();
+    if ($set['key'] === '' || $set['site'] === '') throw new RuntimeException('Connect Google Search Console first (Admin → SEO → Analytics).');
+    $k = g_parse_key($set['key']);
+    if (is_string($k)) throw new RuntimeException($k);
+    $tok = g_token($k[0], $k[1], 'https://www.googleapis.com/auth/webmasters');
+    g_request('PUT', 'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($set['site']) . '/sitemaps/' . rawurlencode($sitemapUrl), null, ['Authorization: Bearer ' . $tok, 'Content-Length: 0']);
+}
+
 /** Cached numbers; $refresh asks Google again. Each part keeps its own error. */
 function g_analytics(bool $refresh = false): array {
     $set = g_settings();

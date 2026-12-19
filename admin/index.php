@@ -461,6 +461,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($post['featured']) qa_update('posts', fn(array $l) => array_map(fn($p) => array_merge($p, ['featured' => false]), $l));
             if ($existing) qa_patch('posts', $post['id'], fn() => $post); else qa_insert('posts', $post);
             $live = blog_is_live($post);
+            if ($status === 'published' && $live) { try { require_once __DIR__ . '/../api/_indexnow.php'; indexnow_ping(QA_SITE . '/blog/' . $slug); } catch (Throwable $x) {} }
             flash($status === 'published' ? ($live ? 'Published — the post is live at /blog/' . $slug : 'Scheduled — it goes live on ' . when($pubAt) . '.') : 'Draft saved.');
             go('tab=blog&id=' . $post['id']);
 
@@ -1068,6 +1069,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $row['schema'] = $schema;
             qa_update('seo-pages', function (array $all) use ($slug, $row) { $all[$slug] = $row; return $all; });
             seo_log($slug, 'SEO settings saved' . ($row['keyword'] !== '' ? ' · focus keyword “' . $row['keyword'] . '”' : ''));
+            if (empty($row['noindex'])) { require_once __DIR__ . '/../api/_indexnow.php'; indexnow_ping(seo_url($slug)); }
             seo_snapshot(true);
             flash('Saved. The live page uses the new SEO straight away.'); go('tab=seo&page=' . $slug);
 
@@ -1075,7 +1077,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'seo_bulk_save':
             $pagesAll = seo_pages(); $changed = 0;
             $in = (array)($_POST['p'] ?? []);
-            qa_update('seo-pages', function (array $all) use ($in, $pagesAll, &$changed) {
+            $changedSlugs = [];
+            qa_update('seo-pages', function (array $all) use ($in, $pagesAll, &$changed, &$changedSlugs) {
                 foreach ($in as $slug => $v) {
                     if (!is_string($slug) || !isset($pagesAll[$slug]) || !is_array($v)) continue;
                     $def = seo_defaults((string)@file_get_contents($pagesAll[$slug]));
@@ -1093,10 +1096,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $left = array_filter(array_diff_key($row, ['updatedAt' => 1, 'twitterCard' => 1]), fn($x) => $x !== '' && $x !== false && $x !== null);
                     if (!$left && $row['noindex'] === $def['noindex']) unset($all[$slug]); else $all[$slug] = $row;
                     $changed++;
+                    if (!$row['noindex']) $changedSlugs[] = $slug;
                 }
                 return $all;
             });
-            if ($changed) { seo_log('', "Edit all pages: $changed page" . ($changed === 1 ? '' : 's') . ' updated'); seo_snapshot(true); }
+            if ($changed) { seo_log('', "Edit all pages: $changed page" . ($changed === 1 ? '' : 's') . ' updated'); seo_snapshot(true); require_once __DIR__ . '/../api/_indexnow.php'; indexnow_submit(array_map('seo_url', $changedSlugs), 6); }
             flash($changed ? "Saved $changed page" . ($changed === 1 ? '' : 's') . '. The live pages use the changes straight away.' : 'Nothing changed.'); go('tab=seo&view=bulk');
 
         // Use a recommended keyword as the focus keyword or add it to the secondary keywords.
@@ -1157,7 +1161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $all[$slug] = $pc;
                 return $all;
             });
-            if ($n) { seo_log($slug, "Page text edited ($n block" . ($n === 1 ? '' : 's') . ')'); seo_snapshot(true); }
+            if ($n) { seo_log($slug, "Page text edited ($n block" . ($n === 1 ? '' : 's') . ')'); seo_snapshot(true); require_once __DIR__ . '/../api/_indexnow.php'; indexnow_ping(seo_url($slug)); }
             flash($err !== '' ? $err : ($n ? "Saved $n change" . ($n === 1 ? '' : 's') . '. The live page shows them straight away.' : 'Nothing changed.'), $err !== '' ? 'err' : 'ok');
             go('tab=seo&content=' . $slug);
 
@@ -1198,6 +1202,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 return $all;
             });
             seo_log($slug, ($id ? 'Section updated: ' : 'Section added: ') . ($heading !== '' ? '“' . $heading . '”' : '(no heading)'));
+            if ($row['on']) { require_once __DIR__ . '/../api/_indexnow.php'; indexnow_ping(seo_url($slug)); }
             seo_snapshot(true);
             flash($row['on'] ? 'Section saved and live on the page.' : 'Section saved as hidden (turn it on to show it).'); go('tab=seo&content=' . $slug . '&part=sections');
 
@@ -1288,6 +1293,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qa_update('seo-google', function (array $g) use ($key, $site, $prop) { if ($key !== '') $g['key'] = $key; $g['site'] = $site; $g['ga4Property'] = $prop; return $g; });
             qa_update('seo-analytics', fn() => []);
             flash('Saved. Press "Refresh from Google" to load the numbers.'); go('tab=seo&view=analytics');
+
+        case 'seo_indexnow_all':
+            require_once __DIR__ . '/../api/_indexnow.php';
+            $urls = seo_index_urls();
+            [$ok, $msg] = indexnow_submit($urls);
+            if ($ok) seo_log('', 'IndexNow: ' . count($urls) . ' pages sent to Bing and other search engines');
+            flash($ok ? count($urls) . ' pages sent to Bing, Yandex and the other IndexNow search engines (' . $msg . ').' : 'IndexNow: ' . $msg, $ok ? 'ok' : 'err');
+            go('tab=seo&view=robots');
+
+        case 'seo_index_check':
+            require_once __DIR__ . '/../api/_google.php';
+            try {
+                $r = g_inspect_batch(seo_index_urls(), 15);
+                flash($r['checked'] ? 'Checked ' . $r['checked'] . ' pages with Google.' . ($r['left'] ? ' Press again for the next ' . min(15, $r['left']) . ' (' . $r['left'] . ' left).' : ' All pages checked.') : 'All pages were checked in the last 20 hours.');
+            } catch (Throwable $x) { flash('Google said: ' . $x->getMessage(), 'err'); }
+            go('tab=seo&view=robots#index');
 
         case 'seo_sitemap_submit':
             require_once __DIR__ . '/../api/_google.php';
@@ -1411,7 +1432,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=22"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=23"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2764,6 +2785,18 @@ if ($tab === 'assistant') {
 // ===========================================================================
 // SEO
 // ===========================================================================
+/** Every address that should be in Google: pages in the sitemaps plus published blog posts. */
+function seo_index_urls(): array {
+    $u = [];
+    foreach (seo_sitemap_status() as $slug => $r) if ($r['in']) $u[] = seo_url($slug);
+    foreach (blog_posts() as $p) if (blog_is_live($p) && empty($p['noindex']) && empty($p['canonical'])) $u[] = blog_url($p);
+    return array_values(array_unique($u));
+}
+function gsc_inspect_link(string $url): string {
+    $site = 'https://www.qalbeabbas.com/';
+    try { require_once __DIR__ . '/../api/_google.php'; $g = g_settings(); if ($g['site'] !== '') $site = $g['site']; } catch (Throwable $e) {}
+    return 'https://search.google.com/search-console/inspect?resource_id=' . rawurlencode($site) . '&id=' . rawurlencode($url);
+}
 function g_connected_for_sitemaps(): bool {
     try { require_once __DIR__ . '/../api/_google.php'; $g = g_settings(); return $g['key'] !== '' && $g['site'] !== ''; } catch (Throwable $e) { return false; }
 }
@@ -3162,13 +3195,36 @@ if ($tab === 'seo' && isset($_GET['page'])) {
         echo '<div class="btn-row" style="margin-top:14px">' . ($gConnected ? '<form method="post" class="inline">' . csrf_field() . '<input type="hidden" name="do" value="seo_sitemap_submit"><button class="btn btn--primary">Submit sitemaps to Google</button></form>' : '<a class="btn btn--ghost" href="/admin/?tab=seo&view=analytics">Connect Google to submit sitemaps from here</a>')
            . '<a class="btn btn--ghost" href="https://search.google.com/search-console/sitemaps" target="_blank" rel="noopener">Open Search Console sitemaps</a><a class="btn btn--ghost" href="https://www.bing.com/webmasters/sitemaps" target="_blank" rel="noopener">Open Bing sitemaps</a></div>'
            . '<p class="muted" style="margin:10px 0 0"><small>' . ($gConnected ? 'Submitting needs the service account as a <b>Full</b> user in Search Console (Restricted can only read). ' : '') . 'You only need to submit once; Google re-reads the sitemaps by itself.</small></p></section>';
+        // --- Indexing: IndexNow (Bing & co) and Google's own index status ---
+        require_once __DIR__ . '/../api/_indexnow.php';
+        $ixUrls = seo_index_urls();
+        $inx = qa_read('seo-indexnow');
+        $gIdx = qa_read('seo-index');
+        $gState = function (?array $r): array {   // [label, colour]
+            if (!$r) return ['Not checked', 'grey'];
+            if (!empty($r['error'])) return ['Error', 'red'];
+            $c = (string)$r['coverage'];
+            if ($r['verdict'] === 'PASS') return ['Indexed', 'green'];
+            if ($c === '') return ['Unknown', 'grey'];
+            return [$c, stripos($c, 'unknown') !== false || stripos($c, 'discovered') !== false || stripos($c, 'crawled') !== false ? 'amber' : 'red'];
+        };
+        $cnt = ['Indexed' => 0, 'other' => 0, 'none' => 0];
+        foreach ($ixUrls as $u) { $l = $gState($gIdx[$u] ?? null)[0]; $cnt[$l === 'Indexed' ? 'Indexed' : ($l === 'Not checked' ? 'none' : 'other')]++; }
+        echo '<section class="card" id="index"><div class="card__head"><h2>Indexing</h2><small class="muted">' . count($ixUrls) . ' addresses should be in search engines</small></div>'
+           . '<div class="audit-tiles"><div class="audit-tile audit-tile--ok"><b>' . $cnt['Indexed'] . '</b><span>Indexed by Google</span></div><div class="audit-tile' . ($cnt['other'] ? ' audit-tile--bad' : '') . '"><b>' . $cnt['other'] . '</b><span>Not indexed yet</span></div><div class="audit-tile"><b>' . $cnt['none'] . '</b><span>Not checked yet</span></div>'
+           . '<div class="audit-tile"><b>' . (!empty($inx['last']['ok']) ? '✓' : '—') . '</b><span>IndexNow' . (!empty($inx['last']) ? ': ' . h($inx['last']['msg']) . ', ' . h(ago($inx['last']['at'])) : ': not sent yet') . '</span></div></div>'
+           . '<div class="ix-grid"><div class="ix-box"><h3>Google</h3><p class="muted"><small>Google decides itself what it indexes; nobody can force it. The sitemaps tell Google about every page. Here you can see Google\'s real status for each page (read-only check, up to 2,000 a day), and use <b>Request indexing</b> in Search Console for important pages (about 10 a day).</small></p>'
+           . (g_connected_for_sitemaps() ? '<form method="post" class="inline">' . csrf_field() . '<input type="hidden" name="do" value="seo_index_check"><button class="btn btn--primary btn--sm">Check Google index status (next 15)</button></form>' : '<a class="btn btn--ghost btn--sm" href="/admin/?tab=seo&view=analytics">Connect Google to see the status</a>')
+           . '</div><div class="ix-box"><h3>Bing, Yandex &amp; others (IndexNow)</h3><p class="muted"><small>IndexNow tells Bing (whose results DuckDuckGo and Yahoo also use), Yandex, Seznam and Naver at once. After this, pages you change in the admin are sent by themselves.</small></p>'
+           . '<form method="post" class="inline">' . csrf_field() . '<input type="hidden" name="do" value="seo_indexnow_all"><button class="btn btn--primary btn--sm"' . (indexnow_key() === '' ? ' disabled' : '') . '>Send all ' . count($ixUrls) . ' pages now</button></form></div></div></section>';
         echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Every page</h2><input type="search" class="sm-find" placeholder="Filter…" aria-label="Filter pages" oninput="var q=this.value.toLowerCase();document.querySelectorAll(\'.sm-table tbody tr\').forEach(function(r){r.hidden=q&&r.textContent.toLowerCase().indexOf(q)<0})"></div>'
-           . '<div class="table"><table class="sm-table"><thead><tr><th>Page</th><th>Sitemap</th><th>Last change</th><th>Priority</th><th></th></tr></thead><tbody>';
+           . '<div class="table"><table class="sm-table"><thead><tr><th>Page</th><th>Sitemap</th><th>Google</th><th>Last change</th><th></th></tr></thead><tbody>';
         foreach ($sm as $slug => $r) {
             echo '<tr><td><a href="' . h(seo_url($slug)) . '" target="_blank" rel="noopener">' . h($slug === 'index' ? '/' : '/' . $slug) . '</a></td>'
                . '<td>' . ($r['in'] ? '<span class="badge badge--green">' . h($r['where']) . '</span>' : '<span class="badge badge--grey">Not listed</span> <small class="muted">' . h($r['reason']) . '</small>') . '</td>'
-               . '<td><small>' . h(date('j M Y', strtotime($r['lastmod']))) . '</small></td><td><small>' . ($r['in'] && $r['where'] === 'sitemap.xml' ? h($r['priority']) : '—') . '</small></td>'
-               . '<td><a class="btn btn--ghost btn--sm" href="/admin/?tab=seo&page=' . h($slug) . '">' . ($r['in'] ? 'SEO' : 'Change') . '</a></td></tr>';
+               . '<td>' . ($r['in'] ? (function () use ($gState, $gIdx, $slug) { $g = $gIdx[seo_url($slug)] ?? null; [$l, $c] = $gState($g); return '<span class="badge badge--' . $c . '" title="' . h($g['error'] ?? ($g && $g['lastCrawl'] ? 'Last crawled ' . date('j M Y', strtotime($g['lastCrawl'])) : '')) . '">' . h($l) . '</span>'; })() : '<small class="muted">—</small>') . '</td>'
+               . '<td><small>' . h(date('j M Y', strtotime($r['lastmod']))) . '</small></td>'
+               . '<td class="row-actions">' . ($r['in'] ? '<a class="btn btn--ghost btn--sm" href="' . h(gsc_inspect_link(seo_url($slug))) . '" target="_blank" rel="noopener" title="Open in Search Console, then press Request indexing">Request indexing</a>' : '') . '<a class="btn btn--ghost btn--sm" href="/admin/?tab=seo&page=' . h($slug) . '">' . ($r['in'] ? 'SEO' : 'Change') . '</a></td></tr>';
         }
         echo '</tbody></table></div></section>';
         echo '<section class="card"><div class="card__head"><h2>Tools</h2></div><div class="tools">'

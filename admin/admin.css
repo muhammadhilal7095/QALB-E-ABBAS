@@ -1319,3 +1319,9 @@ a.kw-chip { padding-right: 11px; }
 @media (max-width: 340px) { .perm2__grid { grid-template-columns: minmax(0, 1fr); } }
 
 .sm-find { max-width: 220px; padding: 7px 10px; font-size: .85rem; }
+
+.ix-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ix-box { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card-2, var(--grey-soft)); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.ix-box h3 { margin: 0; font-size: 1rem; color: var(--ink); }
+.ix-box p { margin: 0 0 6px; }
+@media (max-width: 800px) { .ix-grid { grid-template-columns: minmax(0, 1fr); } }

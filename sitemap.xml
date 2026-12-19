@@ -498,6 +498,7 @@
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/ebay/eb-analytics.webp</image:loc></image:image>
   </url>
   <url><loc>https://www.qalbeabbas.com/about</loc><lastmod>2026-11-22</lastmod><priority>0.6</priority></url>
+  <url><loc>https://www.qalbeabbas.com/assessment</loc><lastmod>2026-11-22</lastmod><priority>0.6</priority></url>
   <url><loc>https://www.qalbeabbas.com/blog</loc><lastmod>2026-12-13</lastmod><priority>0.6</priority>
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/hero/amazon.webp</image:loc></image:image>
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/hero/amazon-800.webp</image:loc></image:image>
@@ -522,5 +523,8 @@
     <image:image><image:loc>https://www.qalbeabbas.com/assets/img/services/sv-office-meeting.webp</image:loc></image:image>
   </url>
   <url><loc>https://www.qalbeabbas.com/live</loc><lastmod>2026-12-19</lastmod><priority>0.5</priority></url>
+  <url><loc>https://www.qalbeabbas.com/disclaimer</loc><lastmod>2026-12-13</lastmod><priority>0.3</priority></url>
+  <url><loc>https://www.qalbeabbas.com/privacy</loc><lastmod>2026-12-19</lastmod><priority>0.3</priority></url>
   <url><loc>https://www.qalbeabbas.com/sitemap</loc><lastmod>2026-12-19</lastmod><priority>0.3</priority></url>
+  <url><loc>https://www.qalbeabbas.com/terms</loc><lastmod>2026-12-13</lastmod><priority>0.3</priority></url>
 </urlset>

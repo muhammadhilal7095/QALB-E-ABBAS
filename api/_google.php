@@ -154,6 +154,39 @@ function g_submit_sitemap(string $sitemapUrl): void {
     g_request('PUT', 'https://www.googleapis.com/webmasters/v3/sites/' . rawurlencode($set['site']) . '/sitemaps/' . rawurlencode($sitemapUrl), null, ['Authorization: Bearer ' . $tok, 'Content-Length: 0']);
 }
 
+/**
+ * Google's own index status of pages (URL Inspection API, read-only).
+ * Checks up to $max pages that were not checked in the last 20 hours; results kept in seo-index.json.
+ */
+function g_inspect_batch(array $urls, int $max = 15): array {
+    $set = g_settings();
+    if ($set['key'] === '' || $set['site'] === '') throw new RuntimeException('Connect Google Search Console first (Admin → SEO → Analytics).');
+    $k = g_parse_key($set['key']);
+    if (is_string($k)) throw new RuntimeException($k);
+    $have = qa_read('seo-index');
+    $todo = array_values(array_filter($urls, fn($u) => empty($have[$u]['at']) || strtotime((string)$have[$u]['at']) < time() - 20 * 3600));
+    usort($todo, fn($a, $b) => strcmp((string)($have[$a]['at'] ?? ''), (string)($have[$b]['at'] ?? '')));
+    $todo = array_slice($todo, 0, $max);
+    if (!$todo) return ['checked' => 0, 'left' => 0];
+    @set_time_limit(150);
+    $tok = g_token($k[0], $k[1], 'https://www.googleapis.com/auth/webmasters.readonly');
+    $res = [];
+    foreach ($todo as $u) {
+        try {
+            $j = g_request('POST', 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect', ['inspectionUrl' => $u, 'siteUrl' => $set['site']], ['Authorization: Bearer ' . $tok]);
+            $r = $j['inspectionResult']['indexStatusResult'] ?? [];
+            $res[$u] = ['at' => qa_now(), 'verdict' => (string)($r['verdict'] ?? ''), 'coverage' => (string)($r['coverageState'] ?? ''), 'lastCrawl' => (string)($r['lastCrawlTime'] ?? ''),
+                'fetch' => (string)($r['pageFetchState'] ?? ''), 'robots' => (string)($r['robotsTxtState'] ?? ''), 'canonical' => (string)($r['googleCanonical'] ?? ''), 'link' => (string)($j['inspectionResult']['inspectionResultLink'] ?? '')];
+        } catch (Throwable $e) {
+            $res[$u] = ['at' => qa_now(), 'error' => $e->getMessage()];
+            if (stripos($e->getMessage(), 'quota') !== false) break;
+        }
+    }
+    qa_update('seo-index', function (array $all) use ($res) { foreach ($res as $u => $r) $all[$u] = $r; return $all; });
+    $left = count(array_filter($urls, fn($u) => !isset($res[$u]) && (empty($have[$u]['at']) || strtotime((string)$have[$u]['at']) < time() - 20 * 3600)));
+    return ['checked' => count($res), 'left' => $left];
+}
+
 /** Cached numbers; $refresh asks Google again. Each part keeps its own error. */
 function g_analytics(bool $refresh = false): array {
     $set = g_settings();

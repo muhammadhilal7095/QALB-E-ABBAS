@@ -1,4 +1,9 @@
+# Content signals (https://contentsignals.org): how this site's content may be used.
+#   search    = yes: search engines and AI search may index the site and show links and short excerpts.
+#   ai-input  = yes: AI assistants may read pages to answer a user's question (with a link to the page).
+#   ai-train  = no:  please don't use the content to train or fine-tune AI models.
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 Disallow: /admin/
 

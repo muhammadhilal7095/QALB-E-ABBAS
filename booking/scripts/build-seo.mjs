@@ -126,7 +126,12 @@ writeFileSync(LASTMOD_FILE, JSON.stringify(lastmod, null, 1) + "\n");
 writeFileSync(join(SITE, "robots.txt"),
   // Pages like /cart are kept out with "noindex" (not Disallow), so Google can still read that tag.
   // /admin is the private dashboard; /sitemap-blog.xml lists posts written in Admin → Blog.
-  `User-agent: *\nAllow: /\nDisallow: /admin/\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/sitemap-blog.xml\n`);
+  // Content-Signal (https://contentsignals.org): search and AI answers may use the pages; AI training may not.
+  "# Content signals (https://contentsignals.org): how this site's content may be used.\n" +
+  "#   search    = yes: search engines and AI search may index the site and show links and short excerpts.\n" +
+  "#   ai-input  = yes: AI assistants may read pages to answer a user's question (with a link to the page).\n" +
+  "#   ai-train  = no:  please don't use the content to train or fine-tune AI models.\n" +
+  `User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nAllow: /\nDisallow: /admin/\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/sitemap-blog.xml\n`);
 
 console.log(`SEO tags written to ${pages.length - missing.length} pages; sitemap.xml lists ${sitemap.length} pages and ${sitemap.reduce((n, s) => n + s.images.length, 0)} images.`);
 if (missing.length) console.warn(`No SEO entry (skipped): ${missing.join(", ")}`);

@@ -944,6 +944,102 @@
     });
   }
 
+  /* ---------- Tools for AI agents in the browser (WebMCP) ------------------
+     Browsers with WebMCP (navigator.modelContext) let an AI assistant use these
+     tools on this site instead of guessing from the page: read the business
+     details, find a service, read prices, open the booking page. All read-only
+     except open_booking, which only opens the page (the visitor books and pays
+     themselves). Browsers without WebMCP skip this. */
+  function initAgentTools() {
+    var mc = navigator.modelContext;
+    if (!mc || (typeof mc.registerTool !== "function" && typeof mc.provideContext !== "function")) return;
+    var origin = location.origin;
+    var abs = function (u) { return /^https?:/.test(u) ? u : origin + (u.charAt(0) === "/" ? "" : "/") + u; };
+    var text = function (t) { return { content: [{ type: "text", text: typeof t === "string" ? t : JSON.stringify(t, null, 1) }] }; };
+    var allServices = function () {
+      var out = [];
+      (CFG.services || []).forEach(function (g) {
+        out.push({ name: g.title, about: g.desc || "", url: abs(g.page) });
+        (g.items || []).forEach(function (it) { if (it[2] && it[2] !== g.page) out.push({ name: it[0] + " (" + g.title + ")", url: abs(it[2]) }); });
+      });
+      return out;
+    };
+    // Offers (prices) from a page's JSON-LD: the same prices as the page's Pricing section.
+    var offersIn = function (html) {
+      var found = [];
+      String(html).replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, function (all, json) {
+        try {
+          (function walk(o) {
+            if (!o || typeof o !== "object") return;
+            if (o["@type"] === "Offer" && o.price) found.push({ name: o.name, price: o.price, currency: o.priceCurrency, details: o.description || "", url: o.url });
+            for (var k in o) walk(o[k]);
+          })(JSON.parse(json));
+        } catch (e) { /* skip a broken block */ }
+        return all;
+      });
+      return found;
+    };
+    var C = CFG.contact || {}, S = CFG.social || {};
+    var tools = [
+      {
+        name: "get_business_info",
+        description: "Who Qalb-E-Abbas is: what the business does, email, location, opening hours, social profiles and the main page links (booking, contact, about, privacy, terms).",
+        inputSchema: { type: "object", properties: {} },
+        annotations: { readOnlyHint: true },
+        execute: function () {
+          var social = {}; for (var k in S) if (S[k]) social[k] = S[k];
+          return Promise.resolve(text({
+            name: CFG.brand && CFG.brand.name, website: origin + "/",
+            about: "E-commerce growth services (Amazon FBA, eBay, TikTok Shop, Walmart, Etsy, Shopify), company formation for non-residents (UK LTD, US LLC, UAE, Malta, Pakistan), tax filing, product sourcing, digital marketing, automation, web development and online courses (Qalb-E-Abbas University).",
+            email: C.email, location: C.location, hours: C.hours, social: social,
+            pages: { book: abs(CFG.links.book), contact: abs(CFG.links.contact), about: abs(CFG.links.about), services: abs(CFG.links.services), privacy: abs(CFG.links.privacy), terms: abs(CFG.links.terms), summaryForAI: abs("/llms.txt") }
+          }));
+        }
+      },
+      {
+        name: "list_services",
+        description: "List the services Qalb-E-Abbas offers, each with its page link. Optionally filter by a word, e.g. \"amazon\", \"llc\", \"tax\" or \"marketing\".",
+        inputSchema: { type: "object", properties: { query: { type: "string", description: "Optional word to filter the services by." } } },
+        annotations: { readOnlyHint: true },
+        execute: function (args) {
+          var q = String((args && args.query) || "").toLowerCase().trim(), list = allServices();
+          if (q) list = list.filter(function (s) { return (s.name + " " + s.about + " " + s.url).toLowerCase().indexOf(q) !== -1; });
+          return Promise.resolve(text(list.length ? list : "No service matches \"" + q + "\". Call list_services without a query to see all services."));
+        }
+      },
+      {
+        name: "get_prices",
+        description: "Read the fixed prices shown on a Qalb-E-Abbas page (the same prices the site charges). Give a page path such as \"/amazon-fba\", \"/uk-ltd-formation\" or \"/university\"; without one, the current page is used (the homepage lists the paid consultations).",
+        inputSchema: { type: "object", properties: { page: { type: "string", description: "Page path on this site, e.g. /amazon-fba. Optional." } } },
+        annotations: { readOnlyHint: true },
+        execute: function (args) {
+          var path = String((args && args.page) || "").trim();
+          var done = function (list, where) { return text(list.length ? { page: where, prices: list } : "No fixed prices are listed on " + where + ". Try a service page (see list_services) or book a consultation: " + abs(CFG.links.book)); };
+          if (!path) return Promise.resolve(done(offersIn(document.documentElement.innerHTML), location.href));
+          if (!/^\/[a-z0-9\-\/]*$/i.test(path)) return Promise.resolve(text("Please give a path on this site, e.g. /amazon-fba."));
+          return fetch(path, { credentials: "omit" }).then(function (r) { return r.ok ? r.text() : ""; })
+            .then(function (h) { return done(offersIn(h), abs(path)); })
+            .catch(function () { return text("Couldn't open " + path + " right now."); });
+        }
+      },
+      {
+        name: "open_booking",
+        description: "Open the page where the visitor can book a paid consultation with Qalb-E-Abbas (they choose a time and pay there themselves). Optional topic, e.g. \"amazon\", \"uk-company-formation\" or \"taxation\".",
+        inputSchema: { type: "object", properties: { topic: { type: "string", description: "Optional topic to preselect." } } },
+        execute: function (args) {
+          var t = String((args && args.topic) || "").toLowerCase().replace(/[^a-z0-9\-]/g, "");
+          var url = abs(CFG.links.book) + (t ? "?topic=" + t : "");
+          setTimeout(function () { location.href = url; }, 50);
+          return Promise.resolve(text("Opening " + url));
+        }
+      }
+    ];
+    try {
+      if (typeof mc.registerTool === "function") tools.forEach(function (t) { try { mc.registerTool(t); } catch (e) { /* already registered */ } });
+      else mc.provideContext({ tools: tools });
+    } catch (e) { /* WebMCP not usable here */ }
+  }
+
   /* ---------- Boot ------------------------------------------------------- */
   applyBrandColors();
   injectSprite();
@@ -966,6 +1062,7 @@
   initAssistant();
   initTabs();
   initAnalytics();
+  initAgentTools();
 
   // Expose small helpers for page scripts.
   window.Site = { icon: icon, esc: esc, resolveLink: resolveLink, hydrateLinks: hydrateLinks, toast: toast, reducedMotion: REDUCED_MQ };

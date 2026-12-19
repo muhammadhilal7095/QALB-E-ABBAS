@@ -21,7 +21,25 @@ const sameAs = [...socialBlock.matchAll(/:\s*"(https?:\/\/[^"]+)"/g)].map((m) =>
 
 const ORG_ID = `${SITE_URL}/#organization`;
 const DAY = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const avail = JSON.parse(readFileSync(join(SITE, "booking/src/lib/service-catalog.json"), "utf8")).availability;
+const catalog = JSON.parse(readFileSync(join(SITE, "booking/src/lib/service-catalog.json"), "utf8"));
+const avail = catalog.availability;
+// Prices as Offer schema, from the same catalog the website charges from (so they can't drift apart):
+// each service page gets the offers shown in its Pricing section; the homepage gets the consultation types.
+const offer = (name, price, cur, desc, url) => ({ "@type": "Offer", name, price: String(price), priceCurrency: cur, ...(desc ? { description: desc } : {}), url, availability: "https://schema.org/InStock", seller: { "@id": `${SITE_URL}/#organization` } });
+const pageOffers = {};
+for (const page of Object.values(catalog.pages)) {
+  if (!page.file) continue;
+  const url = `${SITE_URL}/${page.file.replace(/\.html$/, "")}`;
+  const list = [];
+  for (const g of page.groups || []) for (const it of g.items || []) {
+    const cur = it.currency || g.currency || page.currency;
+    if (it.price == null || !cur) continue;
+    list.push(offer(it.name, it.price, cur, [it.note, it.desc].filter(Boolean).join(". "), url));
+  }
+  if (list.length) pageOffers[page.file] = list;
+}
+const consultOffers = (catalog.consultations?.types || []).filter((c) => c.price != null && c.currency)
+  .map((c) => offer(`${c.name} (${c.minutes} min)`, c.price, c.currency, c.desc, `${SITE_URL}/book-consultation`));
 const hours = { days: avail.days.map((d) => DAY[d]), start: avail.start, end: avail.end };
 const org = {
   "@type": "ProfessionalService",
@@ -54,6 +72,7 @@ for (const file of readdirSync(SITE).filter((f) => f.endsWith(".html") && !f.sta
 
   if (file === "index.html") {
     graph.push({ "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: `${SITE_URL}/`, name: "Qalb-E-Abbas", publisher: { "@id": ORG_ID }, inLanguage: "en-GB" });
+    if (consultOffers.length) graph.push({ "@type": "OfferCatalog", "@id": `${SITE_URL}/#consultations`, name: "Paid consultations", url: `${SITE_URL}/book-consultation`, itemListElement: consultOffers });
   }
 
   // Breadcrumbs from <ol class="breadcrumb …">
@@ -68,8 +87,13 @@ for (const file of readdirSync(SITE).filter((f) => f.endsWith(".html") && !f.sta
     if (items.length > 1) graph.push({ "@type": "BreadcrumbList", itemListElement: items });
     // Service pages: breadcrumb Home / Services / <service>
     if (items.length === 3 && items[1].name === "Services") {
-      graph.push({ "@type": "Service", name: items[2].name, serviceType: items[2].name, description: desc, url, provider: { "@id": ORG_ID }, areaServed: org.areaServed });
+      graph.push({ "@type": "Service", name: items[2].name, serviceType: items[2].name, description: desc, url, provider: { "@id": ORG_ID }, areaServed: org.areaServed, ...(pageOffers[file] ? { offers: pageOffers[file] } : {}) });
+      if (pageOffers[file]) pageOffers[file].used = true;
     }
+  }
+
+  if (pageOffers[file] && !pageOffers[file].used) {
+    graph.push({ "@type": "OfferCatalog", name: `${title.split("|")[0].trim()}: prices`, url, itemListElement: pageOffers[file] });
   }
 
   // FAQs: <details><summary>Question</summary><div>Answer</div></details>

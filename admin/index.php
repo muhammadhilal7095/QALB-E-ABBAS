@@ -1363,12 +1363,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'team_toggle':
             qa_patch('admin-team', $id, function (array $x) { $x['active'] = empty($x['active']); return $x; });
             $m = team_find($id);
-            flash($m && !empty($m['active']) ? 'Access turned back on.' : 'Access turned off. They are signed out straight away.'); go('tab=team');
+            flash($m && !empty($m['active']) ? 'Access turned back on.' : 'Access turned off. They are signed out straight away.'); go('tab=team' . (!empty($_POST['back']) ? '&id=' . $id : ''));
 
         case 'team_resend':
             $m = team_find($id);
             if ($m && !empty($m['active'])) { team_invite($m, !empty($m['passwordHash'])); flash('Email sent to ' . $m['email'] . '.'); }
-            go('tab=team');
+            go('tab=team' . (!empty($_POST['back']) ? '&id=' . $id : ''));
 
         case 'team_delete':
             qa_update('admin-team', fn(array $l) => array_values(array_filter($l, fn($x) => $x['id'] !== $id)));
@@ -1398,7 +1398,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=20"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=21"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -3366,43 +3366,77 @@ if ($tab === 'media') {
 // ===========================================================================
 if ($tab === 'team' && is_owner()) {
     $team = team_all();
-    $permBoxes = function (array $on) {
-        $o = '<div class="perm-grid">';
-        foreach (TEAM_SECTIONS as $k => $label) $o .= '<label class="check"><input type="checkbox" name="perms[]" value="' . $k . '"' . (in_array($k, $on, true) ? ' checked' : '') . '> ' . h($label) . '</label>';
-        return $o . '</div>';
-    };
-    if ($id && ($m = team_find($id))) {
-        echo '<a class="back" href="/admin/?tab=team">' . icon('back') . 'Team access</a>';
-        echo '<header class="head"><div><h1>' . h($m['name']) . '</h1><p class="muted">' . h($m['email']) . '</p></div></header>';
-        echo '<form method="post" class="card stack narrow">' . csrf_field() . '<input type="hidden" name="do" value="team_update"><input type="hidden" name="id" value="' . h($m['id']) . '">'
-           . '<label>Name<input name="name" value="' . h($m['name']) . '" maxlength="80" required></label>'
-           . '<fieldset class="perm"><legend>Sections they can open</legend>' . $permBoxes((array)($m['perms'] ?? [])) . '<p class="muted">Everyone can see the dashboard (only the parts for their sections). Settings and Team access are for the owner only.</p></fieldset>'
-           . '<button class="btn btn--primary">Save access</button></form>';
-    } else {
-        echo '<header class="head"><div><h1>Team access</h1><p class="muted">Give team members their own login and choose what each person can open.</p></div></header>';
-        echo '<div class="grid2 grid2--wide"><section class="card card--flush">';
-        if (!$team) echo '<div class="card" style="border:0">' . empty_state('No team members yet. Add the first one using the form.') . '</div>';
-        else {
-            echo '<div class="table"><table><thead><tr><th>Person</th><th>Access</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>';
-            foreach ($team as $m) {
-                $status = empty($m['active']) ? ['Turned off', 'grey'] : (empty($m['passwordHash']) ? ['Invited', 'amber'] : ['Active', 'green']);
-                $labels = array_map(fn($k) => TEAM_SECTIONS[$k] ?? $k, (array)($m['perms'] ?? []));
-                echo '<tr><td><a href="/admin/?tab=team&id=' . h($m['id']) . '"><b>' . h($m['name']) . '</b></a><small>' . h($m['email']) . '</small></td>'
-                   . '<td><small class="perm-list">' . h(implode(', ', $labels)) . '</small></td>'
-                   . '<td><span class="badge badge--' . $status[1] . '">' . $status[0] . '</span></td>'
-                   . '<td>' . (!empty($m['lastLogin']) ? ago($m['lastLogin']) : '—') . '</td>'
-                   . '<td class="row-actions"><a class="btn btn--ghost btn--sm" href="/admin/?tab=team&id=' . h($m['id']) . '">Edit</a>'
-                   . (!empty($m['active']) ? '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="team_resend"><input type="hidden" name="id" value="' . h($m['id']) . '"><button class="btn btn--ghost btn--sm" title="' . (empty($m['passwordHash']) ? 'Send the invitation again' : 'Send a password reset link') . '">' . (empty($m['passwordHash']) ? 'Resend invite' : 'Reset password') . '</button></form>' : '')
-                   . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="team_toggle"><input type="hidden" name="id" value="' . h($m['id']) . '"><button class="btn btn--ghost btn--sm">' . (empty($m['active']) ? 'Turn on' : 'Turn off') . '</button></form>'
-                   . '<form method="post" onsubmit="return confirm(\'Remove ' . h(addslashes($m['name'])) . ' permanently?\')">' . csrf_field() . '<input type="hidden" name="do" value="team_delete"><input type="hidden" name="id" value="' . h($m['id']) . '"><button class="linkbtn linkbtn--danger">Remove</button></form></td></tr>';
-            }
-            echo '</tbody></table></div>';
+    $secIcon = ['orders' => 'cart', 'enquiries' => 'mail', 'reviews' => 'star', 'prices' => 'tag', 'members' => 'users', 'live' => 'video', 'screen' => 'screen', 'assistant' => 'bot', 'blog' => 'pen', 'freetools' => 'gift', 'media' => 'image', 'seo' => 'search'];
+    $groups = ['Business' => ['orders', 'enquiries', 'reviews', 'prices', 'members'], 'Live' => ['live', 'screen'], 'Content' => ['assistant', 'blog', 'freetools', 'media', 'seo']];
+    $presets = ['Sales & support' => ['orders', 'enquiries', 'reviews'], 'Content & SEO' => ['blog', 'freetools', 'media', 'seo'], 'Live & members' => ['live', 'screen', 'members'], 'Everything' => array_keys(TEAM_SECTIONS)];
+    $permBoxes = function (array $on) use ($secIcon, $groups, $presets) {
+        $o = '<div class="perm2" data-perm><div class="perm2__top"><span class="perm2__label">Sections they can open</span><span class="perm2__count" data-perm-count>' . count($on) . ' of ' . count(TEAM_SECTIONS) . '</span></div>'
+           . '<div class="perm2__presets" role="group" aria-label="Quick choices">';
+        foreach ($presets as $label => $keys) $o .= '<button type="button" class="perm2__preset" data-preset="' . h(implode(',', $keys)) . '">' . h($label) . '</button>';
+        $o .= '<button type="button" class="perm2__preset perm2__preset--clear" data-preset="">Clear</button></div>';
+        foreach ($groups as $g => $keys) {
+            $o .= '<div class="perm2__group"><span class="perm2__g">' . h($g) . '</span><div class="perm2__grid">';
+            foreach ($keys as $k) $o .= '<label class="perm2__tile"><input type="checkbox" name="perms[]" value="' . $k . '"' . (in_array($k, $on, true) ? ' checked' : '') . '><span class="perm2__ic">' . icon($secIcon[$k]) . '</span><span class="perm2__name">' . h(TEAM_SECTIONS[$k]) . '</span><span class="perm2__tick" aria-hidden="true"></span></label>';
+            $o .= '</div></div>';
         }
-        echo '</section><form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="team_add"><h2>Add a team member</h2>'
-           . '<label>Full name<input name="name" maxlength="80" required></label>'
-           . '<label>Email<input type="email" name="email" maxlength="160" required><small>They get an email to choose their own password (link valid for 48 hours).</small></label>'
-           . '<fieldset class="perm"><legend>Sections they can open</legend>' . $permBoxes(['orders', 'enquiries']) . '</fieldset>'
-           . '<button class="btn btn--primary">Send invitation</button></form></div>';
+        return $o . '<p class="muted perm2__note"><small>Everyone sees the dashboard (only the parts for their sections). Settings, Payments and Team access are for the owner only.</small></p></div>';
+    };
+    $status = fn(array $m) => empty($m['active']) ? ['Turned off', 'grey'] : (empty($m['passwordHash']) ? ['Invited', 'amber'] : ['Active', 'green']);
+    $initials = function (string $n) { $p = preg_split('/\s+/', trim($n)); return mb_strtoupper(mb_substr($p[0] ?? '?', 0, 1) . (count($p) > 1 ? mb_substr(end($p), 0, 1) : '')); };
+    $actions = function (array $m, bool $onPage) {
+        $hid = csrf_field() . '<input type="hidden" name="id" value="' . h($m['id']) . '">' . ($onPage ? '<input type="hidden" name="back" value="1">' : '');
+        $o = '';
+        if (!empty($m['active'])) $o .= '<form method="post" class="inline">' . $hid . '<input type="hidden" name="do" value="team_resend"><button class="btn btn--ghost btn--sm" title="' . (empty($m['passwordHash']) ? 'Send the invitation email again' : 'Email a link to choose a new password') . '">' . icon('mail') . (empty($m['passwordHash']) ? 'Resend invite' : 'Reset password') . '</button></form>';
+        $o .= '<form method="post" class="inline"' . (!empty($m['active']) ? ' onsubmit="return confirm(\'Turn off access for ' . h(addslashes($m['name'])) . '? They are signed out straight away.\')"' : '') . '>' . $hid . '<input type="hidden" name="do" value="team_toggle"><button class="btn btn--ghost btn--sm">' . (empty($m['active']) ? 'Turn on' : 'Turn off') . '</button></form>';
+        $o .= '<form method="post" class="inline" onsubmit="return confirm(\'Remove ' . h(addslashes($m['name'])) . ' permanently? They can no longer sign in.\')">' . csrf_field() . '<input type="hidden" name="id" value="' . h($m['id']) . '"><input type="hidden" name="do" value="team_delete"><button class="linkbtn linkbtn--danger">Remove</button></form>';
+        return $o;
+    };
+    $permJs = '<script>document.querySelectorAll("[data-perm]").forEach(function(w){var boxes=[].slice.call(w.querySelectorAll("input[type=checkbox]")),c=w.querySelector("[data-perm-count]");function u(){var n=boxes.filter(function(b){return b.checked}).length;c.textContent=n+" of "+boxes.length;c.classList.toggle("is-zero",!n);w.querySelectorAll("[data-preset]").forEach(function(p){var k=p.dataset.preset?p.dataset.preset.split(","):[];p.classList.toggle("is-on",k.length>0&&boxes.every(function(b){return (k.indexOf(b.value)>=0)===b.checked}));});}'
+        . 'w.addEventListener("change",u);w.querySelectorAll("[data-preset]").forEach(function(p){p.addEventListener("click",function(){var k=p.dataset.preset?p.dataset.preset.split(","):[];boxes.forEach(function(b){b.checked=k.indexOf(b.value)>=0});u();});});'
+        . 'var f=w.closest("form");if(f)f.addEventListener("submit",function(e){if(!boxes.some(function(b){return b.checked})){e.preventDefault();c.textContent="Choose at least one section";c.classList.add("is-zero");w.scrollIntoView({behavior:"smooth",block:"center"});}});u();});</script>';
+
+    if ($id && ($m = team_find($id))) {
+        [$st, $sc] = $status($m);
+        echo '<a class="back" href="/admin/?tab=team">' . icon('back') . 'Team access</a>';
+        echo '<header class="head team-head"><div class="team-who"><span class="team-av team-av--lg">' . h($initials($m['name'])) . '</span><div><h1>' . h($m['name']) . '</h1><p class="muted">' . h($m['email']) . '</p></div></div><div class="head__badges"><span class="badge badge--' . $sc . '">' . $st . '</span></div></header>';
+        echo '<div class="team-layout"><form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="team_update"><input type="hidden" name="id" value="' . h($m['id']) . '">'
+           . '<h2>Access</h2><label>Name<input name="name" value="' . h($m['name']) . '" maxlength="80" required></label>'
+           . $permBoxes((array)($m['perms'] ?? []))
+           . '<div class="btn-row"><button class="btn btn--primary">Save access</button><a class="btn btn--ghost" href="/admin/?tab=team">Cancel</a></div></form>';
+        echo '<aside class="card stack team-side"><h2>Account</h2><dl class="team-dl"><div><dt>Status</dt><dd><span class="badge badge--' . $sc . '">' . $st . '</span></dd></div>'
+           . '<div><dt>Last sign-in</dt><dd>' . (!empty($m['lastLogin']) ? h(ago($m['lastLogin'])) : 'Never') . '</dd></div>'
+           . '<div><dt>Added</dt><dd>' . (!empty($m['createdAt']) ? h(ago($m['createdAt'])) : '—') . '</dd></div></dl>'
+           . '<div class="team-side__actions">' . $actions($m, true) . '</div>'
+           . '<p class="muted"><small>Turning access off signs them out straight away. A password reset emails them a link valid for 48 hours; you never see or send their password.</small></p></aside></div>';
+        echo $permJs;
+    } else {
+        $n = ['all' => count($team), 'active' => 0, 'invited' => 0, 'off' => 0];
+        foreach ($team as $m) { $s = $status($m)[0]; $n[$s === 'Active' ? 'active' : ($s === 'Invited' ? 'invited' : 'off')]++; }
+        echo '<header class="head"><div><h1>Team access</h1><p class="muted">Give team members their own login and choose what each person can open.</p></div></header>';
+        echo '<div class="team-stats"><div class="team-stat"><b>' . $n['all'] . '</b><span>Team members</span></div><div class="team-stat"><b class="ok">' . $n['active'] . '</b><span>Active</span></div><div class="team-stat"><b' . ($n['invited'] ? ' class="warn"' : '') . '>' . $n['invited'] . '</b><span>Waiting for invite</span></div><div class="team-stat"><b>' . $n['off'] . '</b><span>Turned off</span></div></div>';
+        echo '<div class="team-layout"><section class="team-list">';
+        if (!$team) echo '<div class="card">' . empty_state('No team members yet. Add the first one with the form.') . '</div>';
+        else {
+            if (count($team) > 3) echo '<input type="search" class="team-search" placeholder="Search team…" aria-label="Search team" oninput="var q=this.value.toLowerCase();document.querySelectorAll(\'.team-card\').forEach(function(c){c.hidden=q&&c.textContent.toLowerCase().indexOf(q)<0})">';
+            foreach ($team as $m) {
+                [$st, $sc] = $status($m);
+                $perms = (array)($m['perms'] ?? []);
+                $all = count($perms) === count(TEAM_SECTIONS);
+                echo '<article class="card team-card' . (empty($m['active']) ? ' is-off' : '') . '"><div class="team-card__top"><span class="team-av">' . h($initials($m['name'])) . '</span>'
+                   . '<div class="team-card__who"><a href="/admin/?tab=team&id=' . h($m['id']) . '"><b>' . h($m['name']) . '</b></a><small>' . h($m['email']) . '</small></div>'
+                   . '<div class="team-card__meta"><span class="badge badge--' . $sc . '">' . $st . '</span><small class="muted">' . (!empty($m['lastLogin']) ? 'Signed in ' . h(ago($m['lastLogin'])) : 'Never signed in') . '</small></div></div>'
+                   . '<div class="team-card__access"><span class="team-card__label">Access · ' . ($all ? 'all sections' : count($perms) . ' of ' . count(TEAM_SECTIONS)) . '</span><div class="team-chips">';
+                if ($all) echo '<span class="team-chip team-chip--all">' . icon('check') . 'Everything except owner settings</span>';
+                else foreach ($perms as $k) echo '<span class="team-chip">' . icon($secIcon[$k] ?? 'check') . h(TEAM_SECTIONS[$k] ?? $k) . '</span>';
+                echo '</div></div><div class="team-card__actions"><a class="btn btn--primary btn--sm" href="/admin/?tab=team&id=' . h($m['id']) . '">Edit access</a>' . $actions($m, false) . '</div></article>';
+            }
+        }
+        echo '</section><form method="post" class="card stack team-add">' . csrf_field() . '<input type="hidden" name="do" value="team_add"><div class="team-add__head"><span class="team-add__ic">' . icon('users') . '</span><div><h2>Add a team member</h2><small class="muted">They get an email to choose their own password (link valid for 48 hours).</small></div></div>'
+           . '<label>Full name<input name="name" maxlength="80" required autocomplete="off" placeholder="e.g. Ayesha Khan"></label>'
+           . '<label>Email<input type="email" name="email" maxlength="160" required autocomplete="off" placeholder="name@example.com"></label>'
+           . $permBoxes(['orders', 'enquiries'])
+           . '<button class="btn btn--primary">' . icon('mail') . 'Send invitation</button></form></div>';
+        echo $permJs;
     }
 }
 if ($tab === 'account' && ($m = current_member())) {

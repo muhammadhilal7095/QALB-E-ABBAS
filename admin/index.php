@@ -1155,7 +1155,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=12"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=13"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -1278,7 +1278,7 @@ if (!isset($nav[$tab])) $tab = 'dashboard';
 $me = is_owner() ? ['name' => 'Owner', 'email' => admin_email()] : current_member();
 
 page_start($nav[$tab][0]);
-echo '<aside class="side"><div class="side__brand"><img src="/assets/img/logo-wordmark.webp" alt="Qalb-E-Abbas" width="150" height="31"><small>Admin</small></div><button type="button" class="side__menu" aria-expanded="false" aria-controls="side-nav" onclick="var s=this.closest(\'.side\'),o=s.classList.toggle(\'is-open\');this.setAttribute(\'aria-expanded\',o)">' . icon('menu') . '<span>' . h($nav[$tab][0]) . '</span></button><nav class="side__nav" id="side-nav">';
+echo '<aside class="side"><div class="side__brand"><img src="/assets/img/logo-wordmark-light.webp" alt="Qalb-E-Abbas" width="150" height="31"><small>Admin</small></div><button type="button" class="side__menu" aria-expanded="false" aria-controls="side-nav" onclick="var s=this.closest(\'.side\'),o=s.classList.toggle(\'is-open\');this.setAttribute(\'aria-expanded\',o)">' . icon('menu') . '<span>' . h($nav[$tab][0]) . '</span></button><nav class="side__nav" id="side-nav">';
 foreach ($nav as $k => [$label, $ic]) {
     $n = $count[$k] ?? 0;
     echo '<a href="/admin/?tab=' . $k . '"' . ($k === $tab ? ' class="is-active" aria-current="page"' : '') . '>' . icon($ic) . '<span>' . h($label) . '</span>' . ($n ? '<em>' . $n . '</em>' : '') . '</a>';
@@ -1346,23 +1346,23 @@ if ($tab === 'dashboard') {
     $hr = (int)$now->format('G');
     $hello = $hr < 12 ? 'Good morning' : ($hr < 18 ? 'Good afternoon' : 'Good evening');
     $first = is_owner() ? '' : explode(' ', trim((string)($me['name'] ?? '')))[0];
-    echo '<header class="head dash-head"><div><h1>Dashboard</h1><p class="muted">' . h($hello . ($first !== '' ? ', ' . $first : '') . ' · ' . $now->format('l j F Y, H:i')) . ' UK time</p></div><div class="dash-head__actions">'
+    echo '<header class="head dash-head dash-hero"><div><span class="dash-hero__eyebrow">Overview</span><h1>Dashboard</h1><p class="muted">' . h($hello . ($first !== '' ? ', ' . $first : '') . ' · ' . $now->format('l j F Y, H:i')) . ' UK time</p></div><div class="dash-head__actions">'
        . '<a class="btn btn--ghost btn--sm" href="/" target="_blank" rel="noopener">' . icon('ext') . 'View website</a>'
        . (can('orders') ? '<a class="btn btn--primary btn--sm" href="/admin/?tab=orders">Bookings &amp; orders</a>' : '') . '</div></header>';
 
     // Key numbers
     $m = [];
-    $metric = fn(string $href, string $label, string $value, string $sub, string $chart = '') => '<a class="metric" href="' . $href . '"><span class="metric__label">' . $label . '</span><b class="metric__val">' . h($value) . '</b><span class="metric__foot"><span>' . $sub . '</span>' . $chart . '</span></a>';
+    $metric = fn(string $href, string $label, string $value, string $sub, string $chart = '', string $ic = '') => '<a class="metric" href="' . $href . '"><span class="metric__label">' . ($ic ? '<span class="metric__ic">' . icon($ic) . '</span>' : '') . $label . '</span><b class="metric__val">' . h($value) . '</b><span class="metric__foot"><span>' . $sub . '</span>' . $chart . '</span></a>';
     if (can('orders')) {
         $d14 = $days(14); foreach ($paidDay[$mainCur] ?? [] as $k => $c) if (isset($d14[$k])) $d14[$k] += $c;
-        $m[] = $metric('/admin/?tab=orders&f=paid', 'Paid this month', $rev, $awaiting ? $awaiting . ' awaiting payment' : 'Last 14 days', $spark(array_values($d14)));
-        $m[] = $metric('/admin/?tab=orders&f=new', 'New bookings &amp; orders', (string)$count['orders'], count($orders) . ' in total', $spark($count14($orders)));
+        $m[] = $metric('/admin/?tab=orders&f=paid', 'Paid this month', $rev, $awaiting ? $awaiting . ' awaiting payment' : 'Last 14 days', $spark(array_values($d14)), 'money');
+        $m[] = $metric('/admin/?tab=orders&f=new', 'New bookings &amp; orders', (string)$count['orders'], count($orders) . ' in total', $spark($count14($orders)), 'cart');
     }
-    if (can('enquiries')) $m[] = $metric('/admin/?tab=enquiries&f=new', 'New enquiries', number_format($count['enquiries']), 'Last 14 days', $spark($count14(array_filter($enquiries, fn($e) => ($e['status'] ?? '') !== 'spam'))));
+    if (can('enquiries')) $m[] = $metric('/admin/?tab=enquiries&f=new', 'New enquiries', number_format($count['enquiries']), 'Last 14 days', $spark($count14(array_filter($enquiries, fn($e) => ($e['status'] ?? '') !== 'spam'))), 'mail');
     if (can('live')) {
         $lp = (array)(qa_read('live-subs')['people'] ?? []);
         $lpWeek = count(array_filter($lp, fn($p) => (int)($p['last'] ?? 0) >= time() - 7 * 86400));
-        $m[] = $metric('/admin/?tab=live#live-people', 'Live room people', (string)count($lp), $lpWeek . ' active this week');
+        $m[] = $metric('/admin/?tab=live#live-people', 'Live room people', (string)count($lp), $lpWeek . ' active this week', '', 'users');
     }
     if ($m) echo '<div class="metrics">' . implode('', $m) . '</div>';
 

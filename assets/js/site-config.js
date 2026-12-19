@@ -67,10 +67,12 @@ window.SITE_CONFIG = {
     whatsapp: ""   // TODO (owner): e.g. https://wa.me/447700900000 (international format, digits only). Also turns on the floating WhatsApp button.
   },
 
-  /* Analytics. Paste your Google Analytics 4 Measurement ID (e.g. "G-ABC123XYZ") to turn it on.
-     Visitors are asked for consent first (UK GDPR); analytics only loads after they accept. */
+  /* Analytics. Google Analytics 4 Measurement ID (e.g. "G-ABC123XYZ") and/or Google Tag Manager
+     container ID (e.g. "GTM-ABC1234"). Visitors are asked for consent first (UK GDPR / PECR);
+     nothing from Google loads until they accept. IDs saved in Admin → SEO → General also work. */
   analytics: {
-    ga4Id: ""
+    ga4Id: "",
+    gtmId: "GTM-TQ34RNWS"
   },
 
   contact: {

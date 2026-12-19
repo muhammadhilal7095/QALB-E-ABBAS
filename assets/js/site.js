@@ -875,7 +875,7 @@
     // IDs: site-config.js, or the ones saved in Admin → SEO → General (window.QA_SEO, added by the server).
     var ADM = window.QA_SEO || {};
     var id = (CFG.analytics && CFG.analytics.ga4Id) || ADM.ga4 || "";
-    var gtm = ADM.gtm || "";
+    var gtm = (CFG.analytics && CFG.analytics.gtmId) || ADM.gtm || "";
     if (!/^G-[A-Z0-9]+$/i.test(id)) id = "";
     if (!/^GTM-[A-Z0-9]+$/i.test(gtm)) gtm = "";
     if (!id && !gtm) return;
@@ -894,6 +894,7 @@
         window.gtag("config", id, { anonymize_ip: true });
       }
       if (gtm) {   // Google Tag Manager, also only after the visitor accepts
+        if (!window.gtag) { window.gtag = function () { window.dataLayer.push(arguments); }; window.gtag("js", new Date()); }
         window.dataLayer.push({ "gtm.start": new Date().getTime(), event: "gtm.js" });
         var g = document.createElement("script"); g.async = true;
         g.src = "https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(gtm);

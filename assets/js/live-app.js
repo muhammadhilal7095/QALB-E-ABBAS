@@ -229,7 +229,7 @@
     S.timer = setInterval(tick, 1000);
     poll();
     window.addEventListener("pagehide", beaconLeave);
-    if (S.host) toast("You are the host. Use earphones or a headset so viewers don't hear an echo.");
+    if (S.host) toast("You are the host. Use earphones or a headset: without them, when a viewer speaks, one of you cuts the other out.");
     else if (!S.speaker) toast("You joined as a viewer. Raise your hand to ask to speak.");
   }
   function tick() {
@@ -290,6 +290,7 @@
       if (!old || old.cam !== p.cam || old.share !== p.share || old.mic !== p.mic || old.hand !== p.hand || old.speaker !== p.speaker) updateTile(p.id);
     });
     Object.keys(S.info).forEach(function (id) { if (!seen[id]) { closePeer(id); removeTile(id); delete S.info[id]; } });
+    if (S.host && S.speaker) { var talk = othersTalk(); if (talk !== S.othersTalk) { S.othersTalk = talk; applyAll(); } }   // a viewer was invited or made a viewer again: switch the host's voice boost
     if (S.sfuMode) sfuPullNow();
     $("[data-lv-count]").textContent = (list.length) + (list.length === 1 ? " person" : " people");
     $("[data-lv-pcount]").textContent = "(" + list.length + ")";
@@ -299,9 +300,13 @@
   // ---------- WebRTC ----------
   // No camera video in this room: the only picture is the host's shared screen.
   function outVideo() { if (!S.speaker || !S.host) return null; return S.share && S.screen ? S.screen.getVideoTracks()[0] || null : null; }
-  // Only the host's voice is boosted. Invited viewers (mostly phones, often on the loudspeaker) are sent as they
-  // are: boosting a phone mic also makes room noise and the echo of the host's own voice louder.
-  function outAudio() { if (!S.speaker) return null; return S.host ? boosted(micTrack()) : micTrack(); }
+  // Only the host's voice is boosted, and only while nobody else can talk. As soon as a viewer is invited to speak
+  // (or in a meeting), both sides send their voice as it is and hear each other at the same normal level: the boosted
+  // host voice came out of the viewer's loudspeaker so loud that the viewer's echo cancelling cut the viewer's own
+  // voice whenever the host spoke (one side clear, the other cut, then the other way round). Listen-only viewers still
+  // hear the host louder through their own 2x playback.
+  function othersTalk() { for (var id in S.info) if (id !== S.me && S.info[id].speaker) return true; return false; }
+  function outAudio() { if (!S.speaker) return null; return S.host && !othersTalk() ? boosted(micTrack()) : micTrack(); }
   // Voice boost: the voice is made louder before it is sent (gain), and a compressor keeps loud words from
   // distorting, so every viewer hears the host clearly without turning their own volume up. Mute still works
   // (a muted microphone gives silence). Until the browser's sound engine runs, the plain microphone is sent.
@@ -330,7 +335,7 @@
     if (peer.tx.audio) peer.tx.audio.sender.replaceTrack(outAudio()).catch(function () {});
     if (peer.tx.video) peer.tx.video.sender.replaceTrack(outVideo()).catch(function () {});
   }
-  function applyAll() { if (S.sfuMode) return sfuApply(); for (var id in S.peers) apply(S.peers[id]); }
+  function applyAll() { if (RS && RS.on && RS.node) relayMic(); if (S.sfuMode) return sfuApply(); for (var id in S.peers) apply(S.peers[id]); }
   function bitrate(peer) {
     var t = peer.tx.video; if (!t || !t.sender.getParameters) return;
     // Every viewer gets their own copy from this computer, so the more people, the less each copy may use.
@@ -738,7 +743,7 @@
       S.hand = false; S.mic = false; S.cam = !!camTrack();
       var ready = S.local ? Promise.resolve(S.local) : getMedia().then(function (st) { setLocal(st); return st; });   // no microphone yet (it was blocked or not given before joining)
       ready.then(function () { var a = micTrack(); if (a) a.enabled = false; applyAll(); renderLocal(); renderTools(); pushState(); }).catch(function () { toast("Allow your microphone to speak."); });
-      if (notify) toast("The host invited you to speak. Unmute when you're ready.");
+      if (notify) toast("The host invited you to speak. Use earphones so you both hear each other clearly, then unmute.");
     } else {
       S.mic = false; S.cam = false; if (S.share) stopShare();
       var mt = micTrack(); if (mt) mt.enabled = false;

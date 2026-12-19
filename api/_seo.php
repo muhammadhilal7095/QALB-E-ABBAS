@@ -214,7 +214,7 @@ function seo_link_ok(string $href): bool {
     $p = (string)parse_url($href, PHP_URL_PATH);
     if ($p === '' || $p === '/') return true;
     $p = rawurldecode($p);
-    if (preg_match('#^/(blog/[a-z0-9-]+|blog-img/|api/|admin|sitemap(-blog)?\.xml|robots\.txt|llms\.txt|live-screen|cart|\.well-known/)#', $p)) return true;
+    if (preg_match('#^/(blog/[a-z0-9-]+|blog-img/|api/|admin|sitemap(-blog|_index)?\.xml|robots\.txt|llms\.txt|live-screen|cart|\.well-known/)#', $p)) return true;
     $f = QA_ROOT . $p;
     if (is_file($f) || is_file(rtrim($f, '/') . '.html')) return true;
     return seo_find_redirect($p) !== null;
@@ -234,6 +234,8 @@ function seo_audit(): array {
         if ($tl < 30 || $tl > 62) $issues[] = "Title is $tl characters";
         if ($dl < 110 || $dl > 165) $issues[] = "Description is $dl characters";
         if (count($h1[0]) !== 1) $issues[] = count($h1[0]) . ' H1 headings';
+        $words = seo_word_count($html);
+        if ($words < 300 && !$e['noindex']) $issues[] = "Only $words words (aim for 300+)";
         if ($e['noindex']) $issues[] = 'Hidden from Google';
         if ($e['canonical'] !== '' && rtrim($e['canonical'], '/') !== rtrim(seo_url($slug), '/')) $issues[] = 'Canonical points to another page';
         preg_match_all('#<img\b[^>]*>#i', $main, $imgs);
@@ -243,7 +245,7 @@ function seo_audit(): array {
         preg_match_all('#<a\b[^>]*href="(/[^"]*)"#i', $html, $links);
         foreach (array_unique($links[1]) as $href) if (!str_starts_with($href, '//') && !seo_link_ok($href)) $broken[] = ['page' => $slug, 'href' => $href];
         $titles[mb_strtolower($e['title'])][] = $slug; $descs[mb_strtolower($e['description'])][] = $slug;
-        $pages[$slug] = ['title' => $e['title'], 'issues' => $issues];
+        $pages[$slug] = ['title' => $e['title'], 'issues' => $issues, 'words' => $words, 'noindex' => (bool)$e['noindex']];
     }
     $dupT = array_values(array_filter($titles, fn($l) => count($l) > 1));
     $dupD = array_values(array_filter($descs, fn($l) => count($l) > 1));
@@ -255,7 +257,7 @@ function seo_checks(string $html, array $e): array {
     $main = ($i = strpos($html, '<main')) !== false ? substr($html, $i) : $html;
     $main = ($j = strpos($main, '</main>')) !== false ? substr($main, 0, $j) : $main;
     $text = trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<(script|style|svg)\b.*?</\1>#s', ' ', $main))));
-    $words = $text === '' ? 0 : count(preg_split('/\s+/', $text));
+    $words = seo_word_count($html);
     preg_match_all('#<h1\b#i', $main, $h1); $h1 = count($h1[0]);
     preg_match_all('#<img\b[^>]*>#i', $main, $imgs);
     $noAlt = 0; foreach ($imgs[0] as $t) if (!preg_match('/\balt="[^"]+"/', $t)) $noAlt++;
@@ -288,10 +290,66 @@ function seo_score(array $checks): int {
 // ---------------------------------------------------------------------------
 // Page HTML as visitors get it (with content edits), plain text and headings
 // ---------------------------------------------------------------------------
-function seo_page_html(string $slug, ?string $file = null): string {
+// ---------------------------------------------------------------------------
+// Image alt text (Admin → SEO → Image alt text). Saved per page, because the same image
+// file often has a different, page-specific alt text. Stored as
+// ['amazon-fba' => ['/assets/img/x.webp' => ['alt' => '…', 'at' => '…']], …].
+// ---------------------------------------------------------------------------
+function seo_alts(): array { return qa_read('seo-alts'); }
+
+/** The image's path without ?v=… so it still matches after a rebuild. */
+function seo_img_key(string $src): string {
+    $p = (string)parse_url(html_entity_decode($src, ENT_QUOTES | ENT_HTML5, 'UTF-8'), PHP_URL_PATH);
+    return $p === '' ? '' : '/' . ltrim($p, '/');
+}
+
+/** Put the alt text saved in the admin on this page's images. */
+function seo_alt_apply(string $html, string $slug, ?array $alts = null): string {
+    $alts = $alts ?? (seo_alts()[$slug] ?? []);
+    if (!$alts) return $html;
+    return (string)preg_replace_callback('#<img\b[^>]*>#i', function (array $m) use ($alts) {
+        $t = $m[0];
+        $k = seo_img_key(seo_attr($t, '/\bsrc="([^"]*)"/'));
+        if ($k === '' || !isset($alts[$k])) return $t;
+        $a = 'alt="' . htmlspecialchars((string)$alts[$k]['alt'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
+        return preg_match('/\balt="[^"]*"/', $t)
+            ? (string)preg_replace_callback('/\balt="[^"]*"/', fn() => $a, $t, 1)
+            : substr($t, 0, 4) . ' ' . $a . substr($t, 4);
+    }, $html);
+}
+
+/** The images in a page's main part, one row per file, with the alt text as built. */
+function seo_page_images(string $slug, ?string $file = null): array {
+    $out = [];
+    preg_match_all('#<img\b[^>]*>#i', seo_main(seo_page_html($slug, $file, false)), $m);
+    foreach ($m[0] as $t) {
+        $src = seo_attr($t, '/\bsrc="([^"]*)"/');
+        $k = seo_img_key($src);
+        if ($k === '' || isset($out[$k])) { if (isset($out[$k])) $out[$k]['count']++; continue; }
+        $has = (bool)preg_match('/\balt="([^"]*)"/', $t, $am);
+        $out[$k] = ['key' => $k, 'src' => html_entity_decode($src, ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                    'alt' => $has ? html_entity_decode($am[1], ENT_QUOTES | ENT_HTML5, 'UTF-8') : null, 'count' => 1];
+    }
+    return $out;
+}
+
+/** descriptive | decorative (alt="") | missing (no alt at all). */
+function seo_alt_state(?string $alt): string {
+    return $alt === null ? 'missing' : (trim($alt) === '' ? 'decorative' : 'descriptive');
+}
+
+function seo_page_html(string $slug, ?string $file = null, bool $alts = true): string {
     $file = $file ?? (seo_pages()[$slug] ?? '');
     $html = $file !== '' ? (string)@file_get_contents($file) : '';
+    // Parts the server fills in when the page is served (api/page.php), so checks and word counts match what visitors see.
+    if ($slug === 'free-tools' && str_contains($html, '<!-- FREE-TOOLS -->')) {
+        try { require_once __DIR__ . '/_freetools.php'; $html = str_replace('<!-- FREE-TOOLS -->', ft_render(), $html); } catch (Throwable $e) { /* as built */ }
+    }
+    if ($slug === 'sitemap' && str_contains($html, '<!-- SITEMAP -->')) {
+        try { $html = str_replace('<!-- SITEMAP -->', seo_html_sitemap(), $html); } catch (Throwable $e) { /* as built */ }
+    }
     try { $html = pc_apply($html, $slug); } catch (Throwable $e) { /* as built */ }
+    if ($alts) { try { $html = seo_alt_apply($html, $slug); } catch (Throwable $e) { /* as built */ } }
     return $html;
 }
 
@@ -303,6 +361,17 @@ function seo_main(string $html): string {
 function seo_plain(string $fragment): string {
     $t = preg_replace('#<(script|style|svg|template)\b.*?</\1>#s', ' ', $fragment);
     return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(str_replace('<', ' <', $t)), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+}
+
+/** Words visitors read in the page's main area (menus, footer, scripts and icons not counted). */
+function seo_word_count(string $html): int {
+    $t = seo_plain(seo_main($html));
+    return $t === '' ? 0 : count(preg_split('/\s+/u', $t));
+}
+
+/** Word count band for the admin: [badge colour, label]. 300+ is the usual floor for a service page. */
+function seo_words_band(int $w): array {
+    return $w >= 600 ? ['green', 'Good'] : ($w >= 300 ? ['amber', 'OK'] : ['red', 'Thin']);
 }
 
 function seo_headings(string $html, string $level): array {

@@ -161,7 +161,7 @@ function blog_seo_checks(array $p): array {
     preg_match_all('#<a [^>]*href="https?://(?!(www\.)?qalbeabbas\.com)#', $p['content'] ?? '', $external);
     $tl = mb_strlen($title); $dl = mb_strlen($desc);
     $c = [];
-    $c[] = ['ok' => $tl >= 30 && $tl <= 62, 'text' => "SEO title length: $tl characters (aim for 50–60)"];
+    $c[] = ['ok' => $tl >= 30 && $tl <= 62, 'text' => "Meta title length: $tl characters (aim for 50–60)"];
     $c[] = ['ok' => $dl >= 120 && $dl <= 160, 'text' => "Meta description length: $dl characters (aim for 140–160)"];
     $c[] = ['ok' => $words >= 600, 'text' => "Article length: $words words (aim for 600+; 1,000+ for competitive topics)"];
     $c[] = ['ok' => count($hs[1] ?? []) >= 2, 'text' => 'Uses subheadings (H2/H3) to break up the article'];
@@ -171,7 +171,7 @@ function blog_seo_checks(array $p): array {
     $c[] = ['ok' => count($internal[0] ?? []) >= 1, 'text' => 'Links to at least one page on qalbeabbas.com (service, course or another post)'];
     $c[] = ['ok' => count($external[0] ?? []) >= 1, 'text' => 'Links to at least one trusted outside source (e.g. Amazon, GOV.UK, IRS)'];
     if ($kw !== '') {
-        $c[] = ['ok' => str_contains(mb_strtolower($title), $kw), 'text' => "Focus keyword “{$p['keyword']}” is in the SEO title"];
+        $c[] = ['ok' => str_contains(mb_strtolower($title), $kw), 'text' => "Focus keyword “{$p['keyword']}” is in the meta title"];
         $c[] = ['ok' => str_contains(mb_strtolower($desc), $kw), 'text' => 'Focus keyword is in the meta description'];
         $c[] = ['ok' => str_contains($p['slug'] ?? '', blog_slugify($kw)), 'text' => 'Focus keyword is in the URL'];
         $c[] = ['ok' => str_contains($first, $kw), 'text' => 'Focus keyword appears in the first paragraph'];

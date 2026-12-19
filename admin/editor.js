@@ -138,12 +138,12 @@
     seoD.placeholder = excerpt.value;
     counter(seoT, 30, 62); counter(seoD, 120, 160);
     var t = seoT.value || seoT.placeholder, d = seoD.value || seoD.placeholder, k = kw.value.trim().toLowerCase();
-    document.getElementById("g-title").textContent = t || "Your SEO title";
+    document.getElementById("g-title").textContent = t || "Your meta title";
     document.getElementById("g-url").textContent = "qalbeabbas.com › blog › " + (slug.value || "your-post");
     document.getElementById("g-desc").textContent = d || "Your meta description shows here.";
     var body = text(), words = body ? body.split(" ").length : 0, html = sourceMode ? src.value : ed.innerHTML, lower = body.toLowerCase();
     var list = [
-      [t.length >= 30 && t.length <= 62, "SEO title 50–60 characters"],
+      [t.length >= 30 && t.length <= 62, "Meta title 50–60 characters"],
       [d.length >= 120 && d.length <= 160, "Meta description 140–160 characters"],
       [words >= 600, "600+ words (now " + words + ")"],
       [(html.match(/<h[23]/gi) || []).length >= 2, "At least 2 subheadings"],
@@ -152,7 +152,7 @@
       [/href="https?:\/\/(?!(www\.)?qalbeabbas\.com)/.test(html), "Link to a trusted outside source"]
     ];
     if (k) list.push(
-      [t.toLowerCase().indexOf(k) >= 0, "Keyword in SEO title"],
+      [t.toLowerCase().indexOf(k) >= 0, "Keyword in meta title"],
       [d.toLowerCase().indexOf(k) >= 0, "Keyword in description"],
       [slug.value.indexOf(slugify(k)) >= 0, "Keyword in URL"],
       [lower.slice(0, 600).indexOf(k) >= 0, "Keyword in first paragraph"]

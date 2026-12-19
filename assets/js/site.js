@@ -161,21 +161,16 @@
     return CFG.links.assessment + (t ? "?type=" + t : "");
   }
 
-  // Thin info strip above the main bar (desktop): contact details + University promo.
+  // Thin info strip above the main bar (desktop): contact number, consultations and address.
+  // The phone shows only when contact.phoneDisplay and phoneHref are filled in site-config.js.
   function topbarHTML() {
     var c = CFG.contact || {};
-    var uni = CFG.nav.filter(function (n) { return n.highlight; })[0];
-    return '<div class="topbar"><div class="container topbar__row">' +
+    return '<div class="topbar"><div class="container topbar__row topbar__row--solo">' +
       '<ul class="topbar__info">' +
+        (c.phoneDisplay && c.phoneHref ? '<li>' + icon("phone") + '<a href="' + esc(c.phoneHref) + '">' + esc(c.phoneDisplay) + "</a></li>" : "") +
+        '<li>' + icon("clock") + '<a href="' + esc(CFG.links.book) + '">Consultations ' + esc(c.hours || "Mon–Fri") + "</a></li>" +
         (c.location ? '<li>' + icon("map-pin") + '<a href="' + esc(c.mapUrl || "#") + '" target="_blank" rel="noopener">' + esc(c.location) + "</a></li>" : "") +
-        (c.email ? '<li>' + icon("mail") + '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + "</a></li>" : "") +
-        '<li>' + icon("clock") + "<span>Consultations Mon–Fri</span></li>" +
       "</ul>" +
-      '<div class="topbar__links">' +
-        (uni ? '<a class="topbar__uni" href="' + esc(resolveLink(uni.link)) + '">' + (uni.highlight.logo ? '<span class="topbar__uni-logo">' + featIcon(uni.highlight) + "</span>" : icon("graduation")) + "<span><b>" + esc(uni.label) + "</b>: " + esc(uni.highlight.promo || uni.highlight.sub) + "</span>" + icon("arrow-right", "topbar__go") + "</a>" : "") +
-        '<a class="topbar__link" href="/free-tools">' + icon("lightbulb") + "Free tools</a>" +
-        '<a class="topbar__link" href="' + esc(assessmentLink()) + '">' + icon("check-circle") + "Free assessment</a>" +
-      "</div>" +
     "</div></div>";
   }
 

@@ -3681,7 +3681,9 @@ main > :is(.section, .svc-sec, .svc-cat):last-child { padding-bottom: var(--sect
 .topbar__uni > span:not(.topbar__uni-logo) { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar__link { white-space: nowrap; }
 @media (max-width: 1239px) { .topbar__uni span { max-width: 330px; } }
-@media (max-width: 1339px) { .topbar__info li:nth-child(3) { display: none; } }
+@media (max-width: 1339px) { .topbar__row:not(.topbar__row--solo) .topbar__info li:nth-child(3) { display: none; } }
+.topbar__row--solo { justify-content: center; }
+.topbar__row--solo .topbar__info { gap: 32px; }
 
 /* Main bar */
 .site-header { border-bottom: 1px solid var(--line); }

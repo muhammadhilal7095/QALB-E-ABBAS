@@ -1074,6 +1074,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Saved. The live page uses the new SEO straight away.'); go('tab=seo&page=' . $slug);
 
         // Edit all pages at once: title, description, focus keyword, Google visibility.
+        // Image alt text for one page (Admin → SEO → Image alt text).
+        case 'seo_alt_save':
+            $slug = (string)($_POST['pg'] ?? ''); $pagesAll = seo_pages();
+            if (!isset($pagesAll[$slug])) { flash('Page not found.', 'err'); go('tab=seo&view=images'); }
+            $imgs = seo_page_images($slug, $pagesAll[$slug]); $changed = 0;
+            $reset = is_string($_POST['reset'] ?? null) ? (string)$_POST['reset'] : '';
+            $keys = (array)($_POST['k'] ?? []); $vals = (array)($_POST['a'] ?? []);
+            qa_update('seo-alts', function (array $all) use ($slug, $imgs, $keys, $vals, $reset, &$changed) {
+                $mine = (array)($all[$slug] ?? []);
+                if ($reset !== '') { if (isset($mine[$reset])) { unset($mine[$reset]); $changed++; } }
+                else foreach ($keys as $i => $k) {
+                    if (!is_string($k) || !isset($imgs[$k])) continue;
+                    $v = trim((string)preg_replace('/\s+/u', ' ', qa_text($vals[$i] ?? '', 200)));
+                    $orig = $imgs[$k]['alt'];
+                    $cur = isset($mine[$k]) ? (string)$mine[$k]['alt'] : (string)($orig ?? '');
+                    if ($v === $cur) continue;
+                    if ($orig !== null && $v === $orig) unset($mine[$k]); else $mine[$k] = ['alt' => $v, 'at' => qa_now()];
+                    $changed++;
+                }
+                if ($mine) $all[$slug] = $mine; else unset($all[$slug]);
+                return $all;
+            });
+            if ($changed) {
+                seo_log($slug, $reset !== '' ? 'Image alt text set back: ' . basename($reset) : "Image alt text: $changed image" . ($changed === 1 ? '' : 's') . ' updated');
+                if (in_array(seo_url($slug), seo_index_urls(), true)) { require_once __DIR__ . '/../api/_indexnow.php'; indexnow_submit([seo_url($slug)], 6); }
+            }
+            flash($reset !== '' ? ($changed ? 'Alt text set back to the original.' : 'Nothing to set back.') : ($changed ? "Saved alt text for $changed image" . ($changed === 1 ? '' : 's') . '. The live page uses it straight away.' : 'Nothing changed.'));
+            go('tab=seo&view=images&pg=' . $slug);
+
         case 'seo_bulk_save':
             $pagesAll = seo_pages(); $changed = 0;
             $in = (array)($_POST['p'] ?? []);
@@ -1432,7 +1461,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=23"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=25"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2037,6 +2066,7 @@ function seo_delta(float $now, float $prev, bool $lowerBetter = false, string $k
     return '<span class="delta ' . ($better ? 'is-up' : 'is-down') . '" title="' . ($better ? 'Better' : 'Worse') . ' than the period before">' . ($better ? '▲ ' : '▼ ') . $txt . '</span>';
 }
 
+function words_badge(int $w): string { [$c, $l] = seo_words_band($w); return '<span class="badge badge--' . $c . '" title="' . $l . ' · about ' . max(1, (int)round($w / 200)) . ' min read">' . number_format($w) . ' words</span>'; }
 function score_badge(int $s): string { return '<span class="badge badge--' . ($s >= 80 ? 'green' : ($s >= 50 ? 'amber' : 'red')) . '">SEO ' . $s . '</span>'; }
 
 if ($tab === 'blog' && ($id || isset($_GET['new']))) {
@@ -2087,7 +2117,7 @@ if ($tab === 'blog' && ($id || isset($_GET['new']))) {
         echo '<section class="card stack"><h2>SEO</h2>'
            . '<div class="gprev"><span id="g-url"></span><b id="g-title"></b><p id="g-desc"></p></div>'
            . '<label>Focus keyword <small>(what people type into Google)</small><input name="keyword" value="' . h($p['keyword']) . '" maxlength="80" placeholder="e.g. amazon fba uk"></label>'
-           . '<label>SEO title <span class="count"></span><input name="seoTitle" value="' . h($p['seoTitle']) . '" maxlength="80"></label>'
+           . '<label>Meta title <span class="count"></span><input name="seoTitle" value="' . h($p['seoTitle']) . '" maxlength="80"></label>'
            . '<label>Meta description <span class="count"></span><textarea name="seoDescription" rows="3" maxlength="200">' . h($p['seoDescription']) . '</textarea></label>'
            . '<label>URL <small>qalbeabbas.com/blog/…</small><input name="slug" value="' . h($p['slug']) . '" maxlength="80" pattern="[a-z0-9-]*"></label>'
            . '<div id="seo-live" class="seo-live"></div>'
@@ -2101,7 +2131,7 @@ if ($tab === 'blog' && ($id || isset($_GET['new']))) {
         }
         echo '</aside></form>';
         if ($p['id']) echo '<form method="post" class="danger-row" onsubmit="return confirm(\'Delete this post permanently?\')">' . csrf_field() . '<input type="hidden" name="do" value="post_delete"><input type="hidden" name="id" value="' . h($p['id']) . '"><button class="linkbtn linkbtn--danger">Delete post</button></form>';
-        echo '<script src="/admin/editor.js?v=1" defer></script>';
+        echo '<script src="/admin/editor.js?v=2" defer></script>';
     }
 } elseif ($tab === 'blog') {
     $posts = blog_posts();
@@ -2801,7 +2831,7 @@ function g_connected_for_sitemaps(): bool {
     try { require_once __DIR__ . '/../api/_google.php'; $g = g_settings(); return $g['key'] !== '' && $g['site'] !== ''; } catch (Throwable $e) { return false; }
 }
 function seo_page_tabs(string $slug, string $on): string {
-    return '<nav class="subtabs" aria-label="Page editor"><a class="' . ($on === 'seo' ? 'is-on' : '') . '" href="/admin/?tab=seo&page=' . h($slug) . '">SEO &amp; keywords</a><a class="' . ($on === 'text' ? 'is-on' : '') . '" href="/admin/?tab=seo&content=' . h($slug) . '">Edit text</a><a class="' . ($on === 'sections' ? 'is-on' : '') . '" href="/admin/?tab=seo&content=' . h($slug) . '&part=sections">Add content</a></nav>';
+    return '<nav class="subtabs" aria-label="Page editor"><a class="' . ($on === 'seo' ? 'is-on' : '') . '" href="/admin/?tab=seo&page=' . h($slug) . '">SEO &amp; keywords</a><a class="' . ($on === 'text' ? 'is-on' : '') . '" href="/admin/?tab=seo&content=' . h($slug) . '">Edit text</a><a class="' . ($on === 'sections' ? 'is-on' : '') . '" href="/admin/?tab=seo&content=' . h($slug) . '&part=sections">Add content</a><a class="' . ($on === 'images' ? 'is-on' : '') . '" href="/admin/?tab=seo&view=images&pg=' . h($slug) . '">Image alt text</a></nav>';
 }
 if ($tab === 'seo' && isset($_GET['page'])) {
     $slug = preg_replace('/[^a-z0-9-]/', '', (string)$_GET['page']);
@@ -2817,15 +2847,15 @@ if ($tab === 'seo' && isset($_GET['page'])) {
         $url = seo_url($slug);
         $imgs = array_filter(qa_read('media'), fn($m) => ($m['kind'] ?? '') === 'image');
         echo '<a class="back" href="/admin/?tab=seo">' . icon('back') . 'All pages</a>';
-        echo '<header class="head"><div><h1>' . h($slug === 'index' ? 'Home page' : ucwords(str_replace('-', ' ', $slug))) . '</h1><p class="muted"><a href="' . h($url) . '" target="_blank" rel="noopener">' . h($url) . '</a></p></div><div class="head__badges">' . score_badge($score) . ($o ? '<span class="badge badge--blue">Edited</span>' : '<span class="badge badge--grey">Original</span>') . '</div></header>' . seo_page_tabs($slug, 'seo');
+        echo '<header class="head"><div><h1>' . h($slug === 'index' ? 'Home page' : ucwords(str_replace('-', ' ', $slug))) . '</h1><p class="muted"><a href="' . h($url) . '" target="_blank" rel="noopener">' . h($url) . '</a></p></div><div class="head__badges">' . score_badge($score) . words_badge(seo_word_count($html)) . ($o ? '<span class="badge badge--blue">Edited</span>' : '<span class="badge badge--grey">Original</span>') . '</div></header>' . seo_page_tabs($slug, 'seo');
         echo '<div class="grid2 grid2--wide"><form method="post" class="card stack seo-form">' . csrf_field() . '<input type="hidden" name="do" value="seo_page_save"><input type="hidden" name="page" value="' . h($slug) . '">'
            . '<h2>Google search result</h2>'
            . '<div class="serp"><span class="serp__url">' . h(preg_replace('#^https://#', '', $url)) . '</span><span class="serp__title" data-serp-title>' . h($e['title']) . '</span><span class="serp__desc" data-serp-desc>' . h($e['description']) . '</span></div>'
            . '<label>Focus keyword <small>The main search phrase this page should rank for (used for the checks).</small><input name="keyword" value="' . h($e['keyword']) . '" maxlength="80" placeholder="e.g. Amazon FBA services UK"></label>'
-           . '<label>SEO title <small data-count="title">' . mb_strlen($e['title']) . ' / 60</small><input name="title" value="' . h($e['title']) . '" maxlength="120" data-max="60" data-serp="title" placeholder="' . h($def['title']) . '"></label>'
+           . '<label>Meta title <small data-count="title">' . mb_strlen($e['title']) . ' / 60</small><input name="title" value="' . h($e['title']) . '" maxlength="120" data-max="60" data-serp="title" placeholder="' . h($def['title']) . '"></label>'
            . '<label>Meta description <small data-count="description">' . mb_strlen($e['description']) . ' / 160</small><textarea name="description" rows="3" maxlength="320" data-max="160" data-serp="desc" placeholder="' . h($def['description']) . '">' . h($e['description']) . '</textarea></label>'
            . '<h2 style="margin-top:8px">Social sharing (Facebook, WhatsApp, LinkedIn, X)</h2>'
-           . '<label>Share title <small>Leave empty to use the SEO title.</small><input name="ogTitle" value="' . h($o['ogTitle'] ?? '') . '" maxlength="120"></label>'
+           . '<label>Share title <small>Leave empty to use the meta title.</small><input name="ogTitle" value="' . h($o['ogTitle'] ?? '') . '" maxlength="120"></label>'
            . '<label>Share description <small>Leave empty to use the meta description.</small><textarea name="ogDescription" rows="2" maxlength="320">' . h($o['ogDescription'] ?? '') . '</textarea></label>'
            . '<label>Share image <small>1200×630 works best. Pick from the media library or paste a link.</small>';
         if ($imgs) {
@@ -2965,7 +2995,7 @@ if ($tab === 'seo' && isset($_GET['page'])) {
 } elseif ($tab === 'seo') {
     $posts = array_filter(blog_posts(), 'blog_is_live');
     $view = preg_replace('/[^a-z0-9]/', '', (string)($_GET['view'] ?? 'pages')) ?: 'pages';
-    $views = ['pages' => 'Pages', 'bulk' => 'Edit all pages', 'keywords' => 'Keywords', 'analytics' => 'Analytics', 'audit' => 'Audit', 'redirects' => 'Redirects', '404' => '404 errors', 'robots' => 'Robots & sitemap', 'general' => 'General'];
+    $views = ['pages' => 'Pages', 'bulk' => 'Edit all pages', 'images' => 'Image alt text', 'keywords' => 'Keywords', 'analytics' => 'Analytics', 'audit' => 'Audit', 'redirects' => 'Redirects', '404' => '404 errors', 'robots' => 'Robots & sitemap', 'general' => 'General'];
     try { seo_snapshot(); } catch (Throwable $x) { /* the history is optional */ }
     if (!isset($views[$view])) $view = 'pages';
     $g = seo_global();
@@ -2978,7 +3008,7 @@ if ($tab === 'seo' && isset($_GET['page'])) {
 
     if ($view === 'pages') {
         $ov = seo_overrides();
-        echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Page SEO</h2><small class="muted">Click a page to edit its title, description, keywords, canonical, share image, schema and visibility</small></div><div class="table"><table><thead><tr><th>Page</th><th>SEO title</th><th>Score</th><th>Status</th><th>Edit</th></tr></thead><tbody>';
+        echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Page SEO</h2><small class="muted">Click a page to edit its title, description, keywords, canonical, share image, schema and visibility</small></div><div class="table"><table><thead><tr><th>Page</th><th>Meta title</th><th>Score</th><th>Words</th><th>Status</th><th>Edit</th></tr></thead><tbody>';
         $pcAll = pc_all();
         foreach (seo_pages() as $slug => $file) {
             $html = seo_page_html($slug, $file);
@@ -2988,7 +3018,7 @@ if ($tab === 'seo' && isset($_GET['page'])) {
             $e = seo_effective(seo_defaults($html), $o);
             $sc = seo_score(seo_checks($html, $e));
             $st = $e['noindex'] ? '<span class="badge badge--grey">Hidden</span>' : ($o ? '<span class="badge badge--blue">Edited</span>' : '<span class="badge badge--grey">Original</span>');
-            echo '<tr onclick="location=\'/admin/?tab=seo&page=' . h($slug) . '\'"><td><a href="/admin/?tab=seo&page=' . h($slug) . '">' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</a></td><td><small style="color:var(--ink)">' . h(mb_strimwidth($e['title'], 0, 70, '…')) . '</small></td><td>' . score_badge($sc) . '</td><td>' . $st . ($pcN ? ' <span class="badge badge--teal">' . $pcN . ' content edit' . ($pcN === 1 ? '' : 's') . '</span>' : '') . '</td>'
+            echo '<tr onclick="location=\'/admin/?tab=seo&page=' . h($slug) . '\'"><td><a href="/admin/?tab=seo&page=' . h($slug) . '">' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</a></td><td><small style="color:var(--ink)">' . h(mb_strimwidth($e['title'], 0, 70, '…')) . '</small></td><td>' . score_badge($sc) . '</td><td>' . words_badge(seo_word_count($html)) . '</td><td>' . $st . ($pcN ? ' <span class="badge badge--teal">' . $pcN . ' content edit' . ($pcN === 1 ? '' : 's') . '</span>' : '') . '</td>'
                . '<td class="row-actions" onclick="event.stopPropagation()"><a class="btn btn--ghost btn--sm" href="/admin/?tab=seo&page=' . h($slug) . '">SEO</a><a class="btn btn--ghost btn--sm" href="/admin/?tab=seo&content=' . h($slug) . '">Content</a></td></tr>';
         }
         echo '</tbody></table></div></section>';
@@ -3009,6 +3039,68 @@ if ($tab === 'seo' && isset($_GET['page'])) {
         echo '<section class="card"><h2>Writing tips that help ranking</h2><ul class="bul" style="margin-top:10px"><li>One clear topic per post, answering a real question your clients ask.</li><li>Use the focus keyword naturally in the title, first paragraph, one subheading and the URL — never repeat it unnaturally.</li><li>Add your own experience: real examples, numbers, screenshots. Google rewards first-hand expertise.</li><li>Link to a related service page and to official sources (Amazon, GOV.UK, IRS).</li><li>Update older posts when rules or fees change — the “Updated” date shows on the post.</li></ul></section>';
     }
 
+    if ($view === 'images') {
+        $pagesAll = seo_pages(); $altsAll = seo_alts();
+        $pg = (string)($_GET['pg'] ?? '');
+        $tile = fn(string $label, int $v, string $cls) => '<div class="audit-tile ' . $cls . '"><b>' . number_format($v) . '</b><span>' . h($label) . '</span></div>';
+        $count = function (array $imgs, array $alts): array {
+            $n = ['descriptive' => 0, 'decorative' => 0, 'missing' => 0];
+            foreach ($imgs as $k => $r) $n[seo_alt_state(isset($alts[$k]) ? (string)$alts[$k]['alt'] : $r['alt'])]++;
+            return $n;
+        };
+        if ($pg === '' || !isset($pagesAll[$pg])) {
+            // All pages: how many images each has and how many still need alt text.
+            $rows = []; $tot = ['img' => 0, 'descriptive' => 0, 'decorative' => 0, 'missing' => 0, 'edited' => 0];
+            foreach ($pagesAll as $slug => $file) {
+                $imgs = seo_page_images($slug, $file); if (!$imgs) continue;
+                $alts = (array)($altsAll[$slug] ?? []); $n = $count($imgs, $alts);
+                $rows[$slug] = $n + ['img' => count($imgs), 'edited' => count(array_intersect_key($alts, $imgs))];
+                foreach ($tot as $k => $_) $tot[$k] += $rows[$slug][$k];
+            }
+            echo '<div class="audit-tiles">' . $tile('Images on ' . count($rows) . ' pages', $tot['img'], 'audit-tile--ok') . $tile('With alt text', $tot['descriptive'], 'audit-tile--ok')
+               . $tile('Empty alt (decorative)', $tot['decorative'], $tot['decorative'] ? 'alt-tile--info' : 'audit-tile--ok') . $tile('Missing alt', $tot['missing'], $tot['missing'] ? 'audit-tile--bad' : 'audit-tile--ok')
+               . $tile('Changed by you', $tot['edited'], 'alt-tile--info') . '</div>';
+            uasort($rows, fn($x, $y) => [$y['missing'], $y['decorative'], $y['img']] <=> [$x['missing'], $x['decorative'], $x['img']]);
+            echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Image alt text</h2><small class="muted">Alt text tells Google and screen readers what an image shows. Each page keeps its own text. Click a page to see and edit its images.</small></div>'
+               . '<div class="table"><table><thead><tr><th>Page</th><th>Images</th><th>Alt text</th><th>Changed</th><th>Edit</th></tr></thead><tbody>';
+            foreach ($rows as $slug => $r) {
+                $u = '/admin/?tab=seo&view=images&pg=' . h($slug);
+                $st = ($r['missing'] ? '<span class="badge badge--red">' . $r['missing'] . ' missing</span> ' : '') . ($r['decorative'] ? '<span class="badge badge--amber">' . $r['decorative'] . ' empty</span> ' : '') . ($r['descriptive'] === $r['img'] ? '<span class="badge badge--green">All ' . $r['img'] . ' have alt</span>' : ($r['descriptive'] ? '<span class="badge badge--green">' . $r['descriptive'] . ' with alt</span>' : ''));
+                echo '<tr onclick="location=\'' . $u . '\'"><td><a href="' . $u . '">' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</a></td><td>' . $r['img'] . '</td><td>' . $st . '</td><td>' . ($r['edited'] ? '<span class="badge badge--blue">' . $r['edited'] . '</span>' : '<span class="muted">—</span>') . '</td>'
+                   . '<td class="row-actions" onclick="event.stopPropagation()"><a class="btn btn--ghost btn--sm" href="' . $u . '">Edit alt text</a></td></tr>';
+            }
+            echo '</tbody></table></div></section>';
+        } else {
+            $slug = $pg; $imgs = seo_page_images($slug, $pagesAll[$slug]); $alts = (array)($altsAll[$slug] ?? []); $n = $count($imgs, $alts);
+            echo '<a class="back" href="/admin/?tab=seo&view=images">' . icon('back') . 'All pages</a>';
+            echo '<header class="head"><div><h1>' . h($slug === 'index' ? 'Home page' : ucwords(str_replace('-', ' ', $slug))) . '</h1><p class="muted"><a href="' . h(seo_url($slug)) . '" target="_blank" rel="noopener">' . h(seo_url($slug)) . '</a></p></div></header>' . seo_page_tabs($slug, 'images');
+            echo '<div class="audit-tiles">' . $tile('Images on this page', count($imgs), 'audit-tile--ok') . $tile('With alt text', $n['descriptive'], 'audit-tile--ok')
+               . $tile('Empty alt (decorative)', $n['decorative'], $n['decorative'] ? 'alt-tile--info' : 'audit-tile--ok') . $tile('Missing alt', $n['missing'], $n['missing'] ? 'audit-tile--bad' : 'audit-tile--ok') . '</div>';
+            echo '<form method="post" class="card card--flush alts">' . csrf_field() . '<input type="hidden" name="do" value="seo_alt_save"><input type="hidden" name="pg" value="' . h($slug) . '">'
+               . '<div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Images on this page</h2><small class="muted">In the order they appear. Changes apply to this page only.</small></div><div class="alts__list">';
+            if (!$imgs) echo '<div style="padding:20px">' . empty_state('This page has no images in its main part.') . '</div>';
+            foreach ($imgs as $k => $r) {
+                $ed = isset($alts[$k]);
+                $cur = $ed ? (string)$alts[$k]['alt'] : (string)($r['alt'] ?? '');
+                $st = seo_alt_state($ed ? $cur : $r['alt']);
+                $thumb = preg_match('#^https?://#', $r['src']) ? $r['src'] : $k;
+                $badge = $st === 'descriptive' ? '<span class="badge badge--green">Has alt</span>' : ($st === 'decorative' ? '<span class="badge badge--amber">Empty</span>' : '<span class="badge badge--red">Missing</span>');
+                echo '<div class="alt-row">'
+                   . '<a class="alt-row__img" href="' . h($thumb) . '" target="_blank" rel="noopener" title="Open image"><img src="' . h($thumb) . '" alt="" loading="lazy" decoding="async"></a>'
+                   . '<div class="alt-row__main"><div class="alt-row__top"><code title="' . h($k) . '">' . h(basename($k)) . '</code>' . $badge . ($ed ? '<span class="badge badge--blue">Changed</span>' : '') . ($r['count'] > 1 ? '<span class="badge badge--grey">Shown ' . $r['count'] . '× on this page</span>' : '') . '</div>'
+                   . '<input type="hidden" name="k[]" value="' . h($k) . '">'
+                   . '<label class="alt-row__field"><input name="a[]" aria-label="Alt text for ' . h(basename($k)) . '" value="' . h($cur) . '" maxlength="200" placeholder="Empty: screen readers skip this image" data-orig="' . h($cur) . '"><small data-cnt>' . mb_strlen($cur) . ' / 125</small></label>'
+                   . ($ed ? '<small class="alt-row__pages">Original: “' . h((string)($r['alt'] ?? '')) . '” <button class="linkbtn" name="reset" value="' . h($k) . '">Set back</button></small>' : '') . '</div></div>';
+            }
+            echo '</div>' . ($imgs ? '<div class="savebar bulk__save"><span class="muted" data-alt-dirty>No changes yet</span><button class="btn btn--primary">Save alt text</button></div>' : '') . '</form>';
+            echo '<section class="card"><h2>Good alt text</h2><ul class="bul" style="margin-top:10px"><li>Say what the image shows, in a short sentence: “Amazon warehouse shelves with packed boxes”.</li><li>Under 125 characters. No “image of…” or “photo of…”: screen readers already say it is an image.</li><li>Use a keyword only where it really describes the image; don\'t stuff keywords.</li><li>Leave it <b>empty</b> for decoration, or when the same name is written right next to the image (a flag or logo beside “eBay UK”), so screen readers don\'t read it twice.</li></ul></section>';
+            echo '<script>(function(){var f=document.querySelector(".alts");if(!f)return;var dirty=0,lab=f.querySelector("[data-alt-dirty]");'
+               . 'f.querySelectorAll(".alt-row__field input").forEach(function(el){var c=el.parentNode.querySelector("[data-cnt]");el.addEventListener("input",function(){var n=el.value.length;c.textContent=n+" / 125";c.className=n>125?"bad":"";var r=el.closest(".alt-row"),d=el.value!==el.dataset.orig;if(d!==r.classList.contains("is-dirty")){r.classList.toggle("is-dirty",d);dirty+=d?1:-1;lab.textContent=dirty?dirty+" image"+(dirty>1?"s":"")+" changed":"No changes yet";}});});'
+               . 'f.addEventListener("submit",function(e){f.dataset.sent=1;if(e.submitter&&e.submitter.name==="reset")return;f.querySelectorAll(".alt-row:not(.is-dirty) input").forEach(function(el){el.disabled=true;});});'
+               . 'window.addEventListener("beforeunload",function(e){if(dirty&&!f.dataset.sent){e.preventDefault();e.returnValue="";}});})();</script>';
+        }
+    }
+
     if ($view === 'bulk') {
         $ov = seo_overrides();
         echo '<form method="post" class="card card--flush bulk">' . csrf_field() . '<input type="hidden" name="do" value="seo_bulk_save">'
@@ -3023,7 +3115,7 @@ if ($tab === 'seo' && isset($_GET['page'])) {
             echo '<div class="bulk__row' . ($bad ? ' has-issue' : '') . '" data-slug="' . h($slug) . '">'
                . '<div class="bulk__page"><a href="/admin/?tab=seo&page=' . h($slug) . '"><b>' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</b></a>' . ($o ? ' <span class="badge badge--blue">Edited</span>' : '')
                . '<a class="bulk__ext" href="' . h(seo_url($slug)) . '" target="_blank" rel="noopener" title="View page">' . icon('ext') . '</a></div>'
-               . '<label>SEO title <small data-cnt>' . $tl . ' / 60</small><input name="' . $nm . '[title]" value="' . h($e['title']) . '" maxlength="120" data-max="60" data-min="30"></label>'
+               . '<label>Meta title <small data-cnt>' . $tl . ' / 60</small><input name="' . $nm . '[title]" value="' . h($e['title']) . '" maxlength="120" data-max="60" data-min="30"></label>'
                . '<label>Meta description <small data-cnt>' . $dl . ' / 160</small><textarea name="' . $nm . '[description]" rows="3" maxlength="320" data-max="160" data-min="110">' . h($e['description']) . '</textarea></label>'
                . '<div class="bulk__side"><label>Focus keyword<input name="' . $nm . '[keyword]" value="' . h($e['keyword']) . '" maxlength="80" placeholder="—"></label>'
                . '<label class="check"><input type="checkbox" name="' . $nm . '[noindex]" value="1"' . ($e['noindex'] ? ' checked' : '') . '> Hide from Google</label></div></div>';
@@ -3078,7 +3170,7 @@ if ($tab === 'seo' && isset($_GET['page'])) {
                 echo '</tbody></table></div>';
             };
             $tbl('Quick wins', 'Already on page 1–2: a little work can move these up', $rec['quick'], 'Use the phrase in a heading and the text; link to this page from related pages.');
-            $tbl('Low click rate', 'Seen often on page 1 but rarely clicked', $rec['ctr'], 'Rewrite the SEO title and description so they answer this search.');
+            $tbl('Low click rate', 'Seen often on page 1 but rarely clicked', $rec['ctr'], 'Rewrite the meta title and description so they answer this search.');
             $tbl('Not on your page yet', 'Google shows the page for these, but the words are missing', $rec['new'], 'Add a short section or FAQ that covers this search.');
         }
         echo '</section>';
@@ -3101,7 +3193,7 @@ if ($tab === 'seo' && isset($_GET['page'])) {
             echo '</td></tr>';
         }
         echo '</tbody></table></div></section>';
-        echo '<p class="muted"><small>Keyword tips: one main keyword per page; use it in the SEO title, description, H1 and early in the text, naturally. Secondary keywords are close variations that fit the same page.</small></p>';
+        echo '<p class="muted"><small>Keyword tips: one main keyword per page; use it in the meta title, description, H1 and early in the text, naturally. Secondary keywords are close variations that fit the same page.</small></p>';
     }
 
     if ($view === 'general') {
@@ -3239,9 +3331,24 @@ if ($tab === 'seo' && isset($_GET['page'])) {
         $au = seo_audit();
         $withIssues = array_filter($au['pages'], fn($p) => $p['issues']);
         $tile = fn(string $label, int $n) => '<div class="audit-tile' . ($n ? ' audit-tile--bad' : ' audit-tile--ok') . '"><b>' . $n . '</b><span>' . h($label) . '</span></div>';
-        echo '<div class="audit-tiles">' . $tile('Pages to improve', count($withIssues)) . $tile('Broken internal links', count($au['broken'])) . $tile('Images without alt text', count($au['noAlt'])) . $tile('Duplicate titles', count($au['dupTitles'])) . $tile('Duplicate descriptions', count($au['dupDescs'])) . '</div>';
+        $thin = array_filter($au['pages'], fn($p) => $p['words'] < 300 && !$p['noindex']);
+        echo '<div class="audit-tiles">' . $tile('Pages to improve', count($withIssues)) . $tile('Pages under 300 words', count($thin)) . $tile('Broken internal links', count($au['broken'])) . $tile('Images without alt text', count($au['noAlt'])) . $tile('Duplicate titles', count($au['dupTitles'])) . $tile('Duplicate descriptions', count($au['dupDescs'])) . '</div>';
         echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Pages</h2><small class="muted">Titles 30–62 characters, descriptions 110–165, one H1</small></div><div class="table"><table><thead><tr><th>Page</th><th>Issues</th></tr></thead><tbody>';
         foreach ($au['pages'] as $slug => $p) echo '<tr onclick="location=\'/admin/?tab=seo&page=' . h($slug) . '\'"><td><a href="/admin/?tab=seo&page=' . h($slug) . '">' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</a></td><td><small>' . ($p['issues'] ? h(implode(' · ', $p['issues'])) : '<span class="ok">No issues ✓</span>') . '</small></td></tr>';
+        echo '</tbody></table></div></section>';
+        // Word count of every page, fewest first, so thin pages are easy to find.
+        $wc = array_map(fn($p) => $p['words'], $au['pages']); asort($wc);
+        $tot = array_sum($wc); $maxW = max(1, $wc ? max($wc) : 1);
+        echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Word count</h2><small class="muted">' . count($wc) . ' pages · ' . number_format($tot) . ' words in all · average ' . number_format($wc ? (int)round($tot / count($wc)) : 0) . '. Counted in the main part of the page, without menu and footer. 300+ OK, 600+ good.</small></div>'
+           . '<div class="table"><table class="wc-table"><thead><tr><th>Page</th><th>Words</th><th class="wc-bar-h">Compared with the longest page</th><th>Add text</th></tr></thead><tbody>';
+        foreach ($wc as $slug => $w) {
+            [$c, $l] = seo_words_band($w);
+            $hid = $au['pages'][$slug]['noindex'];
+            echo '<tr><td><a href="/admin/?tab=seo&page=' . h($slug) . '">' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</a>' . ($hid ? ' <small class="muted">hidden from Google</small>' : '') . '</td>'
+               . '<td>' . words_badge($w) . ' <small class="muted">' . $l . '</small></td>'
+               . '<td class="wc-bar-c"><span class="wc-bar" role="img" aria-label="' . number_format($w) . ' words"><i style="width:' . round(100 * $w / $maxW, 1) . '%"></i></span></td>'
+               . '<td><a class="btn btn--ghost btn--sm" href="/admin/?tab=seo&content=' . h($slug) . '&part=sections">Add content</a></td></tr>';
+        }
         echo '</tbody></table></div></section>';
         $list = function (string $title, array $rows, callable $fmt) { echo '<section class="card"><h2>' . h($title) . '</h2>' . ($rows ? '<ul class="bul" style="margin-top:10px">' . implode('', array_map(fn($r) => '<li>' . $fmt($r) . '</li>', $rows)) . '</ul>' : '<p class="muted ok">None found ✓</p>') . '</section>'; };
         echo '<div class="grid2">';

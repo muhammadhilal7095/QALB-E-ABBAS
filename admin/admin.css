@@ -1325,3 +1325,33 @@ a.kw-chip { padding-right: 11px; }
 .ix-box h3 { margin: 0; font-size: 1rem; color: var(--ink); }
 .ix-box p { margin: 0 0 6px; }
 @media (max-width: 800px) { .ix-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Word count (Admin → SEO → Audit) */
+.wc-bar { display: block; height: 8px; min-width: 120px; border-radius: 4px; background: rgba(255,255,255,.06); overflow: hidden; }
+.wc-bar i { display: block; height: 100%; border-radius: 4px; background: #338ced; }
+.wc-table td { vertical-align: middle; }
+.wc-table .badge { white-space: nowrap; }
+@media (max-width: 720px) { .wc-table th.wc-bar-h, .wc-table td.wc-bar-c { display: none !important; } }
+
+/* Image alt text (Admin → SEO → Image alt text) */
+.alt-tile--info b { color: #338ced; }
+.alts .bulk__filter .chips { margin: 0; }
+.alt-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: start; padding: 14px 20px; border-top: 1px solid var(--line); }
+.alt-row.is-dirty { background: rgba(59, 130, 246, .06); box-shadow: inset 3px 0 0 #3B82F6; }
+.alt-row__img { display: grid; place-items: center; width: 96px; height: 72px; border-radius: 10px; border: 1px solid var(--line); background: repeating-conic-gradient(rgba(255,255,255,.05) 0 25%, transparent 0 50%) 0 0 / 14px 14px; overflow: hidden; }
+.alt-row__img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.alt-row__main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.alt-row__top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+.alt-row__top code { font-size: .82rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.alt-row__field { display: flex !important; flex-direction: row !important; align-items: center; gap: 10px; margin: 0; }
+.alt-row__field input { flex: 1; min-width: 0; }
+.alt-row__field small { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.alt-row__field small.bad { color: var(--amber); }
+.alt-row__pages { color: var(--muted); line-height: 1.6; }
+.alt-row__pages a { color: var(--brand); }
+.alt-row__pages .linkbtn { font-size: inherit; }
+@media (max-width: 620px) {
+  .alt-row { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 14px; }
+  .alt-row__img { width: 64px; height: 52px; }
+  .alt-row__field { flex-wrap: wrap; }
+}

@@ -18,6 +18,8 @@ function indexnow_key(): string {
 
 /** Send up to 10,000 URLs of this site. Returns [ok, message]. */
 function indexnow_submit(array $urls, int $timeout = 15): array {
+    // A local test copy (php -S with QA_LOCAL_DATA) never tells search engines anything.
+    if (PHP_SAPI === 'cli-server' && getenv('QA_LOCAL_DATA')) return [false, 'Not sent: this is a local test copy.'];
     $key = indexnow_key();
     if ($key === '') return [false, 'The IndexNow key file is missing.'];
     $urls = array_values(array_unique(array_filter($urls, fn($u) => is_string($u) && str_starts_with($u, QA_SITE . '/'))));

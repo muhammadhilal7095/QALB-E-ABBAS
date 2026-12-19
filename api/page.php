@@ -39,6 +39,8 @@ try {
     require_once __DIR__ . '/_content.php';
     $html = pc_apply($html, $slug);
 } catch (Throwable $e) { /* serve the page as built */ }
+// Image alt text from Admin → SEO → Image alt text.
+try { require_once __DIR__ . '/_seo.php'; $html = seo_alt_apply($html, $slug); } catch (Throwable $e) { /* serve the page as built */ }
 try {
     require_once __DIR__ . '/_seo.php';
     $o = seo_overrides()[$slug] ?? [];

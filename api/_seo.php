@@ -303,18 +303,33 @@ function seo_img_key(string $src): string {
     return $p === '' ? '' : '/' . ltrim($p, '/');
 }
 
-/** Put the alt text saved in the admin on this page's images. */
+/** Put the picture and alt text saved in the admin on this page's images.
+    Entry: ['alt' => '…'] and/or ['src' => '/path.webp', 'w' => 1200, 'h' => 800]. */
 function seo_alt_apply(string $html, string $slug, ?array $alts = null): string {
     $alts = $alts ?? (seo_alts()[$slug] ?? []);
     if (!$alts) return $html;
-    return (string)preg_replace_callback('#<img\b[^>]*>#i', function (array $m) use ($alts) {
+    $e = fn(string $v) => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $set = function (string $t, string $name, ?string $val) {
+        $re = '/\s' . $name . '="[^"]*"/';
+        if ($val === null) return (string)preg_replace($re, '', $t);
+        $a = ' ' . $name . '="' . $val . '"';
+        return preg_match($re, $t) ? (string)preg_replace_callback($re, fn() => $a, $t, 1) : substr($t, 0, 4) . $a . substr($t, 4);
+    };
+    return (string)preg_replace_callback('#<img\b[^>]*>#i', function (array $m) use ($alts, $e, $set) {
         $t = $m[0];
         $k = seo_img_key(seo_attr($t, '/\bsrc="([^"]*)"/'));
         if ($k === '' || !isset($alts[$k])) return $t;
-        $a = 'alt="' . htmlspecialchars((string)$alts[$k]['alt'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"';
-        return preg_match('/\balt="[^"]*"/', $t)
-            ? (string)preg_replace_callback('/\balt="[^"]*"/', fn() => $a, $t, 1)
-            : substr($t, 0, 4) . ' ' . $a . substr($t, 4);
+        $x = $alts[$k];
+        if (!empty($x['src'])) {
+            $t = $set($t, 'src', $e((string)$x['src']));
+            $t = $set($t, 'srcset', null); $t = $set($t, 'sizes', null);
+            if (!empty($x['w']) && !empty($x['h'])) { $t = $set($t, 'width', (string)(int)$x['w']); $t = $set($t, 'height', (string)(int)$x['h']); }
+        }
+        if (array_key_exists('alt', $x)) {
+            $t = $set($t, 'alt', $e((string)$x['alt']));
+            if (preg_match('/\stitle="/', $t)) $t = $set($t, 'title', trim((string)$x['alt']) !== '' ? $e((string)$x['alt']) : null);
+        }
+        return $t;
     }, $html);
 }
 

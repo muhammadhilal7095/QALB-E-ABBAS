@@ -113,7 +113,7 @@ window.SITE_CONFIG = {
     {
       id: "ecommerce", page: "/ecommerce-services", title: "E-commerce Services", icon: "cart", desc: "Launch and scale on the world's top marketplaces.",
       items: [
-        ["Amazon", "amazon", "/amazon-fba", "amazon"], ["AliExpress", "aliexpo", "/aliexpress", "aliexpo"], ["TikTok Shop", "tiktok-shop", "/tiktok-shop", "tiktok"], ["eBay", "ebay", "/ebay", "ebay"],
+        ["Amazon", "amazon", "/amazon-fba", "amazon"], ["AliExp", "aliexpo", "/aliexpress", "aliexpo"], ["TikTok Shop", "tiktok-shop", "/tiktok-shop", "tiktok"], ["eBay", "ebay", "/ebay", "ebay"],
         ["Walmart", "walmart", "/walmart", "walmart"], ["Etsy", "etsy", "/etsy", "etsy"], ["Shopify", "shopify", "/shopify-development", "shopify"]
       ]
     },
@@ -142,7 +142,7 @@ window.SITE_CONFIG = {
     },
     {
       id: "stock-exchange", page: "/stock-exchange", title: "Stock Exchange & Investing", icon: "trending-up", desc: "Learn, open an account and invest in US & UK markets.",
-      items: [["US Stocks", "stock-exchange", "/stock-exchange", "flag-us"], ["UK Stocks", "stock-exchange", "/stock-exchange", "flag-uk"]]
+      items: [], cta: "View"   // no sub-links: just a View button to the page
     },
     {
       id: "real-estate", page: "/real-estate", title: "Real Estate", icon: "building", desc: "Buy, sell, rent and invest in property in Pakistan.",
@@ -178,7 +178,7 @@ window.SITE_CONFIG = {
     // "Services" column
     serviceLinks: [
       ["E-commerce Services", "/ecommerce-services"],
-      ["AliExpress", "/aliexpress"],
+      ["AliExp", "/aliexpress"],
       ["Product Sourcing (China)", "/china-sourcing"],
       ["Product Sourcing (Pakistan)", "/pakistan-sourcing"],
       ["Product Sourcing (Turkey)", "/turkey-sourcing"],

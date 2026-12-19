@@ -190,7 +190,8 @@
         '<a class="mega__heading" href="' + esc(cat.page || "/services#" + cat.id) + '"><span class="mega__icon">' + icon(cat.icon) + "</span>" +
         '<span class="mega__titles"><span class="mega__title">' + esc(cat.title) + "</span>" +
         (cat.desc ? '<span class="mega__desc">' + esc(cat.desc) + "</span>" : "") + "</span></a>" +
-        '<ul class="mega__list">' + links + "</ul></div>";
+        (links ? '<ul class="mega__list">' + links + "</ul>" : "") +
+        (cat.cta ? '<a class="btn btn--outline btn--sm mega__cta" href="' + esc(cat.page || "/services#" + cat.id) + '">' + esc(cat.cta) + icon("arrow-right", "btn__arrow") + "</a>" : "") + "</div>";
     }
     // Every service area is shown the same way: heading, short description and its links.
     var cols = CFG.services.map(col).join("");

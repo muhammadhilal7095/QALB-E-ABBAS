@@ -1074,34 +1074,100 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Saved. The live page uses the new SEO straight away.'); go('tab=seo&page=' . $slug);
 
         // Edit all pages at once: title, description, focus keyword, Google visibility.
-        // Image alt text for one page (Admin → SEO → Image alt text).
+        // Images of one page: picture and alt text (Admin → SEO → page → Images).
         case 'seo_alt_save':
             $slug = (string)($_POST['pg'] ?? ''); $pagesAll = seo_pages();
             if (!isset($pagesAll[$slug])) { flash('Page not found.', 'err'); go('tab=seo&view=images'); }
-            $imgs = seo_page_images($slug, $pagesAll[$slug]); $changed = 0;
+            $imgs = seo_page_images($slug, $pagesAll[$slug]); $changed = 0; $bad = 0;
+            $media = []; foreach (qa_read('media') as $m) if (($m['kind'] ?? '') === 'image') $media[(string)$m['url']] = $m;
             $reset = is_string($_POST['reset'] ?? null) ? (string)$_POST['reset'] : '';
-            $keys = (array)($_POST['k'] ?? []); $vals = (array)($_POST['a'] ?? []);
-            qa_update('seo-alts', function (array $all) use ($slug, $imgs, $keys, $vals, $reset, &$changed) {
+            $keys = (array)($_POST['k'] ?? []); $vals = (array)($_POST['a'] ?? []); $srcs = (array)($_POST['s'] ?? []);
+            qa_update('seo-alts', function (array $all) use ($slug, $imgs, $keys, $vals, $srcs, $reset, $media, &$changed, &$bad) {
                 $mine = (array)($all[$slug] ?? []);
                 if ($reset !== '') { if (isset($mine[$reset])) { unset($mine[$reset]); $changed++; } }
                 else foreach ($keys as $i => $k) {
                     if (!is_string($k) || !isset($imgs[$k])) continue;
                     $v = trim((string)preg_replace('/\s+/u', ' ', qa_text($vals[$i] ?? '', 200)));
+                    $src = trim(qa_text($srcs[$i] ?? '', 500));
+                    if ($src !== '' && !preg_match('#^(/[^\s"<>]+|https://[^\s"<>]+)$#', $src)) { $bad++; continue; }
+                    if ($src !== '' && seo_img_key($src) === $k && !preg_match('#^https://#', $src)) $src = '';
                     $orig = $imgs[$k]['alt'];
-                    $cur = isset($mine[$k]) ? (string)$mine[$k]['alt'] : (string)($orig ?? '');
-                    if ($v === $cur) continue;
-                    if ($orig !== null && $v === $orig) unset($mine[$k]); else $mine[$k] = ['alt' => $v, 'at' => qa_now()];
+                    $row = [];
+                    if ($v !== (string)($orig ?? '')) $row['alt'] = $v;
+                    if ($src !== '') { $row['src'] = $src; if (isset($media[$src]['width'], $media[$src]['height'])) { $row['w'] = (int)$media[$src]['width']; $row['h'] = (int)$media[$src]['height']; } }
+                    $old = $mine[$k] ?? []; unset($old['at']);
+                    if ($row == $old) continue;
+                    if ($row) $mine[$k] = $row + ['at' => qa_now()]; else unset($mine[$k]);
                     $changed++;
                 }
                 if ($mine) $all[$slug] = $mine; else unset($all[$slug]);
                 return $all;
             });
             if ($changed) {
-                seo_log($slug, $reset !== '' ? 'Image alt text set back: ' . basename($reset) : "Image alt text: $changed image" . ($changed === 1 ? '' : 's') . ' updated');
+                seo_log($slug, $reset !== '' ? 'Image set back to the original: ' . basename($reset) : "Images: $changed image" . ($changed === 1 ? '' : 's') . ' updated');
                 if (in_array(seo_url($slug), seo_index_urls(), true)) { require_once __DIR__ . '/../api/_indexnow.php'; indexnow_submit([seo_url($slug)], 6); }
             }
-            flash($reset !== '' ? ($changed ? 'Alt text set back to the original.' : 'Nothing to set back.') : ($changed ? "Saved alt text for $changed image" . ($changed === 1 ? '' : 's') . '. The live page uses it straight away.' : 'Nothing changed.'));
+            flash($bad ? 'A picture address was not valid. Use a page path like /assets/img/photo.webp or a full https:// address.' : ($reset !== '' ? ($changed ? 'Image set back to the original.' : 'Nothing to set back.') : ($changed ? "Saved $changed image" . ($changed === 1 ? '' : 's') . '. The live page uses it straight away.' : 'Nothing changed.')), $bad ? 'err' : 'ok');
             go('tab=seo&view=images&pg=' . $slug);
+
+        // Buttons of one page: text and link (Admin → SEO → page → Buttons).
+        case 'seo_pc_links_save':
+            $slug = preg_replace('/[^a-z0-9-]/', '', (string)($_POST['page'] ?? ''));
+            $pagesAll = seo_pages();
+            if (!isset($pagesAll[$slug])) { flash('Page not found.', 'err'); go('tab=seo'); }
+            $links = []; foreach (pc_links((string)file_get_contents($pagesAll[$slug])) as $l) $links[$l['key']] = $l;
+            $reset = is_string($_POST['reset'] ?? null) ? (string)$_POST['reset'] : '';
+            $in = (array)($_POST['l'] ?? []); $n = 0; $bad = 0;
+            qa_update('page-content', function (array $all) use ($slug, $links, $in, $reset, &$n, &$bad) {
+                $pc = ($all[$slug] ?? []) + ['texts' => [], 'sections' => [], 'links' => []];
+                if ($reset !== '') { if (isset($pc['links'][$reset])) { unset($pc['links'][$reset]); $n++; } }
+                else foreach ($in as $key => $v) {
+                    if (!is_string($key) || !isset($links[$key]) || !is_array($v)) continue;
+                    $t = trim((string)preg_replace('/\s+/u', ' ', qa_text($v['text'] ?? '', 80)));
+                    $hr = trim(qa_text($v['href'] ?? '', 500));
+                    if ($hr !== '' && !pc_href_ok($hr)) { $bad++; continue; }
+                    $row = [];
+                    if ($t !== '' && $t !== $links[$key]['text']) $row['text'] = $t;
+                    if ($hr !== '' && $hr !== $links[$key]['href']) $row['href'] = $hr;
+                    $old = $pc['links'][$key] ?? []; unset($old['at']);
+                    if ($row == $old) continue;
+                    if ($row) $pc['links'][$key] = $row + ['at' => qa_now()]; else unset($pc['links'][$key]);
+                    $n++;
+                }
+                $pc['updatedAt'] = qa_now();
+                $all[$slug] = $pc;
+                return $all;
+            });
+            if ($n) { seo_log($slug, $reset !== '' ? 'One button set back to the original' : "Buttons edited ($n)"); require_once __DIR__ . '/../api/_indexnow.php'; indexnow_ping(seo_url($slug)); }
+            flash($bad ? "$bad link" . ($bad === 1 ? ' was' : 's were') . ' not valid and not saved. Use /page, https://…, mailto: or tel:.' : ($n ? "Saved $n button" . ($n === 1 ? '' : 's') . '. The live page shows the change straight away.' : 'Nothing changed.'), $bad ? 'err' : 'ok');
+            go('tab=seo&content=' . $slug . '&part=links');
+
+        // Layout of one page: section order and hidden sections (Admin → SEO → page → Layout).
+        case 'seo_pc_layout_save':
+            $slug = preg_replace('/[^a-z0-9-]/', '', (string)($_POST['page'] ?? ''));
+            $pagesAll = seo_pages();
+            if (!isset($pagesAll[$slug])) { flash('Page not found.', 'err'); go('tab=seo'); }
+            $pcNow = pc_page($slug);
+            // Sections as they are before any layout change (page file + added sections).
+            $base = pc_apply((string)file_get_contents($pagesAll[$slug]), $slug, ['layout' => ['order' => [], 'hidden' => []]] + $pcNow);
+            $known = array_column(pc_layout_blocks($base), 'key');
+            $reset = !empty($_POST['reset']);
+            $order = array_values(array_intersect(array_map('strval', (array)($_POST['order'] ?? [])), $known));
+            $hidden = array_values(array_intersect(array_map('strval', (array)($_POST['hidden'] ?? [])), $known));
+            if (!$reset && count($hidden) >= count($known)) { flash('At least one section has to stay visible.', 'err'); go('tab=seo&content=' . $slug . '&part=layout'); }
+            if ($order === $known) $order = [];   // same as the page itself: nothing to store
+            qa_update('page-content', function (array $all) use ($slug, $order, $hidden, $reset) {
+                $pc = ($all[$slug] ?? []) + ['texts' => [], 'sections' => []];
+                $pc['layout'] = $reset ? ['order' => [], 'hidden' => []] : ['order' => $order, 'hidden' => $hidden];
+                $pc['updatedAt'] = qa_now();
+                $all[$slug] = $pc;
+                return $all;
+            });
+            seo_log($slug, $reset ? 'Layout set back to the original' : 'Layout changed (' . ($order ? 'new section order' : 'original order') . ($hidden ? ', ' . count($hidden) . ' hidden' : '') . ')');
+            seo_snapshot(true);
+            require_once __DIR__ . '/../api/_indexnow.php'; indexnow_ping(seo_url($slug));
+            flash($reset ? 'Layout is back to the original.' : 'Layout saved. The live page shows the new order straight away.');
+            go('tab=seo&content=' . $slug . '&part=layout');
 
         case 'seo_bulk_save':
             $pagesAll = seo_pages(); $changed = 0;
@@ -1461,7 +1527,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=25"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=26"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2066,6 +2132,15 @@ function seo_delta(float $now, float $prev, bool $lowerBetter = false, string $k
     return '<span class="delta ' . ($better ? 'is-up' : 'is-down') . '" title="' . ($better ? 'Better' : 'Worse') . ' than the period before">' . ($better ? '▲ ' : '▼ ') . $txt . '</span>';
 }
 
+/** "Changed / save" behaviour for the row editors (Images, Buttons): counts changed rows, sends only those. */
+function dirty_form_js(string $sel, string $noun): string {
+    return '<script>(function(){var f=document.querySelector(' . json_encode($sel) . ');if(!f)return;var lab=f.querySelector("[data-alt-dirty]");'
+        . 'function upd(){var n=0;f.querySelectorAll(".alt-row").forEach(function(r){var d=false;r.querySelectorAll("[data-orig]").forEach(function(el){if(el.value!==el.dataset.orig)d=true;});r.classList.toggle("is-dirty",d);if(d)n++;});if(lab)lab.textContent=n?n+" ' . $noun . '"+(n>1?"s":"")+" changed":"No changes yet";return n;}'
+        . 'f.addEventListener("input",function(e){var c=e.target.parentNode.querySelector("[data-cnt]");if(c&&e.target.maxLength>0&&e.target.closest(".alt-row__field")){var n=e.target.value.length;c.textContent=n+" / 125";c.className=n>125?"bad":"";}var t=e.target.closest(".lk-row")&&e.target.matches("[data-lk-text]");if(t)e.target.closest(".lk-row").querySelector(".lk-btn").textContent=e.target.value;upd();});'
+        . 'f.addEventListener("change",upd);'
+        . 'f.addEventListener("submit",function(e){f.dataset.sent=1;if(e.submitter&&e.submitter.name==="reset")return;f.querySelectorAll(".alt-row:not(.is-dirty) input,.alt-row:not(.is-dirty) select").forEach(function(el){el.disabled=true;});});'
+        . 'window.addEventListener("beforeunload",function(e){if(upd()&&!f.dataset.sent){e.preventDefault();e.returnValue="";}});})();</script>';
+}
 function words_badge(int $w): string { [$c, $l] = seo_words_band($w); return '<span class="badge badge--' . $c . '" title="' . $l . ' · about ' . max(1, (int)round($w / 200)) . ' min read">' . number_format($w) . ' words</span>'; }
 function score_badge(int $s): string { return '<span class="badge badge--' . ($s >= 80 ? 'green' : ($s >= 50 ? 'amber' : 'red')) . '">SEO ' . $s . '</span>'; }
 
@@ -2831,7 +2906,12 @@ function g_connected_for_sitemaps(): bool {
     try { require_once __DIR__ . '/../api/_google.php'; $g = g_settings(); return $g['key'] !== '' && $g['site'] !== ''; } catch (Throwable $e) { return false; }
 }
 function seo_page_tabs(string $slug, string $on): string {
-    return '<nav class="subtabs" aria-label="Page editor"><a class="' . ($on === 'seo' ? 'is-on' : '') . '" href="/admin/?tab=seo&page=' . h($slug) . '">SEO &amp; keywords</a><a class="' . ($on === 'text' ? 'is-on' : '') . '" href="/admin/?tab=seo&content=' . h($slug) . '">Edit text</a><a class="' . ($on === 'sections' ? 'is-on' : '') . '" href="/admin/?tab=seo&content=' . h($slug) . '&part=sections">Add content</a><a class="' . ($on === 'images' ? 'is-on' : '') . '" href="/admin/?tab=seo&view=images&pg=' . h($slug) . '">Image alt text</a></nav>';
+    $c = '/admin/?tab=seo&content=' . h($slug);
+    $tabs = ['seo' => ['/admin/?tab=seo&page=' . h($slug), 'SEO &amp; keywords'], 'text' => [$c, 'Edit text'], 'links' => [$c . '&part=links', 'Buttons'],
+             'images' => ['/admin/?tab=seo&view=images&pg=' . h($slug), 'Images'], 'layout' => [$c . '&part=layout', 'Layout'], 'sections' => [$c . '&part=sections', 'Add content']];
+    $out = '<nav class="subtabs" aria-label="Page editor">';
+    foreach ($tabs as $k => [$u, $l]) $out .= '<a class="' . ($on === $k ? 'is-on' : '') . '" href="' . $u . '"' . ($on === $k ? ' aria-current="page"' : '') . '>' . $l . '</a>';
+    return $out . '</nav>';
 }
 if ($tab === 'seo' && isset($_GET['page'])) {
     $slug = preg_replace('/[^a-z0-9-]/', '', (string)$_GET['page']);
@@ -2908,7 +2988,7 @@ if ($tab === 'seo' && isset($_GET['page'])) {
     else {
         $raw = (string)file_get_contents($pages[$slug]);
         $pc = pc_page($slug);
-        $part = ($_GET['part'] ?? '') === 'sections' ? 'sections' : 'text';
+        $part = in_array($_GET['part'] ?? '', ['sections', 'links', 'layout'], true) ? $_GET['part'] : 'text';
         $url = seo_url($slug);
         $name = $slug === 'index' ? 'Home page' : ucwords(str_replace('-', ' ', $slug));
         echo '<a class="back" href="/admin/?tab=seo">' . icon('back') . 'All pages</a>';
@@ -2917,7 +2997,54 @@ if ($tab === 'seo' && isset($_GET['page'])) {
            . ($pc['sections'] ? '<span class="badge badge--teal">' . count($pc['sections']) . ' added section' . (count($pc['sections']) === 1 ? '' : 's') . '</span>' : '')
            . '<a class="btn btn--ghost btn--sm" href="' . h($url) . '" target="_blank" rel="noopener">' . icon('ext') . 'View page</a></div></header>' . seo_page_tabs($slug, $part);
 
-        if ($part === 'text') {
+        if ($part === 'links') {
+            $links = pc_links($raw);
+            echo '<p class="muted pc-hint"><small>Change the words and the link of each button on this page. Leave the link as it is to keep it. Buttons that add to the cart or open forms stay as they are.</small></p>';
+            echo '<form method="post" class="card card--flush alts lk-form">' . csrf_field() . '<input type="hidden" name="do" value="seo_pc_links_save"><input type="hidden" name="page" value="' . h($slug) . '">'
+               . '<div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Buttons on this page</h2><small class="muted">In the order they appear</small></div>';
+            if (!$links) echo '<div style="padding:20px">' . empty_state('This page has no buttons that can be edited here.') . '</div>';
+            foreach ($links as $l) {
+                $ed = $pc['links'][$l['key']] ?? null;
+                $t = (string)($ed['text'] ?? $l['text']); $hr = (string)($ed['href'] ?? $l['href']);
+                $nm = 'l[' . h($l['key']) . ']';
+                echo '<div class="alt-row lk-row' . ($ed ? ' is-edited' : '') . '"><span class="lk-prev"><span class="lk-btn">' . h($t) . '</span></span><div class="alt-row__main">'
+                   . '<div class="alt-row__top"><span class="badge badge--grey">Button ' . ($l['n'] + 1) . '</span>' . ($ed ? '<span class="badge badge--blue">Changed</span>' : '') . '</div>'
+                   . '<div class="lk-fields"><label>Button text<input name="' . $nm . '[text]" value="' . h($t) . '" maxlength="80" data-orig="' . h($t) . '" data-lk-text></label>'
+                   . '<label>Link<input name="' . $nm . '[href]" value="' . h($hr) . '" maxlength="500" data-orig="' . h($hr) . '" placeholder="/page, https://…, mailto: or tel:"></label></div>'
+                   . ($ed ? '<small class="alt-row__pages">Original: “' . h($l['text']) . '” → <code>' . h($l['href']) . '</code> <button class="linkbtn" name="reset" value="' . h($l['key']) . '">Set back</button></small>' : '') . '</div></div>';
+            }
+            echo ($links ? '<div class="savebar bulk__save"><span class="muted" data-alt-dirty>No changes yet</span><button class="btn btn--primary">Save buttons</button></div>' : '') . '</form>';
+            echo dirty_form_js('.lk-form', 'button');
+        } elseif ($part === 'layout') {
+            $base = pc_apply($raw, $slug, ['layout' => ['order' => [], 'hidden' => []]] + $pc);
+            $blocks = pc_layout_blocks($base);
+            $lay = $pc['layout'] + ['order' => [], 'hidden' => []];
+            $rank = array_flip($lay['order']); $hid = array_flip($lay['hidden']);
+            $prev = -1.0; $step = 0;
+            foreach ($blocks as $i => $b) { if (isset($rank[$b['key']])) { $blocks[$i]['r'] = (float)$rank[$b['key']]; $prev = $blocks[$i]['r']; $step = 0; } else { $step++; $blocks[$i]['r'] = $prev + $step / 1000; } }
+            usort($blocks, fn($x, $y) => $x['r'] <=> $y['r']);
+            $changed = $lay['order'] || $lay['hidden'];
+            echo '<p class="muted pc-hint"><small>Move sections up or down (or drag them by the handle) and hide the ones you don\'t want. Hidden sections are only hidden, never deleted: turn them on again any time. The main heading (H1) is usually in the first section, so keep that one visible.</small></p>';
+            echo '<form method="post" class="card card--flush ly-form">' . csrf_field() . '<input type="hidden" name="do" value="seo_pc_layout_save"><input type="hidden" name="page" value="' . h($slug) . '">'
+               . '<div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Sections on this page</h2>' . ($changed ? '<button class="linkbtn linkbtn--danger" name="reset" value="1" onclick="return confirm(\'Put every section back in its original place and show them all?\')">Set back to original</button>' : '<small class="muted">Top of the page first</small>') . '</div><ol class="ly-list">';
+            foreach ($blocks as $i => $b) {
+                $off = isset($hid[$b['key']]);
+                echo '<li class="ly-row' . ($off ? ' is-off' : '') . '" draggable="true"><input type="hidden" name="order[]" value="' . h($b['key']) . '">'
+                   . '<span class="ly-grip" aria-hidden="true">⋮⋮</span><span class="ly-n">' . ($i + 1) . '</span>'
+                   . '<div class="ly-main"><b>' . h($b['label'] !== '' ? $b['label'] : 'Section without a heading') . '</b>' . (($tags = implode(' · ', array_filter([$b['hero'] ? 'Top banner' : '', $b['added'] ? 'Added by you' : '', $b['hidden'] ? 'Shown by the page only when it has something to show' : '']))) !== '' ? '<small class="muted">' . $tags . '</small>' : '') . '</div>'
+                   . '<div class="ly-act"><button type="button" class="btn btn--ghost btn--sm" data-ly="up" aria-label="Move up">↑</button><button type="button" class="btn btn--ghost btn--sm" data-ly="down" aria-label="Move down">↓</button>'
+                   . '<label class="check ly-show"><input type="checkbox" data-ly-show value="' . h($b['key']) . '"' . ($off ? '' : ' checked') . '> Show</label><input type="hidden" name="hidden[]" value="' . h($b['key']) . '"' . ($off ? '' : ' disabled') . '></div></li>';
+            }
+            echo '</ol><div class="savebar bulk__save"><span class="muted" data-ly-dirty>No changes yet</span><button class="btn btn--primary">Save layout</button></div></form>';
+            echo '<script>(function(){var f=document.querySelector(".ly-form");if(!f)return;var list=f.querySelector(".ly-list"),lab=f.querySelector("[data-ly-dirty]"),dirty=false,drag=null;'
+               . 'function mark(){dirty=true;lab.textContent="Not saved yet";[].forEach.call(list.children,function(li,i){li.querySelector(".ly-n").textContent=i+1;});}'
+               . 'list.addEventListener("click",function(e){var b=e.target.closest("[data-ly]");if(!b)return;var li=b.closest("li");if(b.dataset.ly==="up"&&li.previousElementSibling)list.insertBefore(li,li.previousElementSibling);else if(b.dataset.ly==="down"&&li.nextElementSibling)list.insertBefore(li.nextElementSibling,li);else return;b.focus();mark();});'
+               . 'list.addEventListener("change",function(e){var c=e.target.closest("[data-ly-show]");if(!c)return;var li=c.closest("li");li.classList.toggle("is-off",!c.checked);li.querySelector("input[name=\'hidden[]\']").disabled=c.checked;mark();});'
+               . 'list.addEventListener("dragstart",function(e){drag=e.target.closest("li");if(drag){drag.classList.add("is-drag");e.dataTransfer.effectAllowed="move";}});'
+               . 'list.addEventListener("dragend",function(){if(drag)drag.classList.remove("is-drag");drag=null;});'
+               . 'list.addEventListener("dragover",function(e){if(!drag)return;e.preventDefault();var li=e.target.closest("li");if(!li||li===drag)return;var r=li.getBoundingClientRect();list.insertBefore(drag,(e.clientY-r.top)>r.height/2?li.nextElementSibling:li);mark();});'
+               . 'f.addEventListener("submit",function(){dirty=false;});window.addEventListener("beforeunload",function(e){if(dirty){e.preventDefault();e.returnValue="";}});})();</script>';
+        } elseif ($part === 'text') {
             $blocks = pc_blocks($raw);
             $keys = array_flip(array_column($blocks, 'key'));
             $stale = array_diff_key($pc['texts'], $keys);
@@ -2995,7 +3122,7 @@ if ($tab === 'seo' && isset($_GET['page'])) {
 } elseif ($tab === 'seo') {
     $posts = array_filter(blog_posts(), 'blog_is_live');
     $view = preg_replace('/[^a-z0-9]/', '', (string)($_GET['view'] ?? 'pages')) ?: 'pages';
-    $views = ['pages' => 'Pages', 'bulk' => 'Edit all pages', 'images' => 'Image alt text', 'keywords' => 'Keywords', 'analytics' => 'Analytics', 'audit' => 'Audit', 'redirects' => 'Redirects', '404' => '404 errors', 'robots' => 'Robots & sitemap', 'general' => 'General'];
+    $views = ['pages' => 'Pages', 'bulk' => 'Edit all pages', 'images' => 'Images', 'keywords' => 'Keywords', 'analytics' => 'Analytics', 'audit' => 'Audit', 'redirects' => 'Redirects', '404' => '404 errors', 'robots' => 'Robots & sitemap', 'general' => 'General'];
     try { seo_snapshot(); } catch (Throwable $x) { /* the history is optional */ }
     if (!isset($views[$view])) $view = 'pages';
     $g = seo_global();
@@ -3045,7 +3172,7 @@ if ($tab === 'seo' && isset($_GET['page'])) {
         $tile = fn(string $label, int $v, string $cls) => '<div class="audit-tile ' . $cls . '"><b>' . number_format($v) . '</b><span>' . h($label) . '</span></div>';
         $count = function (array $imgs, array $alts): array {
             $n = ['descriptive' => 0, 'decorative' => 0, 'missing' => 0];
-            foreach ($imgs as $k => $r) $n[seo_alt_state(isset($alts[$k]) ? (string)$alts[$k]['alt'] : $r['alt'])]++;
+            foreach ($imgs as $k => $r) $n[seo_alt_state(isset($alts[$k]) && array_key_exists('alt', $alts[$k]) ? (string)$alts[$k]['alt'] : $r['alt'])]++;
             return $n;
         };
         if ($pg === '' || !isset($pagesAll[$pg])) {
@@ -3061,13 +3188,13 @@ if ($tab === 'seo' && isset($_GET['page'])) {
                . $tile('Empty alt (decorative)', $tot['decorative'], $tot['decorative'] ? 'alt-tile--info' : 'audit-tile--ok') . $tile('Missing alt', $tot['missing'], $tot['missing'] ? 'audit-tile--bad' : 'audit-tile--ok')
                . $tile('Changed by you', $tot['edited'], 'alt-tile--info') . '</div>';
             uasort($rows, fn($x, $y) => [$y['missing'], $y['decorative'], $y['img']] <=> [$x['missing'], $x['decorative'], $x['img']]);
-            echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Image alt text</h2><small class="muted">Alt text tells Google and screen readers what an image shows. Each page keeps its own text. Click a page to see and edit its images.</small></div>'
+            echo '<section class="card card--flush"><div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Images &amp; alt text</h2><small class="muted">Change pictures and alt text. Alt text tells Google and screen readers what an image shows. Each page keeps its own text. Click a page to see and edit its images.</small></div>'
                . '<div class="table"><table><thead><tr><th>Page</th><th>Images</th><th>Alt text</th><th>Changed</th><th>Edit</th></tr></thead><tbody>';
             foreach ($rows as $slug => $r) {
                 $u = '/admin/?tab=seo&view=images&pg=' . h($slug);
                 $st = ($r['missing'] ? '<span class="badge badge--red">' . $r['missing'] . ' missing</span> ' : '') . ($r['decorative'] ? '<span class="badge badge--amber">' . $r['decorative'] . ' empty</span> ' : '') . ($r['descriptive'] === $r['img'] ? '<span class="badge badge--green">All ' . $r['img'] . ' have alt</span>' : ($r['descriptive'] ? '<span class="badge badge--green">' . $r['descriptive'] . ' with alt</span>' : ''));
                 echo '<tr onclick="location=\'' . $u . '\'"><td><a href="' . $u . '">' . h($slug === 'index' ? 'Home page' : '/' . $slug) . '</a></td><td>' . $r['img'] . '</td><td>' . $st . '</td><td>' . ($r['edited'] ? '<span class="badge badge--blue">' . $r['edited'] . '</span>' : '<span class="muted">—</span>') . '</td>'
-                   . '<td class="row-actions" onclick="event.stopPropagation()"><a class="btn btn--ghost btn--sm" href="' . $u . '">Edit alt text</a></td></tr>';
+                   . '<td class="row-actions" onclick="event.stopPropagation()"><a class="btn btn--ghost btn--sm" href="' . $u . '">Edit images</a></td></tr>';
             }
             echo '</tbody></table></div></section>';
         } else {
@@ -3077,27 +3204,34 @@ if ($tab === 'seo' && isset($_GET['page'])) {
             echo '<div class="audit-tiles">' . $tile('Images on this page', count($imgs), 'audit-tile--ok') . $tile('With alt text', $n['descriptive'], 'audit-tile--ok')
                . $tile('Empty alt (decorative)', $n['decorative'], $n['decorative'] ? 'alt-tile--info' : 'audit-tile--ok') . $tile('Missing alt', $n['missing'], $n['missing'] ? 'audit-tile--bad' : 'audit-tile--ok') . '</div>';
             echo '<form method="post" class="card card--flush alts">' . csrf_field() . '<input type="hidden" name="do" value="seo_alt_save"><input type="hidden" name="pg" value="' . h($slug) . '">'
-               . '<div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Images on this page</h2><small class="muted">In the order they appear. Changes apply to this page only.</small></div><div class="alts__list">';
+               . '<div class="card__head" style="padding:16px 20px 12px;margin:0"><h2>Images on this page</h2><small class="muted">Change a picture or its alt text. In the order they appear; changes apply to this page only.</small></div><div class="alts__list">';
             if (!$imgs) echo '<div style="padding:20px">' . empty_state('This page has no images in its main part.') . '</div>';
+            $media = array_values(array_filter(qa_read('media'), fn($m) => ($m['kind'] ?? '') === 'image'));
+            $opts = implode('', array_map(fn($m) => '<option value="' . h($m['url']) . '">' . h(($m['name'] ?? '') !== '' ? $m['name'] : basename((string)$m['url'])) . '</option>', $media));
             foreach ($imgs as $k => $r) {
-                $ed = isset($alts[$k]);
-                $cur = $ed ? (string)$alts[$k]['alt'] : (string)($r['alt'] ?? '');
-                $st = seo_alt_state($ed ? $cur : $r['alt']);
-                $thumb = preg_match('#^https?://#', $r['src']) ? $r['src'] : $k;
-                $badge = $st === 'descriptive' ? '<span class="badge badge--green">Has alt</span>' : ($st === 'decorative' ? '<span class="badge badge--amber">Empty</span>' : '<span class="badge badge--red">Missing</span>');
+                $x = $alts[$k] ?? [];
+                $ed = (bool)$x;
+                $cur = array_key_exists('alt', $x) ? (string)$x['alt'] : (string)($r['alt'] ?? '');
+                $st = seo_alt_state(array_key_exists('alt', $x) ? $cur : $r['alt']);
+                $orig = preg_match('#^https?://#', $r['src']) ? $r['src'] : $k;
+                $src = (string)($x['src'] ?? '');
+                $thumb = $src !== '' ? $src : $orig;
+                $badge = $st === 'descriptive' ? '<span class="badge badge--green">Has alt</span>' : ($st === 'decorative' ? '<span class="badge badge--amber">Empty alt</span>' : '<span class="badge badge--red">Missing alt</span>');
                 echo '<div class="alt-row">'
-                   . '<a class="alt-row__img" href="' . h($thumb) . '" target="_blank" rel="noopener" title="Open image"><img src="' . h($thumb) . '" alt="" loading="lazy" decoding="async"></a>'
-                   . '<div class="alt-row__main"><div class="alt-row__top"><code title="' . h($k) . '">' . h(basename($k)) . '</code>' . $badge . ($ed ? '<span class="badge badge--blue">Changed</span>' : '') . ($r['count'] > 1 ? '<span class="badge badge--grey">Shown ' . $r['count'] . '× on this page</span>' : '') . '</div>'
+                   . '<a class="alt-row__img" href="' . h($thumb) . '" target="_blank" rel="noopener" title="Open image"><img src="' . h($thumb) . '" alt="" loading="lazy" decoding="async" data-thumb data-orig-src="' . h($orig) . '"></a>'
+                   . '<div class="alt-row__main"><div class="alt-row__top"><code title="' . h($k) . '">' . h(basename($k)) . '</code>' . $badge . ($src !== '' ? '<span class="badge badge--blue">New picture</span>' : '') . (array_key_exists('alt', $x) ? '<span class="badge badge--blue">Alt changed</span>' : '') . ($r['count'] > 1 ? '<span class="badge badge--grey">Shown ' . $r['count'] . '× on this page</span>' : '') . '</div>'
                    . '<input type="hidden" name="k[]" value="' . h($k) . '">'
                    . '<label class="alt-row__field"><input name="a[]" aria-label="Alt text for ' . h(basename($k)) . '" value="' . h($cur) . '" maxlength="200" placeholder="Empty: screen readers skip this image" data-orig="' . h($cur) . '"><small data-cnt>' . mb_strlen($cur) . ' / 125</small></label>'
-                   . ($ed ? '<small class="alt-row__pages">Original: “' . h((string)($r['alt'] ?? '')) . '” <button class="linkbtn" name="reset" value="' . h($k) . '">Set back</button></small>' : '') . '</div></div>';
+                   . '<details class="img-swap"' . ($src !== '' ? ' open' : '') . '><summary>Change picture</summary><div class="img-swap__body">'
+                   . ($media ? '<select data-img-pick aria-label="Pick from Media library"><option value="">Pick from Media library…</option>' . $opts . '</select>' : '<small class="muted">Upload pictures in <a href="/admin/?tab=media">Media library</a> to pick them here.</small>')
+                   . '<input name="s[]" value="' . h($src) . '" maxlength="500" placeholder="or paste a picture address: /assets/img/… or https://…" data-orig="' . h($src) . '" data-img-src aria-label="New picture address">'
+                   . '<small class="muted">Leave empty to keep the original picture. Use the same shape (wide or square) so the design stays neat.</small></div></details>'
+                   . ($ed ? '<small class="alt-row__pages">' . (array_key_exists('alt', $x) ? 'Original alt: “' . h((string)($r['alt'] ?? '')) . '” · ' : '') . ($src !== '' ? 'Original picture: <a href="' . h($orig) . '" target="_blank" rel="noopener">' . h(basename($k)) . '</a> · ' : '') . '<button class="linkbtn" name="reset" value="' . h($k) . '">Set back to original</button></small>' : '') . '</div></div>';
             }
-            echo '</div>' . ($imgs ? '<div class="savebar bulk__save"><span class="muted" data-alt-dirty>No changes yet</span><button class="btn btn--primary">Save alt text</button></div>' : '') . '</form>';
+            echo '</div>' . ($imgs ? '<div class="savebar bulk__save"><span class="muted" data-alt-dirty>No changes yet</span><button class="btn btn--primary">Save images</button></div>' : '') . '</form>';
             echo '<section class="card"><h2>Good alt text</h2><ul class="bul" style="margin-top:10px"><li>Say what the image shows, in a short sentence: “Amazon warehouse shelves with packed boxes”.</li><li>Under 125 characters. No “image of…” or “photo of…”: screen readers already say it is an image.</li><li>Use a keyword only where it really describes the image; don\'t stuff keywords.</li><li>Leave it <b>empty</b> for decoration, or when the same name is written right next to the image (a flag or logo beside “eBay UK”), so screen readers don\'t read it twice.</li></ul></section>';
-            echo '<script>(function(){var f=document.querySelector(".alts");if(!f)return;var dirty=0,lab=f.querySelector("[data-alt-dirty]");'
-               . 'f.querySelectorAll(".alt-row__field input").forEach(function(el){var c=el.parentNode.querySelector("[data-cnt]");el.addEventListener("input",function(){var n=el.value.length;c.textContent=n+" / 125";c.className=n>125?"bad":"";var r=el.closest(".alt-row"),d=el.value!==el.dataset.orig;if(d!==r.classList.contains("is-dirty")){r.classList.toggle("is-dirty",d);dirty+=d?1:-1;lab.textContent=dirty?dirty+" image"+(dirty>1?"s":"")+" changed":"No changes yet";}});});'
-               . 'f.addEventListener("submit",function(e){f.dataset.sent=1;if(e.submitter&&e.submitter.name==="reset")return;f.querySelectorAll(".alt-row:not(.is-dirty) input").forEach(function(el){el.disabled=true;});});'
-               . 'window.addEventListener("beforeunload",function(e){if(dirty&&!f.dataset.sent){e.preventDefault();e.returnValue="";}});})();</script>';
+            echo dirty_form_js('.alts', 'image');
+            echo '<script>(function(){document.querySelectorAll(".alt-row").forEach(function(r){var p=r.querySelector("[data-img-pick]"),i=r.querySelector("[data-img-src]"),t=r.querySelector("[data-thumb]");if(!i)return;function show(){t.src=i.value||t.dataset.origSrc;}if(p)p.addEventListener("change",function(){if(p.value){i.value=p.value;show();i.dispatchEvent(new Event("input",{bubbles:true}));}});i.addEventListener("change",show);});})();</script>';
         }
     }
 

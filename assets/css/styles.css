@@ -7937,6 +7937,17 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 .ft-search input { width: 100%; padding: 11px 16px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font: inherit; color: var(--ink); }
 .ft-search input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
 .ft-group { margin-bottom: clamp(32px, 5vw, 52px); }
+.ft-group__head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 0 0 16px; }
+.ft-group__head .ft-group__title { margin: 0; }
+.ft-sort { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); }
+.ft-sort button { padding: 7px 14px; border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; font-weight: 700; font-size: .88rem; cursor: pointer; }
+.ft-sort button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.ft-cats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
+.ft-cats a { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font-size: .88rem; font-weight: 600; text-decoration: none; }
+.ft-cats a span, .ft-cat__title span { color: var(--muted); font-weight: 600; }
+.ft-cats a:hover { border-color: var(--brand); color: var(--brand); }
+.ft-cat { margin-bottom: 28px; scroll-margin-top: 110px; }
+.ft-cat__title { margin: 0 0 12px; color: var(--ink); font-size: 1.12rem; }
 .ft-group__title { margin: 0 0 16px; color: var(--ink); font-size: clamp(1.3rem, 2.4vw, 1.7rem); }
 .ft-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 18px; }
 .ft-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-sm); }
@@ -7949,3 +7960,14 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 .ft-empty, .ft-none { margin: 0; padding: 18px 20px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); background: var(--soft); }
 .ft-note { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; color: var(--muted); font-size: .9rem; line-height: 1.55; }
 .ft-note .icon { flex: none; margin-top: 3px; }
+
+/* Mega menu: a service area with only a View button (Stock Exchange) */
+.mega__cta { align-self: flex-start; margin: 4px 0 0 60px; }
+
+/* Founder card: social profiles (links come from site-config.js → social; empty ones are hidden) */
+.founder__social { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.founder__social-label { color: var(--muted); font-size: .82rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.founder__social .social-list { justify-content: flex-start; gap: 8px; }
+.founder__social .social { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--ink); transition: background .2s, color .2s, border-color .2s, transform .2s; }
+.founder__social .social .icon { width: 18px; height: 18px; }
+.founder__social .social:hover, .founder__social .social:focus-visible { background: var(--brand); border-color: var(--brand); color: #fff; transform: translateY(-2px); }

@@ -32,19 +32,32 @@ function ft_render(): string {
        . '<button type="button" data-ft-kind="tool" aria-pressed="false">Free tools <span>' . count($tools) . '</span></button></div>'
        . '<label class="ft-search"><span class="sr-only">Search prompts and tools</span><input type="search" placeholder="Search prompts and tools…" data-ft-search autocomplete="off"></label></div>';
 
-    $o .= '<section class="ft-group" data-ft-group="prompt" aria-labelledby="ft-prompts"><h2 id="ft-prompts" class="ft-group__title">Free AI prompts</h2>';
-    if (!$prompts) $o .= '<p class="ft-empty">New free prompts are coming soon.</p>';
+    $o .= '<section class="ft-group" data-ft-group="prompt" aria-labelledby="ft-prompts"><div class="ft-group__head"><h2 id="ft-prompts" class="ft-group__title">Free AI prompts</h2>';
+    if (!$prompts) $o .= '</div><p class="ft-empty">New free prompts are coming soon.</p>';
     else {
-        $o .= '<div class="ft-grid">';
-        foreach ($prompts as $x) {
-            $o .= '<article class="ft-card" data-kind="prompt" data-q="' . $search($x) . '">'
-                . ($x['category'] !== '' ? '<span class="ft-tag">' . ft_e($x['category']) . '</span>' : '')
-                . '<h3 class="ft-card__title">' . ft_e($x['title']) . '</h3>'
-                . '<pre class="ft-prompt" data-ft-text>' . ft_e($x['text']) . '</pre>'
-                . '<button type="button" class="btn btn--primary btn--sm ft-copy" data-ft-copy>Copy prompt</button>'
-                . '</article>';
+        // Prompts by category (default) or by name, A–Z (free-tools.js switches and sorts).
+        $cats = [];
+        foreach ($prompts as $x) $cats[$x['category'] !== '' ? $x['category'] : 'More prompts'][] = $x;
+        $o .= '<div class="ft-sort" role="group" aria-label="Sort prompts"><button type="button" data-ft-sort="cat" aria-pressed="true">By category</button><button type="button" data-ft-sort="name" aria-pressed="false">By name (A–Z)</button></div></div>';
+        if (count($cats) > 1) {
+            $o .= '<nav class="ft-cats" aria-label="Prompt categories" data-ft-cats>';
+            foreach ($cats as $c => $list) $o .= '<a href="#ft-cat-' . substr(md5($c), 0, 8) . '">' . ft_e($c) . ' <span>' . count($list) . '</span></a>';
+            $o .= '</nav>';
         }
-        $o .= '</div>';
+        $o .= '<div data-ft-bycat>';
+        foreach ($cats as $c => $list) {
+            $o .= '<div class="ft-cat" id="ft-cat-' . substr(md5($c), 0, 8) . '"><h3 class="ft-cat__title">' . ft_e($c) . ' <span>' . count($list) . '</span></h3><div class="ft-grid">';
+            foreach ($list as $x) {
+                $o .= '<article class="ft-card" data-kind="prompt" data-q="' . $search($x) . '" data-name="' . ft_e(mb_strtolower($x['title'])) . '">'
+                    . ($x['category'] !== '' ? '<span class="ft-tag">' . ft_e($x['category']) . '</span>' : '')
+                    . '<h4 class="ft-card__title">' . ft_e($x['title']) . '</h4>'
+                    . '<pre class="ft-prompt" data-ft-text>' . ft_e($x['text']) . '</pre>'
+                    . '<button type="button" class="btn btn--primary btn--sm ft-copy" data-ft-copy>Copy prompt</button>'
+                    . '</article>';
+            }
+            $o .= '</div></div>';
+        }
+        $o .= '</div><div class="ft-grid" data-ft-byname hidden></div>';
     }
     $o .= '</section>';
 

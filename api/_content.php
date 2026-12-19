@@ -17,7 +17,7 @@ const PC_INLINE = ['strong' => [], 'b' => [], 'em' => [], 'i' => [], 'u' => [], 
     'span' => ['class'], 'small' => [], 'code' => [], 'sup' => [], 'sub' => [], 'mark' => [], 'abbr' => ['title']];
 
 function pc_all(): array { return qa_read('page-content'); }
-function pc_page(string $slug): array { return (pc_all()[$slug] ?? []) + ['texts' => [], 'sections' => []]; }
+function pc_page(string $slug): array { return (pc_all()[$slug] ?? []) + ['texts' => [], 'sections' => [], 'links' => [], 'layout' => ['order' => [], 'hidden' => []]]; }
 
 /** [start, end] of the inside of <main>, or null. */
 function pc_main_range(string $html): ?array {
@@ -154,9 +154,136 @@ function pc_section_html(array $s): string {
         . '<div class="prose qa-added__body">' . (string)($s['html'] ?? '') . '</div></div></section>' . "\n";
 }
 
-/** Apply the saved text edits and added sections to a page. */
+// ---------------------------------------------------------------------------
+// Buttons: text and link of every button (<a class="btn …">) in <main>.
+// Keyed by a hash of the original tag (+ which copy of it), like text edits.
+// ---------------------------------------------------------------------------
+/** Walk the buttons. $cb(array $b): ?array gets [key, text, href, n] and may return ['text' => …, 'href' => …]. */
+function pc_scan_links(string $html, callable $cb): string {
+    $r = pc_main_range($html); if (!$r) return $html;
+    [$a, $b] = $r;
+    $main = substr($html, $a, $b - $a);
+    $seen = []; $n = 0;
+    $out = preg_replace_callback('#<a\b([^>]*\bclass="[^"]*\bbtn\b[^"]*"[^>]*)>(.*?)</a>#s', function ($m) use ($cb, &$seen, &$n) {
+        [$all, $attrs, $inner] = $m;
+        if (preg_match('/\bdata-(?!cta)[a-z-]+=/i', $attrs)) return $all;          // buttons run by scripts stay as they are
+        $text = trim(html_entity_decode(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<svg\b.*?</svg>#s', '', $inner))), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($text === '') return $all;
+        $href = preg_match('/\bhref="([^"]*)"/', $attrs, $hm) ? html_entity_decode($hm[1], ENT_QUOTES | ENT_HTML5, 'UTF-8') : '';
+        $h = substr(md5($all), 0, 12);
+        $seen[$h] = ($seen[$h] ?? 0) + 1;
+        $new = $cb(['key' => $h . '-' . $seen[$h], 'text' => $text, 'href' => $href, 'n' => $n++]);
+        if ($new === null) return $all;
+        $e = fn(string $v) => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        if (($new['href'] ?? '') !== '') {
+            $attrs = preg_match('/\bhref="[^"]*"/', $attrs) ? (string)preg_replace_callback('/\bhref="[^"]*"/', fn() => 'href="' . $e($new['href']) . '"', $attrs, 1) : $attrs . ' href="' . $e($new['href']) . '"';
+            $ext = (bool)preg_match('#^https?://#i', $new['href']) && !preg_match('#^https?://(www\.)?qalbeabbas\.com#i', $new['href']);
+            $attrs = (string)preg_replace('/\s(target|rel)="[^"]*"/', '', $attrs);
+            if ($ext) $attrs .= ' target="_blank" rel="noopener"';
+        }
+        if (($new['text'] ?? '') !== '') {
+            // Keep the icons; the new text goes where the old text was.
+            $parts = preg_split('#(<svg\b.*?</svg>)#s', $inner, -1, PREG_SPLIT_DELIM_CAPTURE);
+            $done = false;
+            foreach ($parts as $i => $part) {
+                if (str_starts_with($part, '<svg')) continue;
+                if (trim(strip_tags($part)) === '') continue;
+                if (!$done) {
+                    // Text may sit inside a <span>: keep that wrapper.
+                    $parts[$i] = preg_match('#^(\s*<span\b[^>]*>).*?(</span>\s*)$#s', $part, $sp) ? $sp[1] . $e($new['text']) . $sp[2] : ' ' . $e($new['text']) . ' ';
+                    $done = true;
+                } else $parts[$i] = '';
+            }
+            $inner = implode('', $parts);
+        }
+        return '<a' . $attrs . '>' . $inner . '</a>';
+    }, $main);
+    if ($out === null) return $html;
+    return substr($html, 0, $a) . $out . substr($html, $b);
+}
+
+function pc_links(string $html): array {
+    $list = [];
+    pc_scan_links($html, function (array $b) use (&$list) { $list[] = $b; return null; });
+    return $list;
+}
+
+/** A link a button may point to: a page on this site, a web address, email or phone. */
+function pc_href_ok(string $h): bool {
+    return (bool)preg_match('#^(https?://[^\s"<>]+|mailto:[^\s"<>]+|tel:[+0-9 ()-]+|/[^\s"<>]*|\#[A-Za-z0-9_-]*)$#', $h);
+}
+
+// ---------------------------------------------------------------------------
+// Layout: the order of the page's sections, and sections hidden from visitors.
+// ---------------------------------------------------------------------------
+/** Top-level sections of <main> in page order: [key, label, start, end, added]. Offsets are in $html. */
+function pc_layout_blocks(string $html): array {
+    $r = pc_main_range($html); if (!$r) return [];
+    $main = substr($html, $r[0], $r[1] - $r[0]);
+    preg_match_all('#<(/?)section\b([^>]*)>#i', $main, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+    $out = []; $depth = 0; $cur = null; $seen = [];
+    foreach ($m as $t) {
+        if ($t[1][0] === '/') {
+            $depth--;
+            if ($depth === 0 && $cur) { $cur['end'] = $r[0] + $t[0][1] + strlen($t[0][0]); $out[] = $cur; $cur = null; }
+            continue;
+        }
+        if ($depth++ > 0) continue;
+        $attrs = $t[2][0];
+        $body = substr($main, $t[0][1], 6000);
+        $label = preg_match('/aria-label="([^"]+)"/', $attrs, $al) ? $al[1] : (preg_match('#<h[1-3]\b[^>]*>(.*?)</h[1-3]>#s', $body, $hh) ? $hh[1] : '');
+        $label = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($label), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        if (preg_match('/\bid="([^"]+)"/', $attrs, $x)) $key = 'id:' . $x[1];
+        elseif (preg_match('/aria-labelledby="([^"]+)"/', $attrs, $x)) $key = 'lb:' . $x[1];
+        else {
+            $cls = preg_match('/\bclass="([^"]*)"/', $attrs, $c) ? $c[1] : '';
+            $key = 'h:' . substr(md5($cls . '|' . $label), 0, 10);
+            $seen[$key] = ($seen[$key] ?? 0) + 1;
+            if ($seen[$key] > 1) $key .= '-' . $seen[$key];
+        }
+        $cur = ['key' => $key, 'label' => $label !== '' ? mb_strimwidth($label, 0, 80, '…') : '', 'start' => $r[0] + $t[0][1], 'end' => 0,
+                'added' => str_starts_with($key, 'id:qa-add-'), 'hero' => (bool)preg_match('/hero/i', $attrs), 'hidden' => (bool)preg_match('/\bhidden\b/', $attrs)];
+    }
+    return $out;
+}
+
+/** Put the sections in the saved order and leave out hidden ones. New sections keep their place. */
+function pc_layout_apply(string $html, array $layout): string {
+    $order = array_values(array_filter((array)($layout['order'] ?? []), 'is_string'));
+    $hidden = array_flip(array_filter((array)($layout['hidden'] ?? []), 'is_string'));
+    if (!$order && !$hidden) return $html;
+    $blocks = pc_layout_blocks($html);
+    if (!$blocks) return $html;
+    $rank = array_flip($order); $prev = -1.0; $step = 0;
+    foreach ($blocks as $i => $b) {
+        if (isset($rank[$b['key']])) { $blocks[$i]['rank'] = (float)$rank[$b['key']]; $prev = $blocks[$i]['rank']; $step = 0; }
+        else { $step++; $blocks[$i]['rank'] = $prev + $step / 1000; }   // a section not in the saved order stays after the one before it
+    }
+    $sorted = $blocks;
+    usort($sorted, fn($x, $y) => $x['rank'] <=> $y['rank']);
+    // Fill the original slots with the sections in their new order; the space between sections stays put.
+    $out = ''; $pos = 0;
+    foreach ($blocks as $i => $slot) {
+        $b = $sorted[$i];
+        $out .= substr($html, $pos, $slot['start'] - $pos);
+        if (!isset($hidden[$b['key']])) $out .= substr($html, $b['start'], $b['end'] - $b['start']);
+        $pos = $slot['end'];
+    }
+    return $out . substr($html, $pos);
+}
+
+/** Apply the saved text edits, buttons, added sections and layout to a page. */
 function pc_apply(string $html, string $slug, ?array $pc = null): string {
-    $pc = $pc ?? pc_page($slug);
+    $pc = ($pc ?? pc_page($slug)) + ['texts' => [], 'sections' => [], 'links' => [], 'layout' => ['order' => [], 'hidden' => []]];
+    $links = (array)$pc['links'];
+    if ($links) $html = pc_scan_links($html, fn(array $b) => isset($links[$b['key']]) ? (array)$links[$b['key']] : null);
+    $html = pc_apply_main($html, $pc);
+    $lay = (array)$pc['layout'];
+    if (!empty($lay['order']) || !empty($lay['hidden'])) $html = pc_layout_apply($html, $lay);
+    return $html;
+}
+
+function pc_apply_main(string $html, array $pc): string {
     if (!$pc['texts'] && !$pc['sections']) return $html;
     $texts = $pc['texts'];
     if ($texts) $html = pc_scan($html, fn(array $b) => isset($texts[$b['key']]) ? (string)$texts[$b['key']]['html'] : null);

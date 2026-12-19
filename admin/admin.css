@@ -1355,3 +1355,33 @@ a.kw-chip { padding-right: 11px; }
   .alt-row__img { width: 64px; height: 52px; }
   .alt-row__field { flex-wrap: wrap; }
 }
+
+/* Page editor: Images (change picture), Buttons, Layout */
+.img-swap { margin: 0; }
+.img-swap summary { cursor: pointer; color: var(--brand); font-size: .86rem; font-weight: 600; width: max-content; }
+.img-swap__body { display: grid; gap: 8px; margin-top: 8px; }
+.img-swap__body select, .img-swap__body input { width: 100%; }
+.lk-prev { display: grid; place-items: center; width: 96px; min-height: 52px; }
+.lk-btn { display: inline-block; max-width: 96px; padding: 7px 10px; border-radius: 999px; background: #2563EB; color: #fff; font-size: .74rem; font-weight: 700; line-height: 1.25; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+.lk-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 12px; }
+.lk-fields label { margin: 0; }
+.ly-list { list-style: none; margin: 0; padding: 0; }
+.ly-row { display: grid; grid-template-columns: 22px 30px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--card); }
+.ly-row.is-drag { opacity: .5; }
+.ly-row.is-off .ly-main { opacity: .45; }
+.ly-row.is-off .ly-main b { text-decoration: line-through; }
+.ly-grip { cursor: grab; color: var(--muted); letter-spacing: -2px; user-select: none; }
+.ly-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(51, 140, 237, .14); color: #338ced; font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ly-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ly-main b { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ly-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ly-act { display: flex; align-items: center; gap: 6px; }
+.ly-act .btn { min-width: 36px; padding-inline: 0; justify-content: center; }
+.ly-show { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; margin: 0 0 0 6px; white-space: nowrap; }
+@media (max-width: 720px) {
+  .lk-fields { grid-template-columns: minmax(0, 1fr); }
+  .ly-row { grid-template-columns: 28px minmax(0, 1fr); padding: 12px 14px; }
+  .ly-grip { display: none; }
+  .ly-act { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (max-width: 720px) { .subtabs { flex-wrap: wrap; width: 100%; overflow: visible; } .subtabs a { flex: 1 1 auto; text-align: center; padding: 8px 10px; } }

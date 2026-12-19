@@ -869,7 +869,18 @@
     g.post = post;
     return (OUT = g);
   }
+  // People who can talk (the host, invited viewers) hear the others through the plain <audio> only, at normal
+  // level: the browser's echo cancellation only "hears" sound played that way. Played through the louder path
+  // (and twice as loud), the other voice came back into their microphone as echo, and the echo canceller then
+  // cut one side down while the other talked (one side clear, the other not, then the other way round).
+  // Listen-only viewers have no open microphone, so they keep the louder path.
+  function plain(peer) {
+    if (peer.loudSrc) { try { peer.loudSrc.disconnect(); } catch (x) { /* gone */ } peer.loudSrc = null; }
+    peer.loud = null;
+    if (peer.voice) { peer.voice.muted = false; peer.voice.volume = Math.min(1, VOL); var pr = peer.voice.play(); if (pr && pr.catch) pr.catch(function () {}); }
+  }
   function louder(peer) {
+    if (S.speaker) { if (peer.loud || (peer.voice && (peer.voice.muted || peer.voice.volume !== Math.min(1, VOL)))) plain(peer); return; }
     var tr = peer.voice && peer.voice.srcObject && peer.voice.srcObject.getAudioTracks()[0];
     if (!tr || peer.loud === tr) return;
     try {
@@ -930,7 +941,7 @@
     // Browsers keep sound analysis asleep until the person has clicked something; wake it as soon as they have.
     if (actx && actx.state === "suspended" && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) actx.resume().catch(function () {});
     if (VB.waiting && actx && actx.state === "running" && S.speaker) applyAll();
-    if (actx && actx.state === "running") for (var vid in S.peers) if (S.peers[vid].voice && !S.peers[vid].loud) louder(S.peers[vid]);   // switch voices to the louder path   // sound engine is up: switch to the boosted voice
+    for (var vid in S.peers) { var vp = S.peers[vid]; if (vp.voice && (S.speaker ? vp.loud : !vp.loud && actx && actx.state === "running")) louder(vp); }   // role changed: plain (can talk) or louder (listen only)   // switch voices to the louder path   // sound engine is up: switch to the boosted voice
     var me = tileEl("me");
     if (me && meAn) me.classList.toggle("is-talking", S.mic && loud(meAn) > 4);
   }, 300);

@@ -1155,7 +1155,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=17"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=18"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -1646,8 +1646,11 @@ if ($tab === 'reviews' && $id) {
     else {
         echo '<div class="rv-grid">';
         foreach ($list as $r) {
-            echo '<article class="card rv"><div class="rv__top">' . avatar($r) . '<span class="grow"><b>' . h($r['name']) . '</b><small>' . h(implode(' · ', array_filter([$r['country'], $r['service']]))) . '</small></span>' . badge($r['status'], REVIEW_STATUS) . '</div>'
-               . stars((int)$r['rating']) . '<p>' . h(mb_strimwidth($r['text'], 0, 260, '…')) . '</p><small class="muted">' . ago($r['createdAt']) . ' · shows on: ' . h(QA_REVIEW_KEYS[$r['page']] ?? $r['page']) . '</small>'
+            // Card: stars + status on one line, the review, then the person (full width), then date and page; buttons line up at the bottom.
+            echo '<article class="card rv"><div class="rv__head">' . stars((int)$r['rating']) . badge($r['status'], REVIEW_STATUS) . '</div>'
+               . '<p class="rv__text">' . h(mb_strimwidth($r['text'], 0, 260, '…')) . '</p>'
+               . '<div class="rv__top">' . avatar($r) . '<span class="grow"><b title="' . h($r['name']) . '">' . h($r['name']) . '</b><small>' . h(implode(' · ', array_filter([$r['country'], $r['service']]))) . '</small></span></div>'
+               . '<small class="muted rv__when">' . ago($r['createdAt']) . ' · shows on: ' . h(QA_REVIEW_KEYS[$r['page']] ?? $r['page']) . '</small>'
                . '<div class="rv__actions"><a class="btn btn--ghost btn--sm" href="/admin/?tab=reviews&id=' . h($r['id']) . '">Edit</a>';
             if ($r['status'] !== 'approved') echo '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="review_update"><input type="hidden" name="id" value="' . h($r['id']) . '"><input type="hidden" name="back" value="1"><button class="btn btn--primary btn--sm" name="status" value="approved">Approve</button></form>';
             if ($r['status'] === 'pending') echo '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="review_update"><input type="hidden" name="id" value="' . h($r['id']) . '"><input type="hidden" name="back" value="1"><button class="btn btn--ghost btn--sm" name="status" value="rejected">Reject</button></form>';

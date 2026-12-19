@@ -1039,3 +1039,26 @@ a, .linkbtn, .card__head a, .ed-bar em { color: #6EA8FE; }
 .dash-hero { background: radial-gradient(560px 280px at 92% -10%, rgba(59, 130, 246, .34), transparent 62%), linear-gradient(135deg, #0B0D12 0%, #10141D 55%, #0F1A33 100%); border-color: rgba(96, 165, 250, .2); }
 body.app { background: radial-gradient(1000px 460px at 100% -10%, rgba(59, 130, 246, .12), transparent 60%), radial-gradient(800px 400px at -10% 110%, rgba(59, 130, 246, .06), transparent 60%), var(--bg); background-attachment: fixed; }
 body.auth { background: radial-gradient(900px 500px at 10% -10%, rgba(59, 130, 246, .18), transparent 60%), #08080A; }
+
+/* Reviews: tidy, equal cards that line up */
+.rv-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 18px; align-items: stretch; }
+.rv { gap: 14px; height: 100%; padding: 20px; }
+.rv__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rv__head .stars { font-size: 1.05rem; letter-spacing: 3px; color: #FBBF24; line-height: 1; }
+.rv__head .stars i { color: #3A3A41; }
+.rv__head .badge { flex: none; white-space: nowrap; }
+.rv__text { margin: 0; color: var(--ink); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.rv__top { display: flex; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line-2); margin-top: auto; }
+.rv__top .av { width: 44px; height: 44px; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px rgba(96, 165, 250, .35); }
+.rv__top .grow { min-width: 0; }
+.rv__top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; }
+.rv__top small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; margin-top: 2px; }
+.rv__when { font-size: .76rem; line-height: 1.5; }
+.rv__actions { margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line-2); }
+.rv__actions form { margin: 0; }
+@media (max-width: 700px) {
+  .rv { padding: 16px; }
+  .rv__actions .btn { flex: 1 1 0; }
+  .rv__actions form { display: flex; flex: 1 1 0; }
+  .rv__actions form .btn { width: 100%; }
+}

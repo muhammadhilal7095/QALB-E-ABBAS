@@ -1063,6 +1063,19 @@ html.modal-open { overflow: hidden; }
 .prose ul, .prose ol { padding-left: 1.3em; }
 .prose li { margin-bottom: .35em; }
 
+/* Sections added in Admin → SEO → page → Add content */
+.qa-added__body { margin-inline: auto; }
+.qa-added__body > :first-child { margin-top: 0; }
+.qa-added__body a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.qa-added__body img { max-width: 100%; height: auto; border-radius: 12px; }
+.qa-added__body figure { margin: 1.6em 0; }
+.qa-added__body figcaption { margin-top: 8px; font-size: .875rem; color: var(--muted, #667085); text-align: center; }
+.qa-added__body blockquote { margin: 1.4em 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--brand); color: var(--ink); font-style: italic; }
+.qa-added__body table { width: 100%; border-collapse: collapse; margin: 1.4em 0; font-size: .95rem; display: block; overflow-x: auto; }
+.qa-added__body th, .qa-added__body td { padding: 10px 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.qa-added__body th { background: rgba(0, 0, 0, .03); font-weight: 700; }
+.qa-added__body iframe { width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 12px; }
+
 /* Services page */
 .svc-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; padding: 0; list-style: none; }
 .svc-nav a {

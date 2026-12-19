@@ -29,6 +29,11 @@ if ($slug === 'free-tools') {
         $html = str_replace('<!-- FREE-TOOLS -->', '<p class="ft-empty">The list could not be loaded just now. Please refresh the page.</p>', $html);
     }
 }
+// Text edits and added sections from Admin → SEO → page → Content.
+try {
+    require_once __DIR__ . '/_content.php';
+    $html = pc_apply($html, $slug);
+} catch (Throwable $e) { /* serve the page as built */ }
 try {
     require_once __DIR__ . '/_seo.php';
     $o = seo_overrides()[$slug] ?? [];

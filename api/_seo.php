@@ -8,6 +8,7 @@
    ========================================================================== */
 declare(strict_types=1);
 require_once __DIR__ . '/_lib.php';
+require_once __DIR__ . '/_content.php';
 
 const SEO_SKIP = ['404', 'thank-you'];
 
@@ -17,6 +18,7 @@ function seo_pages(): array {
     foreach (glob(QA_ROOT . '/*.html') ?: [] as $f) {
         $slug = basename($f, '.html');
         if ($slug[0] === '_' || in_array($slug, SEO_SKIP, true) || !preg_match('/^[a-z0-9-]+$/', $slug)) continue;
+        if (preg_match('/^(google[0-9a-f]+|yandex_[0-9a-f]+)$/', $slug)) continue;   // search-engine verification files, not pages
         $out[$slug] = $f;
     }
     ksort($out);
@@ -222,7 +224,7 @@ function seo_audit(): array {
     $ov = seo_overrides();
     $pages = []; $titles = []; $descs = []; $broken = []; $noAlt = [];
     foreach (seo_pages() as $slug => $file) {
-        $html = (string)@file_get_contents($file);
+        $html = seo_page_html($slug, $file);
         $e = seo_effective(seo_defaults($html), $ov[$slug] ?? []);
         $main = ($i = strpos($html, '<main')) !== false ? substr($html, $i) : $html;
         $main = ($j = strpos($main, '</main>')) !== false ? substr($main, 0, $j) : $main;
@@ -280,4 +282,165 @@ function seo_checks(string $html, array $e): array {
 
 function seo_score(array $checks): int {
     return $checks ? (int)round(100 * count(array_filter($checks, fn($c) => $c[1])) / count($checks)) : 0;
+}
+
+
+// ---------------------------------------------------------------------------
+// Page HTML as visitors get it (with content edits), plain text and headings
+// ---------------------------------------------------------------------------
+function seo_page_html(string $slug, ?string $file = null): string {
+    $file = $file ?? (seo_pages()[$slug] ?? '');
+    $html = $file !== '' ? (string)@file_get_contents($file) : '';
+    try { $html = pc_apply($html, $slug); } catch (Throwable $e) { /* as built */ }
+    return $html;
+}
+
+function seo_main(string $html): string {
+    $main = ($i = strpos($html, '<main')) !== false ? substr($html, $i) : $html;
+    return ($j = strpos($main, '</main>')) !== false ? substr($main, 0, $j) : $main;
+}
+
+function seo_plain(string $fragment): string {
+    $t = preg_replace('#<(script|style|svg|template)\b.*?</\1>#s', ' ', $fragment);
+    return trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(str_replace('<', ' <', $t)), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+}
+
+function seo_headings(string $html, string $level): array {
+    preg_match_all('#<' . $level . '\b[^>]*>(.*?)</' . $level . '>#s', seo_main($html), $m);
+    return array_values(array_filter(array_map('seo_plain', $m[1])));
+}
+
+// ---------------------------------------------------------------------------
+// Change log and SEO score history (Admin → SEO → Analytics: your progress)
+// ---------------------------------------------------------------------------
+function seo_log(string $page, string $what): void {
+    qa_update('seo-log', function (array $all) use ($page, $what) {
+        $all[] = ['at' => qa_now(), 'page' => $page, 'what' => $what];
+        return array_slice($all, -300);
+    });
+}
+
+/** Today's SEO scores for every page (our own checks), saved once a day; $force re-saves today. */
+function seo_snapshot(bool $force = false): void {
+    $today = gmdate('Y-m-d');
+    $hist = qa_read('seo-history');
+    if (!$force && isset($hist[$today])) return;
+    $ov = seo_overrides(); $scores = [];
+    foreach (seo_pages() as $slug => $file) {
+        $html = seo_page_html($slug, $file);
+        $e = seo_effective(seo_defaults($html), $ov[$slug] ?? []);
+        $scores[$slug] = seo_score(seo_checks($html, $e));
+    }
+    $au = seo_audit();
+    $row = ['avg' => $scores ? (int)round(array_sum($scores) / count($scores)) : 0, 'pages' => $scores,
+        'issues' => count(array_filter($au['pages'], fn($p) => $p['issues'])), 'broken' => count($au['broken']), 'noAlt' => count($au['noAlt']),
+        'keywords' => count(array_filter($ov, fn($o) => trim((string)($o['keyword'] ?? '')) !== ''))];
+    qa_update('seo-history', function (array $all) use ($today, $row) {
+        $all[$today] = $row;
+        ksort($all);
+        return array_slice($all, -400, null, true);
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Keywords: usage on a page, ideas from the page's own words, Search Console tips
+// ---------------------------------------------------------------------------
+function seo_kw_list(array $e): array {
+    $list = [];
+    if (trim($e['keyword']) !== '') $list[] = trim($e['keyword']);
+    foreach (preg_split('/\s*,\s*/', (string)$e['keywords2']) as $k) if (trim($k) !== '') $list[] = trim($k);
+    return array_values(array_unique($list));
+}
+
+/** Where each keyword appears: title, description, H1, H2s, URL and how often in the text. */
+function seo_keyword_usage(string $html, array $e, string $slug): array {
+    $text = mb_strtolower(seo_plain(seo_main($html)));
+    $words = max(1, count(preg_split('/\s+/', $text)));
+    $h1 = mb_strtolower(implode(' ', seo_headings($html, 'h1')));
+    $h2 = mb_strtolower(implode(' | ', array_merge(seo_headings($html, 'h2'), seo_headings($html, 'h3'))));
+    $out = [];
+    foreach (seo_kw_list($e) as $i => $k) {
+        $kl = mb_strtolower($k);
+        $n = substr_count($text, $kl);
+        $out[] = ['kw' => $k, 'main' => $i === 0 && trim($e['keyword']) !== '', 'title' => str_contains(mb_strtolower($e['title']), $kl), 'desc' => str_contains(mb_strtolower($e['description']), $kl),
+            'h1' => str_contains($h1, $kl), 'h2' => str_contains($h2, $kl), 'url' => str_contains(str_replace('-', ' ', $slug), $kl),
+            'count' => $n, 'density' => round($n * count(preg_split('/\s+/', $kl)) / $words * 100, 1)];
+    }
+    return $out;
+}
+
+const SEO_STOP = ['a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'how', 'in', 'is', 'it', 'of', 'on', 'or', 'our', 'the', 'to', 'we', 'with', 'you', 'your', 'what', 'who', 'why', 'that', 'this', 'into', 'every', 'can', 'will', 'all', 'get', 'more', 'than', 'up', 'us', 'per', 'do', 'does', 'not', 'no', 'yes', 'its', 'their', 'them', 'they', 'then', 'when', 'where', 'which', 'about', 'over', 'out', 'if', 'so', 'one', 'also', '&', '+', 'should', 'sure', 'works', 'working', 'send', 'talk', 'let', 'need', 'message', 'steps', 'three', 'two', 'important', 'information', 'here', 'now', 'see', 'read', 'find', 'just', 'like', 'want', 'make', 'my', 'me', 'i', 'have', 'has', 'was', 'were', 'been', 'being', 'say', 'said', 'ask', 'asked', 'questions', 'question', 'frequently', 'ready', 'related', 'other', 'some', 'any', 'each', 'most', 'many', 'much', 'very', 'well'];
+
+/**
+ * Keyword ideas from the page itself: 2–4 word phrases from the title, H1 and H2s,
+ * scored by how often they appear in the page text. No search volumes (not available
+ * without Google Ads); real demand shows up under "From Google" once Search Console is connected.
+ */
+function seo_keyword_ideas(string $html, array $e, int $max = 8): array {
+    $text = ' ' . mb_strtolower(seo_plain(seo_main($html))) . ' ';
+    $sources = array_merge([$e['title']], seo_headings($html, 'h1'), seo_headings($html, 'h2'));
+    $cand = [];
+    foreach ($sources as $si => $src) {
+        $w = preg_split('/[^\p{L}\p{N}&+]+/u', mb_strtolower($src), -1, PREG_SPLIT_NO_EMPTY);
+        $n = count($w);
+        for ($len = 2; $len <= 4; $len++) for ($i = 0; $i + $len <= $n; $i++) {
+            $g = array_slice($w, $i, $len);
+            if (in_array($g[0], SEO_STOP, true) || in_array($g[$len - 1], SEO_STOP, true)) continue;
+            if (count(array_filter($g, fn($x) => !in_array($x, SEO_STOP, true) && mb_strlen($x) > 2)) < 2) continue;
+            if (count(array_filter($g, fn($x) => in_array($x, SEO_STOP, true))) > 1) continue;
+            $ph = implode(' ', $g);
+            if (str_contains($ph, 'qalb') || str_contains($ph, 'abbas')) continue;
+            $hits = substr_count($text, ' ' . $ph . ' ') + substr_count($text, ' ' . $ph . 's ');
+            if ($hits < ($si === 0 ? 1 : 2)) continue;
+            $score = $hits * (1 + 0.35 * ($len - 2)) + ($si === 0 ? 2 : 0) + ($si === 1 ? 1.5 : 0);
+            $cand[$ph] = max($cand[$ph] ?? 0, $score);
+        }
+    }
+    arsort($cand);
+    // Drop phrases that are part of a better one already chosen.
+    $out = [];
+    foreach ($cand as $ph => $sc) {
+        foreach ($out as $o) if (str_contains($o['kw'], $ph) || str_contains($ph, $o['kw'])) continue 2;
+        $out[] = ['kw' => $ph, 'score' => round($sc, 1), 'hits' => substr_count($text, ' ' . $ph)];
+        if (count($out) >= $max) break;
+    }
+    return $out;
+}
+
+/** The page slug a Search Console URL belongs to ('' if not one of the pages). */
+function seo_slug_of(string $url): string {
+    $p = parse_url($url, PHP_URL_PATH) ?: '/';
+    $p = trim($p, '/');
+    if ($p === '') return 'index';
+    return preg_match('/^[a-z0-9-]+$/', $p) && isset(seo_pages()[$p]) ? $p : '';
+}
+
+/**
+ * Recommendations from real Search Console rows (query + page):
+ *  - quick wins: position 4–20 with impressions → work them into the page;
+ *  - low click rate: on page 1 but few clicks → better title/description;
+ *  - not targeted yet: searches a page shows for that are not its keywords and not in its text.
+ */
+function seo_gsc_recommendations(array $qp, array $ov): array {
+    $expected = fn(float $pos) => $pos <= 1.5 ? .25 : ($pos <= 3 ? .12 : ($pos <= 5 ? .06 : ($pos <= 10 ? .025 : .01)));
+    $text = [];
+    $out = ['quick' => [], 'ctr' => [], 'new' => []];
+    foreach ($qp as $r) {
+        $slug = seo_slug_of($r['page']);
+        if ($slug === '' || $r['impressions'] < 5) continue;
+        $o = $ov[$slug] ?? [];
+        $mine = array_map('mb_strtolower', seo_kw_list(['keyword' => (string)($o['keyword'] ?? ''), 'keywords2' => (string)($o['keywords2'] ?? '')]));
+        $q = mb_strtolower($r['query']);
+        $row = $r + ['slug' => $slug, 'targeted' => in_array($q, $mine, true)];
+        if ($r['position'] > 3.5 && $r['position'] <= 20) $out['quick'][] = $row;
+        if ($r['position'] <= 10 && $r['impressions'] >= 20 && $r['ctr'] < $expected($r['position']) * .6) $out['ctr'][] = $row;
+        if (!$row['targeted']) {
+            $text[$slug] = $text[$slug] ?? ' ' . mb_strtolower(seo_plain(seo_main(seo_page_html($slug)))) . ' ';
+            $words = array_filter(preg_split('/[^\p{L}\p{N}]+/u', $q, -1, PREG_SPLIT_NO_EMPTY), fn($w) => !in_array($w, SEO_STOP, true));
+            $missing = array_filter($words, fn($w) => !preg_match('/(?<![\p{L}\p{N}])' . preg_quote($w, '/') . '/u', $text[$slug]));
+            if (!str_contains($text[$slug], $q) && $missing) $out['new'][] = $row + ['missing' => array_values($missing)];
+        }
+    }
+    $by = fn(array $a, string $k) => (usort($a, fn($x, $y) => $y[$k] <=> $x[$k]) ? array_slice($a, 0, 15) : $a);
+    return ['quick' => $by($out['quick'], 'impressions'), 'ctr' => $by($out['ctr'], 'impressions'), 'new' => $by($out['new'], 'impressions')];
 }

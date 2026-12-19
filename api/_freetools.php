@@ -28,11 +28,11 @@ function ft_render(): string {
     $o = '<div class="ft-bar" data-ft-bar>'
        . '<div class="ft-tabs" role="group" aria-label="Show">'
        . '<button type="button" data-ft-kind="all" aria-pressed="true">All <span>' . count($items) . '</span></button>'
-       . '<button type="button" data-ft-kind="prompt" aria-pressed="false">Free prompts <span>' . count($prompts) . '</span></button>'
+       . '<button type="button" data-ft-kind="prompt" aria-pressed="false">AI Prompts <span>' . count($prompts) . '</span></button>'
        . '<button type="button" data-ft-kind="tool" aria-pressed="false">Free tools <span>' . count($tools) . '</span></button></div>'
        . '<label class="ft-search"><span class="sr-only">Search prompts and tools</span><input type="search" placeholder="Search prompts and tools…" data-ft-search autocomplete="off"></label></div>';
 
-    $o .= '<section class="ft-group" data-ft-group="prompt" aria-labelledby="ft-prompts"><div class="ft-group__head"><h2 id="ft-prompts" class="ft-group__title">Free AI prompts</h2>';
+    $o .= '<section class="ft-group" data-ft-group="prompt" aria-labelledby="ft-prompts"><div class="ft-group__head"><h2 id="ft-prompts" class="ft-group__title">AI Prompts</h2>';
     if (!$prompts) $o .= '</div><p class="ft-empty">New free prompts are coming soon.</p>';
     else {
         // Prompts by category (default) or by name, A–Z (free-tools.js switches and sorts).

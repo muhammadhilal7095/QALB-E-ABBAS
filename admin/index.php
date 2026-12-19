@@ -2745,7 +2745,7 @@ if ($tab === 'freetools') {
         if ($x['id']) echo '<form method="post" class="narrow" style="margin-top:12px" onsubmit="return confirm(\'Delete this?\')">' . csrf_field() . '<input type="hidden" name="do" value="ft_delete"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="linkbtn linkbtn--danger">Delete</button></form>';
     } else {
         $np = count(array_filter($fts, fn($x) => $x['kind'] === 'prompt')); $nt = count($fts) - $np;
-        echo '<header class="head"><div><h1>Free tools</h1><p class="muted">Free AI prompts and free tools for the <a href="/free-tools" target="_blank" rel="noopener">Free tools page</a>. Newest first.</p></div>'
+        echo '<header class="head"><div><h1>Free tools</h1><p class="muted">AI prompts and free tools for the <a href="/free-tools" target="_blank" rel="noopener">Free tools page</a>. Newest first.</p></div>'
            . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/free-tools" target="_blank" rel="noopener">' . icon('ext') . ' View the page</a><a class="btn btn--primary" href="/admin/?tab=freetools&item=new&kind=prompt">+ Add a prompt</a><a class="btn btn--primary" href="/admin/?tab=freetools&item=new&kind=tool">+ Add a tool</a></div></header>';
         echo '<div class="stats"><div class="stat"><span class="stat__ic stat__ic--blue">' . icon('chat') . '</span><span><b>' . $np . '</b>Free prompts</span></div><div class="stat"><span class="stat__ic stat__ic--teal">' . icon('gift') . '</span><span><b>' . $nt . '</b>Free tools</span></div></div>';
         foreach (['prompt' => 'Free prompts', 'tool' => 'Free tools'] as $k => $label) {

@@ -2647,18 +2647,23 @@ html.modal-open { overflow: hidden; }
 
 /* Desktop: flexible row so the menu never collides with the logo or the cart */
 @media (min-width: 1200px) {
-  .header__bar { display: flex; align-items: center; gap: clamp(14px, 1.6vw, 28px); }
+  .header__bar { display: flex; align-items: center; gap: 16px; }
   .header__logo { flex: none; }
   .header__nav { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
-  .nav__list { gap: 2px; }
+  .nav__list { gap: 0; }
   .header__actions { margin-left: 0; }
 }
 /* Desktop: compact menu so everything fits comfortably (the container width stays the same on wide screens) */
 @media (min-width: 1200px) {
-  .nav__link { padding: 0 clamp(7px, .75vw, 11px); font-size: .875rem; }
+  .nav__link { padding: 0 7px; font-size: .875rem; }
   .header__logo img { height: 36px; }
   .header__cta { padding: 0 1rem; font-size: .875rem; }
   .header__cta .btn__arrow { display: none; }
+}
+/* 1200–1279 px: a little tighter so all eight menu items still fit */
+@media (min-width: 1200px) and (max-width: 1279.98px) {
+  .header__bar { gap: 10px; }
+  .nav__link { padding: 0 5px; }
 }
 /* Very small phones: slightly smaller icon buttons */
 @media (max-width: 359px) {
@@ -3656,7 +3661,7 @@ main > :is(.section, .svc-sec, .svc-cat):last-child { padding-bottom: var(--sect
 
 /* Featured University link: soft gradient pill with icon + tag */
 .nav__link--feature {
-  gap: 7px; margin: 0 4px; padding: 0 12px 0 5px !important; min-height: 40px; border-radius: 999px;
+  gap: 7px; margin: 0 2px; padding: 0 12px 0 5px !important; min-height: 40px; border-radius: 999px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 10%, #fff), color-mix(in srgb, var(--accent) 16%, #fff));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 26%, #fff);
   font-weight: 700 !important; color: var(--navy) !important;
@@ -6035,6 +6040,8 @@ h3, h4, h5, h6 { font-weight: 700; }
 .header__logo { border-radius: 0 !important; }
 .header__logo img { height: clamp(32px, 2.8vw, 38px) !important; width: auto !important; }
 @media (max-width: 599px) { .header__logo img { height: 30px !important; } }
+/* Desktop: logo stays one size so the eight menu items fit on every wide screen */
+@media (min-width: 1200px) { .header__logo img { height: 36px !important; } }
 .footer__logo img { height: 46px !important; width: auto !important; }
 
 /* ==========================================================================

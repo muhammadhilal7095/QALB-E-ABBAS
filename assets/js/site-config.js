@@ -102,8 +102,7 @@ window.SITE_CONFIG = {
     { label: "About Us", link: "about", match: ["/about"] },
     { label: "Contact Us", link: "contact", match: ["/contact"] },
     { label: "Blog", link: "blog", match: ["/blog", "/beginners-guide"] },
-    // drawer: only in the phone menu (the desktop menu has no room for an eighth item; desktop has it in the top strip)
-    { label: "Free Tools", link: "/free-tools", match: ["/free-tools"], drawer: true }
+    { label: "Free Tools", link: "/free-tools", match: ["/free-tools"] }
   ],
 
   /* Services mega menu / mobile accordion. href values point at sections of

@@ -29,7 +29,7 @@ function ft_render(): string {
        . '<div class="ft-tabs" role="group" aria-label="Show">'
        . '<button type="button" data-ft-kind="all" aria-pressed="true">All <span>' . count($items) . '</span></button>'
        . '<button type="button" data-ft-kind="prompt" aria-pressed="false">AI Prompts <span>' . count($prompts) . '</span></button>'
-       . '<button type="button" data-ft-kind="tool" aria-pressed="false">Free tools <span>' . count($tools) . '</span></button></div>'
+       . '<button type="button" data-ft-kind="tool" aria-pressed="false">Tools <span>' . count($tools) . '</span></button></div>'
        . '<label class="ft-search"><span class="sr-only">Search prompts and tools</span><input type="search" placeholder="Search prompts and tools…" data-ft-search autocomplete="off"></label></div>';
 
     $o .= '<section class="ft-group" data-ft-group="prompt" aria-labelledby="ft-prompts"><div class="ft-group__head"><h2 id="ft-prompts" class="ft-group__title">AI Prompts</h2>';
@@ -61,8 +61,8 @@ function ft_render(): string {
     }
     $o .= '</section>';
 
-    $o .= '<section class="ft-group" data-ft-group="tool" aria-labelledby="ft-tools"><h2 id="ft-tools" class="ft-group__title">Free tools</h2>';
-    if (!$tools) $o .= '<p class="ft-empty">New free tools are coming soon.</p>';
+    $o .= '<section class="ft-group" data-ft-group="tool" aria-labelledby="ft-tools"><h2 id="ft-tools" class="ft-group__title">Tools</h2>';
+    if (!$tools) $o .= '<p class="ft-empty">New tools are coming soon.</p>';
     else {
         $o .= '<div class="ft-grid">';
         foreach ($tools as $x) {

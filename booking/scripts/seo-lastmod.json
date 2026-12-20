@@ -260,11 +260,15 @@
   "date": "2026-12-13"
  },
  "free-tools": {
-  "hash": "v2:fd287b64da16",
-  "date": "2026-12-19"
+  "hash": "v2:bddd6e293d65",
+  "date": "2026-12-20"
  },
  "sitemap": {
   "hash": "v2:e703eb15a6d4",
   "date": "2026-12-19"
+ },
+ "invoice-generator": {
+  "hash": "v2:ae7a1b9c029f",
+  "date": "2026-12-20"
  }
 }

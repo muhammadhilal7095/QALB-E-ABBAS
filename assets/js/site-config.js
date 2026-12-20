@@ -198,6 +198,6 @@ window.SITE_CONFIG = {
       ["About Us", "about"], ["Our Team", "team"], ["Qalb-E-Abbas University", "university"],
       ["Blog", "blog"], ["Free Tools", "/free-tools"], ["Contact Us", "contact"], ["Leave a Review", "/leave-review"], ["Support", "support"], ["Finance", "finance"]
     ],
-    legal: [["Privacy Policy", "privacy"], ["Terms and Conditions", "terms"], ["Disclaimer", "disclaimer"], ["Sitemap", "sitemap"]]
+    legal: [["Privacy Policy", "privacy"], ["Terms and Conditions", "terms"], ["Disclaimer", "disclaimer"]]
   }
 };

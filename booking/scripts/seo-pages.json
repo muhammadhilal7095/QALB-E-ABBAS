@@ -346,5 +346,10 @@
     "title": "Free Prompts Valley: AI Prompts & Free Tools | Qalb-E-Abbas",
     "description": "Free ready-to-use AI prompts for ChatGPT, Gemini and Claude, plus free tools for business, e-commerce and trading. Copy any prompt with one click.",
     "priority": "0.6"
+  },
+  "invoice-generator": {
+    "title": "Free Invoice Generator with PDF Download | Qalb-E-Abbas",
+    "description": "Make a professional invoice in minutes: your logo, items, tax and discounts in any currency, a live preview and a PDF download. Free, no sign-up.",
+    "priority": "0.6"
   }
 }

@@ -341,14 +341,18 @@
     // Every viewer gets their own copy from this computer, so the more people, the less each copy may use.
     var n = Object.keys(S.peers).length;
     var max = S.share ? (n > 10 ? 500000 : n > 4 ? 900000 : 2000000) : (n > 10 ? 350000 : n > 4 ? 600000 : 1200000);
+    // Weak internet on that person's side (or ours): the screen gets much less, so the voice keeps its room.
+    var fps = S.share ? 12 : 30;
+    if (peer.poor === 1) { max = Math.min(max, 300000); fps = Math.min(fps, 5); }
+    if (peer.poor === 2) { max = Math.min(max, 120000); fps = 2; }
     var p = t.sender.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
     p.encodings[0].maxBitrate = max;
-    p.encodings[0].maxFramerate = S.share ? 12 : 30;
+    p.encodings[0].maxFramerate = fps;
     // Screen: keep text and charts sharp and lower the frame rate instead; camera: keep it smooth.
     p.degradationPreference = S.share ? "maintain-resolution" : "balanced";
     t.sender.setParameters(p).catch(function () {   // older browsers: without the preference
       var q2 = t.sender.getParameters(); if (!q2.encodings || !q2.encodings.length) q2.encodings = [{}];
-      q2.encodings[0].maxBitrate = max; q2.encodings[0].maxFramerate = S.share ? 12 : 30;
+      q2.encodings[0].maxBitrate = max; q2.encodings[0].maxFramerate = fps;
       t.sender.setParameters(q2).catch(function () {});
     });
   }
@@ -370,7 +374,7 @@
   function voiceFirst(peer) {
     var t = peer.tx.audio; if (!t || !t.sender.getParameters) return;
     var p = t.sender.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-    p.encodings[0].maxBitrate = 64000; p.encodings[0].priority = "high"; p.encodings[0].networkPriority = "high";
+    p.encodings[0].maxBitrate = peer.poor ? 32000 : 64000; p.encodings[0].priority = "high"; p.encodings[0].networkPriority = "high";
     t.sender.setParameters(p).catch(function () {});
   }
   function makePeer(id, initiator) {
@@ -402,14 +406,71 @@
     pc.onconnectionstatechange = function () {
       var st = pc.connectionState;
       var el = tileEl(id); if (el) el.classList.toggle("is-connecting", st !== "connected");
-      if (st === "connected") { bitrate(peer); voiceFirst(peer); }
-      if (st === "failed") {
-        if (peer.initiator) { closePeer(id); if (S.info[id] && need(S.info[id])) connect(id, true); }
-        else send(id, "restart", null);
-      }
+      if (st === "connected") { clearTimeout(peer.dc); bitrate(peer); voiceFirst(peer); }
+      // A short drop (Wi-Fi blip, switching to mobile data): if it hasn't come back by itself after 4 s, connect again
+      // at once instead of waiting for the browser to give up (that can take 30 s of silence).
+      if (st === "disconnected") { clearTimeout(peer.dc); peer.dc = setTimeout(function () { if (S.peers[id] === peer && pc.connectionState === "disconnected") redo(id, peer); }, 4000); }
+      if (st === "failed") redo(id, peer);
     };
     return peer;
   }
+  function redo(id, peer) {
+    clearTimeout(peer.dc);
+    if (peer.initiator) { closePeer(id); if (S.info[id] && need(S.info[id])) connect(id, true); }
+    else send(id, "restart", null);
+  }
+  // ---------- weak or changing internet: keep the voice going ----------
+  // Every 3 s each connection is measured (lost packets, how uneven the line is, round trip). On a weak line:
+  //  - what we hear from that person waits a little longer (250 ms buffer) so the voice plays smoothly instead of
+  //    cutting in and out; back to normal after 30 s of a good line;
+  //  - what we send to that person: the screen drops to a few frames a second and the voice to 32 kb/s (still clear),
+  //    so the voice gets through; it steps back up after 20 s of a good line.
+  function setJitter(peer, ms) {
+    if (peer.nqJit === ms) return; peer.nqJit = ms;
+    peer.pc.getReceivers().forEach(function (r) {
+      if (!r.track || r.track.kind !== "audio") return;
+      try { if ("jitterBufferTarget" in r) r.jitterBufferTarget = ms; else if ("playoutDelayHint" in r) r.playoutDelayHint = ms == null ? null : ms / 1000; } catch (x) { /* not supported */ }
+    });
+  }
+  function netCheck() {
+    if (S.sfuMode || S.done) return;
+    Object.keys(S.peers).forEach(function (id) {
+      var peer = S.peers[id], pc = peer.pc;
+      if (!pc || pc.connectionState !== "connected" || !pc.getStats) return;
+      pc.getStats().then(function (rep) {
+        if (S.peers[id] !== peer) return;
+        var inA = null, worst = 0, rtt = 0;
+        rep.forEach(function (r) {
+          if (r.type === "inbound-rtp" && r.kind === "audio") inA = r;
+          if (r.type === "remote-inbound-rtp") { worst = Math.max(worst, r.fractionLost || 0); rtt = Math.max(rtt, r.roundTripTime || 0); }
+        });
+        var now = Date.now();
+        if (inA) {
+          var pv = peer.nqIn || { lost: inA.packetsLost || 0, got: inA.packetsReceived || 0 };
+          var lost = Math.max(0, (inA.packetsLost || 0) - pv.lost), got = Math.max(0, (inA.packetsReceived || 0) - pv.got);
+          peer.nqIn = { lost: inA.packetsLost || 0, got: inA.packetsReceived || 0 };
+          if ((got + lost > 0 && lost / (got + lost) > 0.03) || (inA.jitter || 0) > 0.03) peer.nqBadAt = now;
+          setJitter(peer, peer.nqBadAt && now - peer.nqBadAt < 30000 ? 250 : null);
+        }
+        var lvl = worst > 0.12 || rtt > 0.8 ? 2 : worst > 0.04 || rtt > 0.4 ? 1 : 0, cur = peer.poor || 0;
+        if (lvl > cur || (lvl < cur && now - (peer.poorAt || 0) > 20000)) {
+          peer.poor = lvl > cur ? lvl : cur - 1; peer.poorAt = now;
+          bitrate(peer); voiceFirst(peer);
+        }
+        var el = tileEl(id); if (el) el.classList.toggle("is-weak", !!(peer.poor || (peer.nqBadAt && now - peer.nqBadAt < 8000)));
+      }).catch(function () { /* closed meanwhile */ });
+    });
+  }
+  setInterval(netCheck, 3000);
+  // Back online or switched network (Wi-Fi ↔ mobile data): reconnect anyone who isn't connected right away.
+  function netChanged() {
+    if (S.sfuMode || S.done || !S.me) return;
+    setTimeout(function () {
+      Object.keys(S.peers).forEach(function (id) { var p = S.peers[id]; if (p && p.pc && p.pc.connectionState !== "connected" && p.pc.connectionState !== "new" && p.pc.connectionState !== "connecting") redo(id, p); });
+    }, 1500);
+  }
+  window.addEventListener("online", netChanged);
+  if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener("change", netChanged);
   function connect(id, initiator) {
     var peer = makePeer(id, initiator);
     peer.tx.audio = peer.pc.addTransceiver("audio", { direction: "sendrecv" });
@@ -462,7 +523,7 @@
   function blocked(id, on) { var el = tileEl(id); if (el) el.classList.toggle("is-blocked", on); if (on) relayStart(id); else relayStop(id); }
   function closePeer(id) {
     var peer = S.peers[id]; if (!peer) return;
-    clearInterval(peer.dog);
+    clearInterval(peer.dog); clearTimeout(peer.dc);
     if (peer.pc) { try { peer.pc.close(); } catch (x) { /* closed */ } }
     if (S.sfuMode) sfuDrop(id);
     voiceOff(peer);

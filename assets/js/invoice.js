@@ -1,0 +1,194 @@
+/* Invoice generator (/invoice-generator): live preview, totals, logo, PDF (the browser's "Save as PDF").
+   Everything stays in this browser (localStorage); nothing is sent to the server.
+   Text from the form is only ever placed with textContent, never as HTML. */
+(function () {
+  var app = document.querySelector("[data-inv]");
+  if (!app) return;
+  var form = app.querySelector("[data-inv-form]"), paper = app.querySelector("[data-inv-paper]");
+  var itemsBox = app.querySelector("[data-inv-items]"), saved = app.querySelector("[data-inv-saved]");
+  var KEY = "qa-invoice", NEXT = "qa-invoice-next";
+  var FIELDS = ["fromName", "fromEmail", "fromPhone", "fromTax", "fromAddr", "toName", "toCompany", "toEmail", "toPhone", "toAddr",
+    "number", "issued", "due", "currency", "ref", "discount", "discountType", "shipping", "paid", "payment", "notes"];
+  var state = null;
+
+  function today(add) { var d = new Date(); d.setDate(d.getDate() + (add || 0)); return d.toISOString().slice(0, 10); }
+  function nextNumber() { var n = 1; try { n = parseInt(localStorage.getItem(NEXT), 10) || 1; } catch (e) { /* private mode */ } return "INV-" + String(n).padStart(4, "0"); }
+  function blank() {
+    return { number: nextNumber(), issued: today(0), due: today(14), currency: "GBP", discountType: "pct", colour: "#1F55E0", logo: "",
+      items: [{ d: "", q: 1, p: "", t: "" }] };
+  }
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.items)) return s; } catch (e) { /* bad data */ }
+    return blank();
+  }
+  var tSave = 0;
+  function save() {
+    clearTimeout(tSave);
+    tSave = setTimeout(function () {
+      try { localStorage.setItem(KEY, JSON.stringify(state)); saved.textContent = "Saved in this browser only."; }
+      catch (e) { saved.textContent = "Couldn't save in this browser (the logo may be too big)."; }
+    }, 300);
+  }
+
+  // ---------- numbers ----------
+  function num(v) { var n = parseFloat(String(v == null ? "" : v).replace(",", ".")); return isFinite(n) ? n : 0; }
+  function money(n) {
+    try { return new Intl.NumberFormat(undefined, { style: "currency", currency: state.currency || "GBP", currencyDisplay: "narrowSymbol" }).format(n); }
+    catch (e) { return (state.currency || "") + " " + n.toFixed(2); }
+  }
+  function fmtDate(v) {
+    if (!v) return "";
+    var d = new Date(v + "T00:00:00"); if (isNaN(d)) return v;
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+  }
+  function totals() {
+    var sub = 0, lines = state.items.map(function (it) { var a = num(it.q) * num(it.p); sub += a; return a; });
+    var disc = state.discountType === "amt" ? Math.min(num(state.discount), sub) : sub * Math.min(num(state.discount), 100) / 100;
+    var ratio = sub > 0 ? (sub - disc) / sub : 1, tax = 0;
+    state.items.forEach(function (it, i) { tax += lines[i] * ratio * num(it.t) / 100; });
+    var ship = num(state.shipping), total = sub - disc + tax + ship, paid = num(state.paid);
+    return { lines: lines, sub: sub, disc: disc, tax: tax, ship: ship, total: total, paid: paid, balance: total - paid };
+  }
+
+  // ---------- items editor ----------
+  function itemRow(it, i) {
+    var row = document.createElement("div"); row.className = "inv-item"; row.setAttribute("data-i", i);
+    row.innerHTML =
+      '<label class="inv-item__d"><span>Description</span><input data-k="d" placeholder="Service or product"></label>' +
+      '<label><span>Qty</span><input data-k="q" type="number" min="0" step="any" inputmode="decimal"></label>' +
+      '<label><span>Unit price</span><input data-k="p" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>' +
+      '<label><span>Tax %</span><input data-k="t" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="0"></label>' +
+      '<p class="inv-item__amt" data-amt></p>' +
+      '<button type="button" class="inv-item__del" data-del aria-label="Remove this item">×</button>';
+    ["d", "q", "p", "t"].forEach(function (k) { row.querySelector('[data-k="' + k + '"]').value = it[k] == null ? "" : it[k]; });
+    return row;
+  }
+  function drawItems() {
+    itemsBox.textContent = "";
+    state.items.forEach(function (it, i) { itemsBox.appendChild(itemRow(it, i)); });
+  }
+  itemsBox.addEventListener("input", function (e) {
+    var inp = e.target.closest("[data-k]"); if (!inp) return;
+    var i = +inp.closest("[data-i]").getAttribute("data-i");
+    state.items[i][inp.getAttribute("data-k")] = inp.value;
+    render(); save();
+  });
+  itemsBox.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-del]"); if (!b) return;
+    var i = +b.closest("[data-i]").getAttribute("data-i");
+    state.items.splice(i, 1); if (!state.items.length) state.items.push({ d: "", q: 1, p: "", t: "" });
+    drawItems(); render(); save();
+  });
+  app.querySelector("[data-inv-add]").addEventListener("click", function () {
+    var last = state.items[state.items.length - 1] || {};
+    state.items.push({ d: "", q: 1, p: "", t: last.t || "" });
+    drawItems(); render(); save();
+    var rows = itemsBox.querySelectorAll(".inv-item"); rows[rows.length - 1].querySelector("input").focus();
+  });
+
+  // ---------- form fields ----------
+  function fill() {
+    FIELDS.forEach(function (k) { var el = form.elements[k]; if (el) el.value = state[k] == null ? "" : state[k]; });
+    drawItems(); drawLogo(); drawColour();
+  }
+  form.addEventListener("input", function (e) {
+    var k = e.target.name; if (!k || FIELDS.indexOf(k) < 0) return;
+    state[k] = e.target.value; render(); save();
+  });
+  form.addEventListener("change", function (e) { var k = e.target.name; if (k && FIELDS.indexOf(k) >= 0) { state[k] = e.target.value; render(); save(); } });
+
+  // colour
+  var colours = app.querySelector("[data-inv-colours]");
+  function drawColour() {
+    paper.style.setProperty("--ic", state.colour || "#1F55E0");
+    Array.prototype.forEach.call(colours.querySelectorAll("[data-c]"), function (b) { b.setAttribute("aria-checked", b.getAttribute("data-c") === state.colour ? "true" : "false"); });
+  }
+  colours.addEventListener("click", function (e) { var b = e.target.closest("[data-c]"); if (!b) return; state.colour = b.getAttribute("data-c"); drawColour(); save(); });
+
+  // logo
+  var logoIn = app.querySelector("[data-inv-logo]"), logoBox = app.querySelector("[data-inv-logo-box]"), logoDel = app.querySelector("[data-inv-logo-remove]");
+  function drawLogo() {
+    var img = paper.querySelector('[data-p="logo"]');
+    logoBox.textContent = "";
+    if (state.logo) {
+      var i = document.createElement("img"); i.src = state.logo; i.alt = ""; logoBox.appendChild(i);
+      img.src = state.logo; img.hidden = false; logoDel.hidden = false;
+    } else {
+      var s = document.createElement("span"); s.textContent = "Logo"; logoBox.appendChild(s);
+      img.removeAttribute("src"); img.hidden = true; logoDel.hidden = true;
+    }
+  }
+  logoIn.addEventListener("change", function () {
+    var f = logoIn.files && logoIn.files[0]; logoIn.value = "";
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(f.type)) { saved.textContent = "Please choose a PNG, JPG, WebP or SVG image."; return; }
+    if (f.size > 500 * 1024) { saved.textContent = "That logo is over 500 KB. Please use a smaller file."; return; }
+    var r = new FileReader();
+    r.onload = function () { if (/^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(r.result)) { state.logo = r.result; drawLogo(); save(); } };
+    r.readAsDataURL(f);
+  });
+  logoDel.addEventListener("click", function () { state.logo = ""; drawLogo(); save(); });
+
+  // ---------- preview ----------
+  function put(k, text) { var el = paper.querySelector('[data-p="' + k + '"]'); if (el) el.textContent = text || ""; }
+  function wrap(k, on) { var el = paper.querySelector('[data-p-wrap="' + k + '"]'); if (el) el.hidden = !on; }
+  function join(parts) { return parts.filter(function (x) { return x && String(x).trim(); }).join("  ·  "); }
+  function render() {
+    var t = totals();
+    put("fromName", state.fromName || "Your business name");
+    put("fromAddr", state.fromAddr); put("fromContact", join([state.fromEmail, state.fromPhone]));
+    put("fromTax", state.fromTax ? "VAT / Tax no. " + state.fromTax : "");
+    put("number", state.number);
+    put("toName", state.toName || "Client name"); put("toCompany", state.toCompany); put("toAddr", state.toAddr);
+    put("toContact", join([state.toEmail, state.toPhone]));
+    put("issued", fmtDate(state.issued)); put("due", fmtDate(state.due));
+    put("ref", state.ref); wrap("ref", !!(state.ref || "").trim());
+    var body = paper.querySelector('[data-p="rows"]'); body.textContent = "";
+    state.items.forEach(function (it, i) {
+      var tr = document.createElement("tr");
+      [it.d || "—", String(num(it.q)), money(num(it.p)), num(it.t) ? num(it.t) + "%" : "—", money(t.lines[i])].forEach(function (v, c) {
+        var td = document.createElement("td"); td.textContent = v; if (c) td.className = "num"; tr.appendChild(td);
+      });
+      body.appendChild(tr);
+      var amt = itemsBox.querySelector('[data-i="' + i + '"] [data-amt]'); if (amt) amt.textContent = money(t.lines[i]);
+    });
+    put("subtotal", money(t.sub));
+    put("discountLabel", state.discountType === "pct" && num(state.discount) ? "Discount (" + num(state.discount) + "%)" : "Discount");
+    put("discount", "−" + money(t.disc)); wrap("discount", t.disc > 0);
+    put("tax", money(t.tax)); wrap("tax", t.tax > 0);
+    put("shipping", money(t.ship)); wrap("shipping", t.ship > 0);
+    put("total", money(t.total));
+    put("paid", "−" + money(t.paid)); wrap("paid", t.paid > 0); wrap("paid2", t.paid > 0);
+    put("balance", money(t.balance)); put("balance2", money(t.balance));
+    put("payment", state.payment); wrap("payment", !!(state.payment || "").trim());
+    put("notes", state.notes); wrap("notes", !!(state.notes || "").trim());
+  }
+
+  // ---------- actions ----------
+  function pdf() {
+    // The browser's print window: choose "Save as PDF". The file name comes from the page title.
+    var old = document.title;
+    document.title = (state.number || "Invoice") + (state.toName ? " - " + state.toName : "");
+    document.body.classList.add("inv-printing");
+    window.print();
+    setTimeout(function () { document.title = old; document.body.classList.remove("inv-printing"); }, 1000);
+  }
+  app.querySelector("[data-inv-pdf]").addEventListener("click", pdf);
+  app.querySelector("[data-inv-print]").addEventListener("click", pdf);
+  app.querySelector("[data-inv-new]").addEventListener("click", function () {
+    if (!window.confirm("Start a new invoice? Your business details, logo, colour and currency are kept; the client, items and notes are cleared.")) return;
+    var m = /(\d+)\s*$/.exec(state.number || ""), n = m ? parseInt(m[1], 10) + 1 : 2;
+    try { localStorage.setItem(NEXT, String(n)); } catch (e) { /* private mode */ }
+    var keep = { fromName: state.fromName, fromEmail: state.fromEmail, fromPhone: state.fromPhone, fromTax: state.fromTax, fromAddr: state.fromAddr,
+      currency: state.currency, colour: state.colour, logo: state.logo, payment: state.payment };
+    state = blank(); for (var k in keep) state[k] = keep[k];
+    fill(); render(); save();
+  });
+
+  // Ctrl/Cmd+P from the browser menu prints only the invoice too
+  window.addEventListener("beforeprint", function () { document.body.classList.add("inv-printing"); });
+  window.addEventListener("afterprint", function () { document.body.classList.remove("inv-printing"); });
+
+  state = load();
+  fill(); render();
+})();

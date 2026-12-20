@@ -830,7 +830,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash($kind === 'prompt' ? 'Please write a title and the prompt.' : 'Please write the tool name and its link.', 'err');
                 go('tab=freetools&item=' . ($fid ?: 'new&kind=' . $kind));
             }
-            $row = ['kind' => $kind, 'title' => $title, 'category' => qa_text($_POST['category'] ?? '', 40), 'text' => $text, 'url' => $kind === 'tool' ? $url : '', 'live' => !empty($_POST['live']), 'updatedAt' => qa_now()];
+            require_once QA_ROOT . '/api/_freetools.php';
+            $cat = qa_text($_POST['category'] ?? '', 40); $sub = ''; $ai = [];
+            if ($kind === 'prompt') {
+                // Prompts Valley: a category › topic from the fixed list, or "Other" with an own category name.
+                $topic = (string)($_POST['topic'] ?? '');
+                if ($topic !== '' && $topic !== 'other') {
+                    [$tc, $ts] = array_pad(explode('|', $topic, 2), 2, '');
+                    if (isset(FT_CATS[$tc]) && ($ts === '' || in_array($ts, FT_CATS[$tc], true))) { $cat = $tc; $sub = $ts; }
+                }
+                $ai = array_values(array_intersect(FT_AI, array_map('strval', (array)($_POST['ai'] ?? []))));
+            }
+            $row = ['kind' => $kind, 'title' => $title, 'category' => $cat, 'sub' => $sub, 'ai' => $ai, 'text' => $text, 'url' => $kind === 'tool' ? $url : '', 'live' => !empty($_POST['live']), 'updatedAt' => qa_now()];
             qa_update('free-tools', function (array $d) use ($row, $fid) {
                 $list = array_values(array_filter((array)($d['items'] ?? []), 'is_array'));
                 $found = false;
@@ -1527,7 +1538,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=26"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=27"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2727,17 +2738,29 @@ if ($tab === 'freetools') {
     $fts = ft_items();
     if (isset($_GET['item'])) {
         $fid = preg_replace('/[^a-f0-9]/', '', (string)$_GET['item']);
-        $x = ['id' => '', 'kind' => ($_GET['kind'] ?? '') === 'tool' ? 'tool' : 'prompt', 'title' => '', 'category' => '', 'text' => '', 'url' => '', 'live' => true];
+        $x = ['id' => '', 'kind' => ($_GET['kind'] ?? '') === 'tool' ? 'tool' : 'prompt', 'title' => '', 'category' => '', 'sub' => '', 'ai' => [], 'text' => '', 'url' => '', 'live' => true];
         foreach ($fts as $y) if ($fid !== '' && $y['id'] === $fid) $x = $y;
         $isTool = $x['kind'] === 'tool';
         $cats = array_values(array_unique(array_filter(array_column($fts, 'category'))));
         echo '<a class="back" href="/admin/?tab=freetools">' . icon('back') . 'Free tools</a>';
         echo '<header class="head"><div><h1>' . ($x['id'] ? 'Edit ' : 'Add a ') . ($isTool ? 'free tool' : 'free prompt') . '</h1><p class="muted">Shown on <a href="/free-tools" target="_blank" rel="noopener">qalbeabbas.com/free-tools</a> as soon as you save.</p></div></header>';
         echo '<form method="post" class="card stack narrow">' . csrf_field() . '<input type="hidden" name="do" value="ft_save"><input type="hidden" name="fid" value="' . h($x['id']) . '">'
-           . '<label>Type<select name="kind" onchange="this.form.querySelector(\'[data-ft-url]\').hidden=this.value!==\'tool\';this.form.querySelector(\'[data-ft-tl]\').textContent=this.value===\'tool\'?\'What the tool does (optional)\':\'The prompt\'">'
-           . '<option value="prompt"' . (!$isTool ? ' selected' : '') . '>Free prompt</option><option value="tool"' . ($isTool ? ' selected' : '') . '>Free tool</option></select></label>'
-           . '<label>Title<input name="title" value="' . h($x['title']) . '" maxlength="120" required placeholder="' . ($isTool ? 'e.g. Canva' : 'e.g. Write an Amazon product description') . '"></label>'
-           . '<label>Category <small>optional, e.g. Amazon, Marketing, Trading</small><input name="category" value="' . h($x['category']) . '" maxlength="40" list="ft-cats"><datalist id="ft-cats">' . implode('', array_map(fn($c) => '<option value="' . h($c) . '">', $cats)) . '</datalist></label>'
+           . '<label>Type<select name="kind" onchange="var t=this.value===\'tool\',f=this.form;f.querySelector(\'[data-ft-url]\').hidden=!t;f.querySelectorAll(\'[data-ft-p]\').forEach(function(e){e.hidden=t});f.querySelector(\'[data-ft-ocat]\').hidden=!t&&f.topic.value!==\'other\';f.querySelector(\'[data-ft-tl]\').textContent=t?\'What the tool does (optional)\':\'The prompt\'">'
+           . '<option value="prompt"' . (!$isTool ? ' selected' : '') . '>AI prompt (AI Prompts Valley)</option><option value="tool"' . ($isTool ? ' selected' : '') . '>Tool (Tools Valley)</option></select></label>'
+           . '<label>Title<input name="title" value="' . h($x['title']) . '" maxlength="120" required placeholder="' . ($isTool ? 'e.g. Canva' : 'e.g. Turn meeting notes into action items') . '"></label>';
+        // Prompts: category › topic from the Prompts Valley list (or Other), and the AI tools it suits.
+        $curTopic = isset(FT_CATS[$x['category']]) ? $x['category'] . '|' . $x['sub'] : ($x['category'] !== '' ? 'other' : '');
+        $opts = '<option value="">Choose a category and topic…</option>';
+        foreach (FT_CATS as $c => $subs) {
+            $opts .= '<optgroup label="' . h($c) . '">';
+            foreach ($subs as $sb) $opts .= '<option value="' . h($c . '|' . $sb) . '"' . ($curTopic === $c . '|' . $sb ? ' selected' : '') . '>' . h($sb) . '</option>';
+            $opts .= '<option value="' . h($c . '|') . '"' . ($curTopic === $c . '|' ? ' selected' : '') . '>' . h($c) . ' (no topic)</option></optgroup>';
+        }
+        $opts .= '<option value="other"' . ($curTopic === 'other' ? ' selected' : '') . '>Other (type a category below)</option>';
+        echo '<label data-ft-p' . ($isTool ? ' hidden' : '') . '>Category and topic<select name="topic" onchange="this.form.querySelector(\'[data-ft-ocat]\').hidden=this.value!==\'other\'">' . $opts . '</select></label>'
+           . '<fieldset data-ft-p class="ft-aipick"' . ($isTool ? ' hidden' : '') . '><legend>Works with <small>tick the AI tools this prompt is for; none ticked = any AI tool</small></legend><div style="display:flex;flex-wrap:wrap;gap:6px 16px">'
+           . implode('', array_map(fn($a) => '<label class="check"><input type="checkbox" name="ai[]" value="' . h($a) . '"' . (in_array($a, $x['ai'], true) ? ' checked' : '') . '> ' . h($a) . '</label>', FT_AI)) . '</div></fieldset>';
+        echo '<label data-ft-ocat' . ($isTool || $curTopic === 'other' ? '' : ' hidden') . '>Category <small>optional, e.g. Amazon, Marketing, Trading</small><input name="category" value="' . h(isset(FT_CATS[$x['category']]) ? '' : $x['category']) . '" maxlength="40" list="ft-cats"><datalist id="ft-cats">' . implode('', array_map(fn($c) => '<option value="' . h($c) . '">', $cats)) . '</datalist></label>'
            . '<label><span data-ft-tl>' . ($isTool ? 'What the tool does (optional)' : 'The prompt') . '</span><textarea name="text" rows="10" maxlength="8000" placeholder="Write it exactly as visitors should see and copy it. Use [brackets] for the parts people fill in.">' . h($x['text']) . '</textarea></label>'
            . '<label data-ft-url' . ($isTool ? '' : ' hidden') . '>Link to the tool<input name="url" value="' . h($x['url']) . '" maxlength="500" placeholder="https://…"></label>'
            . '<label class="check"><input type="checkbox" name="live" value="1"' . ($x['live'] ? ' checked' : '') . '> Show on the website</label>'
@@ -2747,15 +2770,15 @@ if ($tab === 'freetools') {
         $np = count(array_filter($fts, fn($x) => $x['kind'] === 'prompt')); $nt = count($fts) - $np;
         echo '<header class="head"><div><h1>Free tools</h1><p class="muted">AI prompts and free tools for the <a href="/free-tools" target="_blank" rel="noopener">Free tools page</a>. Newest first.</p></div>'
            . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/free-tools" target="_blank" rel="noopener">' . icon('ext') . ' View the page</a><a class="btn btn--primary" href="/admin/?tab=freetools&item=new&kind=prompt">+ Add a prompt</a><a class="btn btn--primary" href="/admin/?tab=freetools&item=new&kind=tool">+ Add a tool</a></div></header>';
-        echo '<div class="stats"><div class="stat"><span class="stat__ic stat__ic--blue">' . icon('chat') . '</span><span><b>' . $np . '</b>Free prompts</span></div><div class="stat"><span class="stat__ic stat__ic--teal">' . icon('gift') . '</span><span><b>' . $nt . '</b>Free tools</span></div></div>';
-        foreach (['prompt' => 'Free prompts', 'tool' => 'Free tools'] as $k => $label) {
+        echo '<div class="stats"><div class="stat"><span class="stat__ic stat__ic--blue">' . icon('chat') . '</span><span><b>' . $np . '</b>AI prompts</span></div><div class="stat"><span class="stat__ic stat__ic--teal">' . icon('gift') . '</span><span><b>' . $nt . '</b>Tools</span></div></div>';
+        foreach (['prompt' => 'AI Prompts Valley', 'tool' => 'Tools Valley'] as $k => $label) {
             $rows = array_values(array_filter($fts, fn($x) => $x['kind'] === $k));
             echo '<section class="card" style="margin-top:20px"><div class="card__head"><h2>' . $label . ' (' . count($rows) . ')</h2></div>';
             if (!$rows) echo empty_state($k === 'prompt' ? 'No prompts yet. Add your first one with “+ Add a prompt”.' : 'No tools yet. Add your first one with “+ Add a tool”.');
             else {
                 echo '<ul class="list">';
                 foreach ($rows as $x) {
-                    echo '<li style="display:flex;gap:10px;align-items:center;padding:10px 0"><span class="grow"><b>' . h($x['title']) . '</b><small>' . ($x['category'] !== '' ? h($x['category']) . ' · ' : '') . ($x['live'] ? 'On the website' : '<b>Hidden</b>') . ($x['updatedAt'] ? ' · ' . ago($x['updatedAt']) : '') . '</small></span>'
+                    echo '<li style="display:flex;gap:10px;align-items:center;padding:10px 0"><span class="grow"><b>' . h($x['title']) . '</b><small>' . ($x['category'] !== '' ? h($x['category']) . ($x['sub'] !== '' ? ' › ' . h($x['sub']) : '') . ' · ' : '') . ($x['ai'] ? h(implode(', ', $x['ai'])) . ' · ' : '') . ($x['live'] ? 'On the website' : '<b>Hidden</b>') . ($x['updatedAt'] ? ' · ' . ago($x['updatedAt']) : '') . '</small></span>'
                        . '<a class="btn btn--ghost btn--sm" href="/admin/?tab=freetools&item=' . h($x['id']) . '">Edit</a>'
                        . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="ft_toggle"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="linkbtn">' . ($x['live'] ? 'Hide' : 'Show') . '</button></form></li>';
                 }

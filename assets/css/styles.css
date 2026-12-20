@@ -7295,6 +7295,23 @@ body.lv-incall { overflow: hidden; }
 .lv-tag { display: inline-block; margin: 4px 6px 0 0; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: #C9D3E3; font-size: .72rem; font-weight: 700; }
 .lv-tag--host { background: rgba(31, 85, 224, .3); color: #BFD3FF; }
 .lv-tag--hand { background: rgba(245, 158, 11, .2); color: #FCD34D; }
+.lv-tag--mod { background: rgba(16, 185, 129, .2); color: #6EE7B7; }
+.lv-tag--wait { background: rgba(245, 158, 11, .16); color: #FCD34D; }
+.lv-people__list li.lv-wait { align-items: center; justify-content: space-between; gap: 8px; padding: 8px; background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .25); margin-bottom: 4px; font-size: .86rem; color: #FCD34D; }
+.lv-wait button { padding: 6px 10px; border-radius: 8px; border: 0; background: #F59E0B; color: #1A1200; font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+.lv-people__list li.lv-wait__p { background: rgba(245, 158, 11, .05); }
+.lv-people__list li.lv-wait__p + li:not(.lv-wait__p) { margin-top: 6px; }
+.lv-people__acts .is-ok { background: #16A34A; border-color: #16A34A; color: #fff; }
+.lv-people__acts .is-ok:hover { background: #15803D; }
+.lv-pre__wait { display: flex; gap: 14px; align-items: flex-start; margin-top: 16px; padding: 16px; border-radius: 14px; background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .3); color: #FDE68A; }
+.lv-pre__wait[hidden] { display: none; }
+.lv-pre__wait b { display: block; color: #FCD34D; }
+.lv-pre__wait p { margin: 4px 0 10px; font-size: .9rem; color: #E6ECF5; }
+.lv-pre__spin { flex: none; width: 22px; height: 22px; margin-top: 2px; border-radius: 50%; border: 3px solid rgba(252, 211, 77, .3); border-top-color: #FCD34D; animation: lv-spin 1s linear infinite; }
+@keyframes lv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .lv-pre__spin { animation: none; } }
+.lv-pre__cancel { padding: 6px 14px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .25); background: transparent; color: #E6ECF5; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+.lv-pre__cancel:hover { background: rgba(255, 255, 255, .08); }
 
 /* toolbar */
 .lv-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #0A1222; border-top: 1px solid rgba(255, 255, 255, .06); }

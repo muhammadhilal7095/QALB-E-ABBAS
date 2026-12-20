@@ -17,6 +17,7 @@
   var API = "/api/room.php";
   var q = new URLSearchParams(location.search);
   var hostToken = q.get("host") || "";
+  var modToken = hostToken ? "" : (q.get("mod") || "");   // moderator link from Admin → Live room → Moderators
   var $ = function (s, r) { return (r || app).querySelector(s); };
   var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -135,7 +136,7 @@
   var pre = $("[data-lv-pre]"), call = $("[data-lv-call]"), form = $("[data-lv-join]"), err = $(".lv-pre__err"), go = $("[data-lv-go]");
   var roomMode = "show";
   fetch("/api/live.php", { headers: { Accept: "application/json" } }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (j) {
-    if (!j) { $("[data-lv-state]").textContent = hostToken ? "Host mode" : "Live room"; return; }
+    if (!j) { $("[data-lv-state]").textContent = hostToken ? "Host mode" : modToken ? "Moderator" : "Live room"; return; }
     roomMode = j.mode || "show";
     if (j.title) { $("[data-lv-title]").textContent = j.title; document.title = j.title + " | Qalb-E-Abbas Live"; }
     var st = $("[data-lv-state]"), when = $("[data-lv-when]");
@@ -144,6 +145,7 @@
     else if (j.next) { var d = new Date(j.next * 1000); st.textContent = "Next live session"; when.textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); }
     else { st.textContent = j.inRoom ? "Room open" : "Room open, waiting for the host"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; }
     if (hostToken) { st.textContent = "Host mode"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; $("[data-lv-lead]").textContent = "You're joining as the host: you can share your screen, mute people, invite viewers to speak, lock the room, record and end the session."; }
+    else if (modToken) { st.textContent = "Moderator"; when.textContent = j.inRoom ? j.inRoom + " in the room" : ""; $("[data-lv-lead]").textContent = "You're joining as a moderator: open People in the room to let waiting guests in and to invite viewers to speak."; }
     else if (roomMode === "show") {
       $("[data-lv-lead]").textContent = "You'll join as a viewer: watch the host's screen, listen, chat, react and raise your hand to ask to speak. If the host invites you, you can talk (voice only, no camera).";
     }
@@ -153,7 +155,7 @@
   $("[data-lv-pcam]").hidden = true;
   var camLabel = $("[data-lv-camsel]").closest("label"); if (camLabel) camLabel.hidden = true;
   try { var saved = localStorage.getItem("qa-live-name"); if (saved) form.name.value = saved; var savedE = localStorage.getItem("qa-live-email"); if (savedE) form.email.value = savedE; } catch (x) { /* private mode */ }
-  if (hostToken) Array.prototype.forEach.call(document.querySelectorAll("[data-lv-guest]"), function (x) { x.hidden = true; });
+  if (hostToken || modToken) Array.prototype.forEach.call(document.querySelectorAll("[data-lv-guest]"), function (x) { x.hidden = true; });
   // Guests: their own full name (not "iPhone", "Samsung", "User"…) and an email address. The server checks this too.
   var BAD = /^(iphone|ipad|ipod|android|samsung|galaxy|redmi|xiaomi|poco|oppo|vivo|huawei|honor|realme|infinix|tecno|itel|nokia|motorola|moto|pixel|oneplus|sony|xperia|lg|htc|lenovo|dell|hp|asus|acer|macbook|mac|imac|windows|chromebook|phone|mobile|smartphone|tablet|laptop|desktop|pc|computer|device|user|guest|admin|host|test|owner|unknown|anonymous|name|myname|viewer|nobody|someone|abc|xyz|asdf|qwerty)$/i;
   function nameError(n) {
@@ -196,21 +198,46 @@
     var name = String(form.name.value || "").trim().replace(/\s+/g, " "), email = String(form.email.value || "").trim();
     err.hidden = true;
     if (name.length < 2) { fail("Please enter your name to join.", "name"); return; }
-    if (!hostToken) {
+    if (!hostToken && !modToken) {
       var ne = nameError(name); if (ne) { fail(ne, "name"); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { fail("Please enter your email address.", "email"); return; }
     }
     if (!window.RTCPeerConnection) { err.textContent = "Your browser doesn't support live video. Please use the latest Chrome, Edge, Safari or Firefox."; err.hidden = false; return; }
     try { localStorage.setItem("qa-live-name", name); if (email) localStorage.setItem("qa-live-email", email); } catch (x) { /* private mode */ }
     go.disabled = true; go.classList.add("is-loading");
-    post({ action: "join", name: name, email: email, host: hostToken }).then(function (j) {
+    post({ action: "join", name: name, email: email, host: hostToken, mod: modToken }).then(function (j) {
       go.disabled = false; go.classList.remove("is-loading");
       if (!j.ok) { fail(j.error || "Sorry, we couldn't open the room. Please try again.", j.field); return; }
-      S.me = j.id; S.secret = j.secret; S.host = j.host; S.speaker = j.speaker; S.mode = j.mode; S.ice = j.ice || []; S.since = j.since; S.title = j.title;
-      S.joinedAt = Date.now(); S.locked = j.locked; S.sfuMode = !!j.sfu && !!window.RTCPeerConnection; S.yt = j.yt || "";
-      enterCall(j);
+      if (j.waiting) { startWaiting(j); return; }
+      joined(j);
     }).catch(function () { go.disabled = false; go.classList.remove("is-loading"); err.textContent = "Sorry, we couldn't connect. Please check your internet and try again."; err.hidden = false; });
   });
+  function joined(j) {
+    S.me = j.id; S.secret = j.secret; S.host = j.host; S.mod = !!j.mod; S.speaker = j.speaker; S.mode = j.mode; S.ice = j.ice || []; S.since = j.since; S.title = j.title;
+    S.joinedAt = Date.now(); S.locked = j.locked; S.sfuMode = !!j.sfu && !!window.RTCPeerConnection; S.yt = j.yt || ""; S.waiting = j.queue || [];
+    enterCall(j);
+  }
+
+  // ---------- waiting room: the host or a moderator lets the guest in ----------
+  var waitBox = $("[data-lv-wait]"), waitT = null;
+  function waitShow(on) { waitBox.hidden = !on; form.querySelector(".lv-pre__btns").hidden = on; form.name.disabled = on; form.email.disabled = on; }
+  function startWaiting(j) {
+    var W = { id: j.id, secret: j.secret, misses: 0 };
+    err.hidden = true; okMsg.hidden = true;
+    $("[data-lv-waittext]").textContent = "The host or a moderator will let you in soon. Please keep this page open.";
+    waitShow(true);
+    function ask() {
+      post({ action: "wait", id: W.id, secret: W.secret }).then(function (r) {
+        if (waitBox.hidden) return;   // cancelled
+        if (r.ok && r.waiting) { if (r.full) $("[data-lv-waittext]").textContent = "You've been let in, but the room is full right now. You'll join as soon as there is space."; waitT = setTimeout(ask, 2000); return; }
+        if (r.ok && r.id) { waitShow(false); joined(r); return; }
+        waitShow(false);
+        fail(r.denied ? "Sorry, the host didn't let you in this time." : r.ended ? "The session has ended. Thanks for your interest!" : r.error || "Sorry, something went wrong. Please try again.");
+      }).catch(function () { if (!waitBox.hidden) { W.misses++; waitT = setTimeout(ask, Math.min(10000, 2000 * W.misses)); } });
+    }
+    waitT = setTimeout(ask, 1500);
+  }
+  $("[data-lv-waitcancel]").addEventListener("click", function () { clearTimeout(waitT); waitShow(false); });
 
   function enterCall(j) {
     pre.hidden = true; call.hidden = false; document.body.classList.add("lv-incall");
@@ -230,6 +257,7 @@
     poll();
     window.addEventListener("pagehide", beaconLeave);
     if (S.host) toast("You are the host. Use earphones or a headset: without them, when a viewer speaks, one of you cuts the other out.");
+    else if (S.mod) toast("You are a moderator: open People to let guests in and to invite them to speak.");
     else if (!S.speaker) toast("You joined as a viewer. Raise your hand to ask to speak.");
   }
   function tick() {
@@ -248,6 +276,7 @@
       if (!j.ok) { if (j.gone) return finish(j.ended ? "ended" : j.kicked ? "kicked" : "gone"); return; }
       S.since = j.next; S.mode = j.mode || S.mode;
       if (j.locked !== S.locked) { S.locked = j.locked; renderPeople(); }
+      if (S.host || S.mod) setWaiting(j.queue || []);
       $("[data-lv-lock]").hidden = !S.locked;
       sync(j.peers);
       (j.msgs || []).forEach(handle);
@@ -277,7 +306,7 @@
       seen[p.id] = 1;
       if (p.id === S.me) {
         // the host may have changed my role
-        if (p.speaker !== S.speaker) setSpeaker(p.speaker, false);
+        if (p.speaker !== S.speaker) setSpeaker(p.speaker, true);
         S.hand = p.hand; renderTools();
         return;
       }
@@ -843,7 +872,7 @@
       S.hand = false; S.mic = false; S.cam = !!camTrack();
       var ready = S.local ? Promise.resolve(S.local) : getMedia().then(function (st) { setLocal(st); return st; });   // no microphone yet (it was blocked or not given before joining)
       ready.then(function () { var a = micTrack(); if (a) a.enabled = false; applyAll(); renderLocal(); renderTools(); pushState(); }).catch(function () { toast("Allow your microphone to speak."); });
-      if (notify) toast("The host invited you to speak. Use earphones so you both hear each other clearly, then unmute.");
+      if (notify) toast("You were invited to speak. Use earphones so you both hear each other clearly, then unmute.");
     } else {
       S.mic = false; S.cam = false; if (S.share) stopShare();
       var mt = micTrack(); if (mt) mt.enabled = false;
@@ -859,7 +888,7 @@
   // ---------- tiles ----------
   var grid = $("[data-lv-grid]");
   function tileEl(id) { return grid.querySelector('[data-tile="' + id + '"]'); }
-  function initials(n) { return String(n || "?").replace(/\(Host\)/, "").trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(""); }
+  function initials(n) { return String(n || "?").replace(/\((Host|Moderator)\)/, "").trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join(""); }
   function tileWanted(p) { if (S.yt && !S.speaker) return false; return p.speaker || S.mode === "meeting"; }
   function ensureTile(id) {
     var el = tileEl(id);
@@ -1162,13 +1191,28 @@
     send("*", "chat", text).then(function (j) { if (!j.ok) sysLine("Message not sent. Please try again."); });
   });
 
+  // Host and moderators: the people waiting to be let in (from every poll). A toast when someone new is waiting.
+  function setWaiting(list) {
+    var old = {}, fresh = [];
+    (S.waiting || []).forEach(function (w) { old[w.id] = 1; });
+    list.forEach(function (w) { if (!old[w.id]) fresh.push(w.name); });
+    var changed = list.length !== (S.waiting || []).length || fresh.length > 0;
+    S.waiting = list;
+    if (fresh.length) toast(fresh.length === 1 ? fresh[0] + " is waiting to join. Open People to let them in." : fresh.length + " people are waiting to join. Open People to let them in.");
+    if (changed) renderPeople();
+  }
   function renderPeople() {
     var list = Object.keys(S.info).map(function (id) { return S.info[id]; });
-    list.sort(function (a, b) { return (b.host - a.host) || (b.hand - a.hand) || (b.speaker - a.speaker) || (a.joined - b.joined); });
-    var me = { id: "me", name: "You" + (S.host ? " (Host)" : ""), host: S.host, speaker: S.speaker, hand: S.hand, mic: S.mic && S.speaker };
+    list.sort(function (a, b) { return (b.host - a.host) || ((b.mod || 0) - (a.mod || 0)) || (b.hand - a.hand) || (b.speaker - a.speaker) || (a.joined - b.joined); });
+    var me = { id: "me", name: "You" + (S.host ? " (Host)" : S.mod ? " (Moderator)" : ""), host: S.host, mod: S.mod, speaker: S.speaker, hand: S.hand, mic: S.mic && S.speaker };
     var row = function (p) {
-      var tags = (p.host ? '<span class="lv-tag lv-tag--host">Host</span>' : p.speaker && S.mode === "show" ? '<span class="lv-tag">Speaker</span>' : "") + (p.hand ? '<span class="lv-tag lv-tag--hand">✋ Hand raised</span>' : "");
+      var tags = (p.host ? '<span class="lv-tag lv-tag--host">Host</span>' : "") + (p.mod ? '<span class="lv-tag lv-tag--mod">Moderator</span>' : "") + (!p.host && p.speaker && S.mode === "show" ? '<span class="lv-tag">Speaker</span>' : "") + (p.hand ? '<span class="lv-tag lv-tag--hand">✋ Hand raised</span>' : "");
       var acts = "";
+      if (S.mod && !S.host && p.id !== "me" && !p.host && !p.mod) {   // moderators: speaking and hands only
+        acts = '<div class="lv-people__acts">' +
+          (S.mode === "show" ? (p.speaker ? '<button type="button" data-op="viewer" data-id="' + p.id + '">Make viewer</button>' : '<button type="button" data-op="speaker" data-id="' + p.id + '">Invite to speak</button>') : "") +
+          (p.hand ? '<button type="button" data-op="lowerHand" data-id="' + p.id + '">Lower hand</button>' : "") + "</div>";
+      }
       if (S.host && p.id !== "me" && !p.host) {
         acts = '<div class="lv-people__acts">' +
           (p.mic ? '<button type="button" data-op="mute" data-id="' + p.id + '">Mute</button>' : "") +
@@ -1179,17 +1223,28 @@
       }
       return '<li><span class="lv-people__av">' + esc(initials(p.name)) + '</span><div class="lv-people__main"><b>' + esc(p.name) + "</b>" + tags + acts + '</div><i class="lv-people__mic">' + ic(p.mic ? "mic" : "micOff") + "</i></li>";
     };
-    $("[data-lv-people]").innerHTML = row(me) + list.map(row).join("");
+    var wl = (S.host || S.mod) ? (S.waiting || []) : [], wait = "";
+    if (wl.length) {
+      wait = '<li class="lv-wait"><b>Waiting to join (' + wl.length + ')</b>' + (wl.length > 1 ? '<button type="button" data-op="admitAll">Let everyone in</button>' : "") + "</li>" +
+        wl.map(function (w) {
+          return '<li class="lv-wait__p"><span class="lv-people__av">' + esc(initials(w.name)) + '</span><div class="lv-people__main"><b>' + esc(w.name) + '</b><span class="lv-tag lv-tag--wait">Waiting</span>' +
+            '<div class="lv-people__acts"><button type="button" class="is-ok" data-op="admit" data-id="' + esc(w.id) + '">Let in</button><button type="button" class="is-danger" data-op="deny" data-id="' + esc(w.id) + '">Turn away</button></div></div></li>';
+        }).join("");
+    }
+    $("[data-lv-people]").innerHTML = wait + row(me) + list.map(row).join("");
     var hb = $("[data-lv-hostbar]");
     hb.hidden = !S.host;
     if (S.host) hb.innerHTML = '<button type="button" data-op="muteAll">Mute everyone</button><button type="button" data-op="lowerAll">Lower all hands</button><button type="button" data-op="' + (S.locked ? "unlock" : "lock") + '">' + (S.locked ? "Unlock room" : "Lock room") + "</button>";
     var hands = list.filter(function (p) { return p.hand; }).length;
-    bPeople.classList.toggle("has-unread", S.host && hands > 0);
+    bPeople.classList.toggle("has-unread", (S.host || S.mod) && (hands > 0 || wl.length > 0));
   }
   $("[data-lv-panel=people]").addEventListener("click", function (e) {
     var b = e.target.closest("[data-op]"); if (!b) return;
     var op = b.getAttribute("data-op"), id = b.getAttribute("data-id");
     if (op === "kick" && !window.confirm("Remove " + ((S.info[id] && S.info[id].name) || "this person") + " from the room?")) return;
+    if (op === "admit" || op === "deny" || op === "admitAll") {   // take them off the list straight away; the next poll confirms
+      S.waiting = (S.waiting || []).filter(function (w) { return op !== "admitAll" && w.id !== id; }); renderPeople();
+    }
     hostOp(op, id);
   });
 

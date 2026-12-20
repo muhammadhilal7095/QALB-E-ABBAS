@@ -22,8 +22,30 @@ function lr_store(): string { return 'liveroom-' . (preg_replace('/[^a-z0-9-]/',
 // Always "show": only the host and the people the host allows ("Invite to speak") can use camera and microphone.
 function lr_mode(): string { return 'show'; }
 
+/* ---------- Moderators (Admin → Live room → Moderators) ----------
+   Store "live-mods": [{id, name, email, key, added}]. Each moderator opens /live?mod=<key>.
+   In the room a moderator can only: let waiting people in (or turn them away), invite viewers to speak,
+   make speakers viewers again and lower hands. Removing them in the admin stops the link at once. */
+const LR_MOD_OPS = ['admit', 'deny', 'admitAll', 'speaker', 'viewer', 'lowerHand'];
+const LR_WAIT_GONE = 30;   // a waiting person who stops asking for 30 s has left
+function lr_mods(): array { return array_values(array_filter((array)qa_read('live-mods'), 'is_array')); }
+function lr_mod_by_key(string $key): ?array {
+    if (!preg_match('/^[a-f0-9]{32}$/', $key)) return null;
+    foreach (lr_mods() as $m) if (hash_equals((string)($m['key'] ?? ''), $key)) return $m;
+    return null;
+}
+/** Waiting room on? (Admin → Live room → Waiting room). Guests then wait until the host, a moderator or the admin lets them in. */
+function lr_wait_on(): bool { return !empty(qa_settings()['liveWait']); }
+/** People waiting to be let in (oldest first): only for the host, moderators and the admin. */
+function lr_wait_list(array $room): array {
+    $out = [];
+    foreach ((array)($room['wait'] ?? []) as $w) if (($w['st'] ?? '') === '' && (int)$w['seen'] > time() - LR_WAIT_GONE) $out[] = ['id' => (string)$w['id'], 'name' => (string)$w['name'], 'at' => (int)$w['at']];
+    usort($out, fn($a, $b) => $a['at'] <=> $b['at']);
+    return $out;
+}
+
 function lr_public(array $p): array {
-    return ['id' => $p['id'], 'name' => $p['name'], 'host' => !empty($p['host']), 'speaker' => !empty($p['speaker']),
+    return ['id' => $p['id'], 'name' => $p['name'], 'host' => !empty($p['host']), 'mod' => !empty($p['mod']), 'speaker' => !empty($p['speaker']),
         'hand' => !empty($p['hand']), 'mic' => !empty($p['mic']), 'cam' => !empty($p['cam']), 'share' => !empty($p['share']), 'joined' => $p['joined'],
         // Cloudflare SFU: the session this person's media is published on, and the track names others can pull
         'sfu' => $p['sfu'] ?? null, 'pub' => $p['pub'] ?? null];
@@ -42,7 +64,7 @@ function lr_push(array &$room, string $from, string $to, string $type, $data, st
     if (count($room['msgs']) > LR_KEEP) $room['msgs'] = array_slice($room['msgs'], -LR_KEEP);
 }
 function lr_fresh(): array {
-    return ['peers' => [], 'msgs' => [], 'seq' => 0, 'locked' => false, 'ended' => false, 'hostIn' => false, 'started' => time(), 'session' => '', 'kicked' => []];
+    return ['peers' => [], 'msgs' => [], 'seq' => 0, 'locked' => false, 'ended' => false, 'hostIn' => false, 'started' => time(), 'session' => '', 'kicked' => [], 'wait' => []];
 }
 /** Remove people who stopped polling; ends the session in the history when the room becomes empty. */
 function lr_sweep(array &$room): bool {
@@ -56,6 +78,7 @@ function lr_sweep(array &$room): bool {
             $changed = true;
         }
     }
+    foreach ((array)($room['wait'] ?? []) as $id => $w) if ((int)($w['seen'] ?? 0) < time() - LR_WAIT_GONE) { unset($room['wait'][$id]); $changed = true; }
     $room['hostIn'] = (bool)array_filter((array)$room['peers'], fn($p) => !empty($p['host']));
     if ($changed && !$room['peers']) { lr_log($room, 'end', ['by' => 'empty']); lr_relay_clear(); }
     return $changed;
@@ -70,7 +93,9 @@ function lr_relay_clear(): void {
 /** Start a new session in an empty room. */
 function lr_start(array &$room): void {
     if (!empty($room['session'])) lr_log($room, 'end', ['by' => 'empty']);
+    $wait = (array)($room['wait'] ?? []);   // people already waiting for the host keep their place
     $room = lr_fresh();
+    $room['wait'] = $wait;
     $room['session'] = qa_id();
     lr_relay_clear();
     // Title: the scheduled session happening now (from 1 hour before to 3 hours after its start), else the default.
@@ -103,10 +128,13 @@ function lr_host_op(array &$room, string $from, string $op, string $target): ?st
                 if (!$room['peers']) lr_log($room, 'end', ['by' => 'empty']);
             }
             break;
+        case 'admit':     if (isset($room['wait'][$target]) && $room['wait'][$target]['st'] === '') { $room['wait'][$target]['st'] = 'ok'; lr_push($room, $from, 'hosts', 'state', null); } break;
+        case 'deny':      if (isset($room['wait'][$target])) { $room['wait'][$target]['st'] = 'no'; lr_push($room, $from, 'hosts', 'state', null); } break;
+        case 'admitAll':  foreach ((array)($room['wait'] ?? []) as $wid => $w) if ($w['st'] === '') $room['wait'][$wid]['st'] = 'ok'; lr_push($room, $from, 'hosts', 'state', null); break;
         case 'lock':      $room['locked'] = true; lr_push($room, $from, '*', 'state', null); break;
         case 'unlock':    $room['locked'] = false; lr_push($room, $from, '*', 'state', null); break;
         case 'end':
-            $room['ended'] = true; $room['peers'] = []; $room['hostIn'] = false; lr_relay_clear();
+            $room['ended'] = true; $room['peers'] = []; $room['wait'] = []; $room['hostIn'] = false; lr_relay_clear();
             lr_push($room, $from, '*', 'ended', null);
             lr_log($room, 'end', ['by' => $from === 'admin' ? 'admin' : 'host']);
             break;

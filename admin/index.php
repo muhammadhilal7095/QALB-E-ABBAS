@@ -725,6 +725,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'live_alert_now':
             lr_alert_later(true);
             flash('The “We\'re live now” email is being sent to everyone who is subscribed.'); go('tab=live#live-people');
+        case 'live_wait':
+            $on = ($_POST['on'] ?? '') === '1';
+            qa_update('settings', function (array $st) use ($on) { $st['liveWait'] = $on; return $st; });
+            if (!$on) qa_update(lr_store(), function (array $room) { foreach ((array)($room['wait'] ?? []) as $wid => $w) if (($w['st'] ?? '') === '') $room['wait'][$wid]['st'] = 'ok'; return $room; });   // nobody stays stuck waiting
+            flash($on ? 'Waiting room on: new viewers wait until you, a moderator or the admin lets them in.' : 'Waiting room off: viewers join straight away (anyone still waiting was let in).'); go('tab=live#live-mods');
+        case 'live_mod_add':
+            $mname = trim(preg_replace('/[<>]/', '', qa_text($_POST['name'] ?? '', 40)));
+            $memail = trim(qa_text($_POST['email'] ?? '', 120));
+            if (mb_strlen($mname) < 2) { flash('Please enter the moderator’s name.', 'err'); go('tab=live#live-mods'); }
+            if ($memail !== '' && !filter_var($memail, FILTER_VALIDATE_EMAIL)) { flash('That email address doesn’t look right. Leave it empty or fix it.', 'err'); go('tab=live#live-mods'); }
+            $tooMany = false;
+            qa_update('live-mods', function (array $list) use ($mname, $memail, &$tooMany) {
+                $list = array_values(array_filter($list, 'is_array'));
+                if (count($list) >= 30) { $tooMany = true; return $list; }
+                $list[] = ['id' => qa_id(), 'name' => $mname, 'email' => $memail, 'key' => bin2hex(random_bytes(16)), 'added' => time()];
+                return $list;
+            });
+            $tooMany ? flash('You can have up to 30 moderators. Remove one first.', 'err') : flash($mname . ' added as a moderator. Copy their link below and send it to them privately.');
+            go('tab=live#live-mods');
+        case 'live_mod_delete':
+        case 'live_mod_newkey':
+            $mid = (string)($_POST['mid'] ?? ''); $old = null;
+            qa_update('live-mods', function (array $list) use ($mid, $do, &$old) {
+                foreach ($list as $i => $m) if (is_array($m) && ($m['id'] ?? '') === $mid) {
+                    $old = $m;
+                    if ($do === 'live_mod_delete') unset($list[$i]); else $list[$i]['key'] = bin2hex(random_bytes(16));
+                }
+                return array_values($list);
+            });
+            if (!$old) go('tab=live#live-mods');
+            // Their old link stops working; if they are in the room now, they become an ordinary viewer straight away.
+            qa_update(lr_store(), function (array $room) {
+                $keys = array_column(lr_mods(), 'key');
+                foreach ((array)($room['peers'] ?? []) as $pid => $p) if (!empty($p['mod']) && !in_array($p['modKey'] ?? '', $keys, true)) {
+                    $room['peers'][$pid]['mod'] = false;
+                    $room['peers'][$pid]['name'] = preg_replace('/ \(Moderator\)$/', '', (string)$p['name']);
+                    lr_push($room, 'admin', '*', 'state', null);
+                }
+                return $room;
+            });
+            flash($do === 'live_mod_delete' ? $old['name'] . ' is no longer a moderator. Their link has stopped working.' : 'New link made for ' . $old['name'] . '. The old link has stopped working: send them the new one.');
+            go('tab=live#live-mods');
         case 'live_person_delete':
             $k = mb_strtolower(trim((string)($_POST['email'] ?? '')));
             qa_update('live-subs', function (array $d) use ($k) { unset($d['people'][$k]); return $d; }, ['people' => [], 'lastSent' => 0]);
@@ -732,7 +774,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'live_op':
             $op = (string)($_POST['op'] ?? '');
             $target = preg_replace('/[^a-f0-9]/', '', (string)($_POST['target'] ?? ''));
-            if (!in_array($op, ['mute', 'muteAll', 'camOff', 'lowerHand', 'lowerAll', 'speaker', 'viewer', 'kick', 'lock', 'unlock', 'end'], true)) go('tab=live');
+            if (!in_array($op, ['mute', 'muteAll', 'camOff', 'lowerHand', 'lowerAll', 'speaker', 'viewer', 'kick', 'lock', 'unlock', 'end', 'admit', 'deny', 'admitAll'], true)) go('tab=live');
             $err = null;
             qa_update(lr_store(), function (array $room) use (&$err, $op, $target) {
                 if (!isset($room['peers'])) { $err = 'Nobody is in the room.'; return $room; }
@@ -744,7 +786,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($op === 'end' && !$err) qa_update('settings', function (array $st) { $st['liveOn'] = false; return $st; });
             $done = ['mute' => 'Muted.', 'muteAll' => 'Everyone was muted.', 'camOff' => 'Their camera was turned off.', 'lowerHand' => 'Hand lowered.', 'lowerAll' => 'All hands lowered.',
                 'speaker' => 'Invited to speak: they can now turn on their camera and microphone.', 'viewer' => 'They are a viewer again.', 'kick' => 'Removed from the room.',
-                'lock' => 'Room locked: nobody new can join (the host link still works).', 'unlock' => 'Room unlocked.', 'end' => 'Session ended for everyone.'];
+                'lock' => 'Room locked: nobody new can join (the host link still works).', 'unlock' => 'Room unlocked.', 'end' => 'Session ended for everyone.',
+                'admit' => 'Let in: they join the room within a few seconds.', 'deny' => 'Turned away: they were told they can’t join this time.', 'admitAll' => 'Everyone waiting was let in.'];
             $err ? flash($err, 'err') : flash($done[$op]);
             go('tab=live');
         case 'live_schedule_add':
@@ -2555,6 +2598,12 @@ if ($tab === 'live') {
 
         // in the room now
         echo '<section class="card"><div class="card__head"><h2>In the room now (' . count($people) . ')</h2><a href="/admin/?tab=live">Refresh</a></div>';
+        $waiting = lr_wait_list($room);
+        if ($waiting) {
+            echo '<div class="notice" style="display:block;margin-bottom:12px"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><b>Waiting to join (' . count($waiting) . ')</b>' . $op('admitAll', 'Let everyone in', '', 'btn btn--primary btn--sm') . '</div><ul class="list">';
+            foreach ($waiting as $w) echo '<li><span class="grow"><b>' . h($w['name']) . '</b><small>waiting since ' . h($fmt($w['at'], 'H:i')) . ' · ' . $op('admit', 'Let in', $w['id']) . ' · ' . $op('deny', 'Turn away', $w['id'], 'linkbtn linkbtn--danger') . '</small></span></li>';
+            echo '</ul></div>';
+        }
         if (!$people) echo empty_state('Nobody is in the room right now.');
         else {
             echo '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">' . $op('muteAll', 'Mute everyone', '', 'btn btn--ghost btn--sm') . ($hands ? $op('lowerAll', 'Lower all hands', '', 'btn btn--ghost btn--sm') : '')
@@ -2562,7 +2611,7 @@ if ($tab === 'live') {
                . $op('end', 'End for everyone', '', 'btn btn--ghost btn--sm', 'End the session and close the room for everyone?') . '</div>';
             echo '<ul class="list">';
             foreach ($people as $p) {
-                $tags = (!empty($p['host']) ? '<span class="badge badge--blue">Host</span> ' : (!empty($p['speaker']) && $mode === 'show' ? '<span class="badge badge--teal">Speaker</span> ' : ''))
+                $tags = (!empty($p['host']) ? '<span class="badge badge--blue">Host</span> ' : '') . (!empty($p['mod']) ? '<span class="badge badge--green">Moderator</span> ' : '') . (!empty($p['host']) ? '' : (!empty($p['speaker']) && $mode === 'show' ? '<span class="badge badge--teal">Speaker</span> ' : ''))
                       . (!empty($p['hand']) ? '<span class="badge badge--amber">✋ Hand raised</span> ' : '')
                       . '<small>' . (!empty($p['mic']) ? 'Mic on' : 'Mic off') . ' · ' . (!empty($p['share']) ? 'Sharing screen' : (!empty($p['cam']) ? 'Camera on' : 'Camera off')) . ' · joined ' . h($fmt((int)$p['joined'], 'H:i')) . '</small>';
                 $acts = '';
@@ -2577,6 +2626,32 @@ if ($tab === 'live') {
             echo '</ul>';
         }
         echo '</section></div>';
+
+        // moderators + waiting room
+        $mods = lr_mods();
+        $waitOn = !empty($settings['liveWait']);
+        echo '<section class="card stack" id="live-mods" style="margin-bottom:20px"><div class="card__head"><h2>Moderators &amp; waiting room</h2>' . ($waitOn ? '<span class="badge badge--green">Waiting room on</span>' : '<span class="badge">Waiting room off</span>') . '</div>'
+           . '<p class="muted" style="margin:0">Add the people who help you run the room. With their own link a moderator can <b>only</b>: let waiting people in (or turn them away), <b>invite viewers to speak</b>, make speakers viewers again and lower hands. They can’t mute, remove people, lock, share the screen, record or end the session; only you (the host) can.</p>'
+           . '<form method="post" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' . csrf_field() . '<input type="hidden" name="do" value="live_wait"><input type="hidden" name="on" value="' . ($waitOn ? '0' : '1') . '">'
+           . '<span class="grow"><b>Waiting room</b><br><small class="muted">' . ($waitOn ? 'On: new viewers wait until you, a moderator or the admin (above, under “In the room now”) lets them in.' : 'Off: viewers join straight away. Turn it on so you and your moderators decide who comes in.') . '</small></span>'
+           . '<button class="btn ' . ($waitOn ? 'btn--ghost' : 'btn--primary') . '">' . ($waitOn ? 'Turn waiting room off' : 'Turn waiting room on') . '</button></form>';
+        if (!$mods) echo empty_state('No moderators yet. Add one below.');
+        else {
+            echo '<div class="table"><table><thead><tr><th>Moderator</th><th>Their link (keep it private)</th><th></th></tr></thead><tbody>';
+            foreach ($mods as $m) {
+                $url = QA_SITE . '/live?mod=' . $m['key'];
+                echo '<tr><td><b>' . h($m['name']) . '</b>' . ((string)($m['email'] ?? '') !== '' ? '<small class="muted" style="display:block">' . h($m['email']) . '</small>' : '') . '<small class="muted" style="display:block">added ' . h((new DateTimeImmutable('@' . (int)$m['added']))->setTimezone(lr_tz())->format('j M Y')) . '</small></td>'
+                   . '<td><button type="button" class="btn btn--ghost btn--sm" data-copy="' . h($url) . '" onclick="navigator.clipboard.writeText(this.dataset.copy).then(()=>{this.textContent=\'Link copied\'})">Copy link</button></td>'
+                   . '<td style="white-space:nowrap"><form method="post" style="display:inline" onsubmit="return confirm(\'Make a new link for ' . h(addslashes((string)$m['name'])) . '? The old link stops working.\')">' . csrf_field() . '<input type="hidden" name="do" value="live_mod_newkey"><input type="hidden" name="mid" value="' . h($m['id']) . '"><button class="linkbtn">New link</button></form> · '
+                   . '<form method="post" style="display:inline" onsubmit="return confirm(\'Remove ' . h(addslashes((string)$m['name'])) . ' as a moderator? Their link stops working at once.\')">' . csrf_field() . '<input type="hidden" name="do" value="live_mod_delete"><input type="hidden" name="mid" value="' . h($m['id']) . '"><button class="linkbtn linkbtn--danger">Remove</button></form></td></tr>';
+            }
+            echo '</tbody></table></div>';
+        }
+        echo '<form method="post" class="grid2" style="align-items:end">' . csrf_field() . '<input type="hidden" name="do" value="live_mod_add">'
+           . '<label>Moderator’s name<input name="name" maxlength="40" required placeholder="e.g. Ali Khan" autocomplete="off"></label>'
+           . '<label>Email (optional)<input type="email" name="email" maxlength="120" placeholder="name@example.com" autocomplete="off"></label>'
+           . '<div><button class="btn btn--primary">Add moderator</button></div></form>'
+           . '<p class="muted" style="margin:0"><small>Send each moderator their link privately (e.g. WhatsApp). Anyone with the link can moderate, so if a link gets out press <b>New link</b> or <b>Remove</b>.</small></p></section>';
 
         // people who joined /live (name + email) and the "we're live" email list
         $subs = qa_read('live-subs'); $people = array_values((array)($subs['people'] ?? []));

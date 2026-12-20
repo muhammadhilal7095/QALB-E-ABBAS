@@ -341,18 +341,22 @@
     // Every viewer gets their own copy from this computer, so the more people, the less each copy may use.
     var n = Object.keys(S.peers).length;
     var max = S.share ? (n > 10 ? 500000 : n > 4 ? 900000 : 2000000) : (n > 10 ? 350000 : n > 4 ? 600000 : 1200000);
-    // Weak internet on that person's side (or ours): the screen gets much less, so the voice keeps its room.
-    var fps = S.share ? 12 : 30;
-    if (peer.poor === 1) { max = Math.min(max, 300000); fps = Math.min(fps, 5); }
-    if (peer.poor === 2) { max = Math.min(max, 120000); fps = 2; }
+    // Slow or weak internet on that person's side (or ours): their copy of the screen is sent smaller (Full HD → 720p →
+    // 540p), with fewer pictures a second and fewer bits, so it keeps moving and the voice keeps its room. Text stays
+    // readable at 720p; at 540p it is still clear enough to follow a chart.
+    var fps = S.share ? 12 : 30, scale = 1, lvl = Math.max(peer.poor || 0, peer.vq || 0);
+    if (lvl === 1) { max = Math.min(max, 400000); fps = Math.min(fps, 6); scale = 1.5; }
+    if (lvl === 2) { max = Math.min(max, 160000); fps = Math.min(fps, 3); scale = 2; }
+    peer.vcap = max;
     var p = t.sender.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
     p.encodings[0].maxBitrate = max;
     p.encodings[0].maxFramerate = fps;
+    p.encodings[0].scaleResolutionDownBy = S.share ? scale : 1;
     // Screen: keep text and charts sharp and lower the frame rate instead; camera: keep it smooth.
     p.degradationPreference = S.share ? "maintain-resolution" : "balanced";
     t.sender.setParameters(p).catch(function () {   // older browsers: without the preference
       var q2 = t.sender.getParameters(); if (!q2.encodings || !q2.encodings.length) q2.encodings = [{}];
-      q2.encodings[0].maxBitrate = max; q2.encodings[0].maxFramerate = fps;
+      q2.encodings[0].maxBitrate = max; q2.encodings[0].maxFramerate = fps; q2.encodings[0].scaleResolutionDownBy = S.share ? scale : 1;
       t.sender.setParameters(q2).catch(function () {});
     });
   }
@@ -439,9 +443,11 @@
       if (!pc || pc.connectionState !== "connected" || !pc.getStats) return;
       pc.getStats().then(function (rep) {
         if (S.peers[id] !== peer) return;
-        var inA = null, worst = 0, rtt = 0;
+        var inA = null, worst = 0, rtt = 0, outV = null, inV = null;
         rep.forEach(function (r) {
           if (r.type === "inbound-rtp" && r.kind === "audio") inA = r;
+          if (r.type === "outbound-rtp" && r.kind === "video") outV = r;
+          if (r.type === "inbound-rtp" && r.kind === "video") inV = r;
           if (r.type === "remote-inbound-rtp") { worst = Math.max(worst, r.fractionLost || 0); rtt = Math.max(rtt, r.roundTripTime || 0); }
         });
         var now = Date.now();
@@ -457,9 +463,42 @@
           peer.poor = lvl > cur ? lvl : cur - 1; peer.poorAt = now;
           bitrate(peer); voiceFirst(peer);
         }
+        if (S.share && outV) screenFit(peer, outV, now);
+        if (!S.host) screenWatch(id, peer, inV, now);
         var el = tileEl(id); if (el) el.classList.toggle("is-weak", !!(peer.poor || (peer.nqBadAt && now - peer.nqBadAt < 8000)));
       }).catch(function () { /* closed meanwhile */ });
     });
+  }
+  // Host: the browser says when a viewer's copy of the screen is held back by their internet ("bandwidth") and how much
+  // actually gets through. Then that viewer's copy steps down one size; it tries one size up again after 30 s of a
+  // smooth line, and if that was too much the wait doubles (up to 4 minutes), so the picture doesn't keep jumping.
+  function screenFit(peer, o, now) {
+    var pv = peer.vqLast; peer.vqLast = { b: o.bytesSent || 0, t: now };
+    if (!pv || now - pv.t < 1000) return;
+    var kbps = ((o.bytesSent || 0) - pv.b) * 8 / (now - pv.t);   // bits per ms = kb/s
+    var held = o.qualityLimitationReason === "bandwidth", cur = peer.vq || 0, cap = (peer.vcap || 2000000) / 1000;
+    peer.vqHold = peer.vqHold || 30000;
+    // Not in the first 8 s of a share (the browser is still finding out how fast the line is) or 6 s after a change.
+    if (now - (S.shareAt || 0) < 8000 || now - (peer.vqAt || 0) < 6000) { peer.vqBad = 0; return; }
+    peer.vqBad = held && kbps < cap * 0.6 ? (peer.vqBad || 0) + 1 : 0;
+    if (peer.vqBad >= 2 && cur < 2) {
+      peer.vqBad = 0;
+      if (peer.vqUpAt && now - peer.vqUpAt < 15000) peer.vqHold = Math.min(peer.vqHold * 2, 240000);   // went up too soon
+      peer.vq = cur + 1; peer.vqAt = now; bitrate(peer);
+    } else if (!held && cur > 0 && !(peer.poor >= cur) && now - (peer.vqAt || 0) > peer.vqHold) {
+      peer.vq = cur - 1; peer.vqAt = now; peer.vqUpAt = now; bitrate(peer);
+    }
+  }
+  // Viewer: while the host shares, say what is going on instead of showing a black box: "Loading the screen…" until the
+  // first picture arrives, "Slow connection: the screen is catching up…" when no new picture came for 6 s.
+  function screenWatch(id, peer, v, now) {
+    var info = S.info[id], el = tileEl(id); if (!el) return;
+    if (!info || !info.share) { el.classList.remove("is-loadscreen", "is-stall"); peer.vf = null; return; }
+    var vid = el.querySelector("video"), got = vid && vid.videoWidth > 0, fd = v ? v.framesDecoded || 0 : 0;
+    if (!peer.vf || fd !== peer.vf.n) peer.vf = { n: fd, t: now };
+    el.classList.toggle("is-loadscreen", !got);
+    el.classList.toggle("is-stall", !!got && now - peer.vf.t > 6000);
+    if (got && vid.paused) vid.play().catch(function () {});
   }
   setInterval(netCheck, 3000);
   // Back online or switched network (Wi-Fi ↔ mobile data): reconnect anyone who isn't connected right away.
@@ -1055,7 +1094,7 @@
     navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 12, max: 15 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false }).then(function (st) {
       var vt = st.getVideoTracks()[0];
       if (vt && "contentHint" in vt) vt.contentHint = "detail";   // tell the encoder it's text / charts, not a film
-      S.screen = st; S.share = true;
+      S.screen = st; S.share = true; S.shareAt = Date.now();
       st.getVideoTracks()[0].onended = stopShare;
       applyAll(); renderTools(); renderLocal(); pushState();
       for (var id in S.peers) bitrate(S.peers[id]);

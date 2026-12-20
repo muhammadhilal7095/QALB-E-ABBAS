@@ -7244,6 +7244,8 @@ body.lv-incall { overflow: hidden; }
 .lv-tile.is-connecting::after { content: "Connecting…"; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: rgba(0, 0, 0, .55); color: #CBD5E1; font-size: .75rem; }
 .lv-tile.is-me.is-connecting::after { display: none; }
 .lv-tile.is-weak:not(.is-connecting)::after { content: "Weak connection"; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: rgba(180, 83, 9, .85); color: #fff; font-size: .75rem; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.lv-tile.is-loadscreen:not(.is-connecting)::after { content: "Loading the screen…"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 10px; background: rgba(15, 23, 42, .8); color: #fff; font-size: .85rem; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.lv-tile.is-stall:not(.is-connecting)::after { content: "Slow connection: the screen is catching up…"; position: absolute; top: 10px; left: 50%; transform: translateX(-50%); max-width: 92%; padding: 4px 10px; border-radius: 8px; background: rgba(180, 83, 9, .88); color: #fff; font-size: .75rem; font-weight: 600; text-align: center; white-space: normal; pointer-events: none; }
 .lv-tile.is-connecting.is-blocked::after { content: "Can’t connect: the internet is blocking video. Try Wi-Fi or another network."; max-width: 90%; text-align: center; white-space: normal; background: rgba(185, 28, 28, .85); color: #fff; }
 /* backup mode: sound only through the website (api/relay.php), so show the name circle */
 .lv-tile.is-relay video { opacity: 0; }

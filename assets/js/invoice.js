@@ -25,7 +25,7 @@
   function save() {
     clearTimeout(tSave);
     tSave = setTimeout(function () {
-      try { localStorage.setItem(KEY, JSON.stringify(state)); saved.textContent = "Saved in this browser only."; }
+      try { localStorage.setItem(KEY, JSON.stringify(state)); saved.textContent = "Saved in this browser only. Nothing is sent to us."; }
       catch (e) { saved.textContent = "Couldn't save in this browser (the logo may be too big)."; }
     }, 300);
   }
@@ -55,17 +55,19 @@
     var row = document.createElement("div"); row.className = "inv-item"; row.setAttribute("data-i", i);
     row.innerHTML =
       '<label class="inv-item__d"><span>Description</span><input data-k="d" placeholder="Service or product"></label>' +
-      '<label><span>Qty</span><input data-k="q" type="number" min="0" step="any" inputmode="decimal"></label>' +
-      '<label><span>Unit price</span><input data-k="p" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>' +
-      '<label><span>Tax %</span><input data-k="t" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="0"></label>' +
-      '<p class="inv-item__amt" data-amt></p>' +
-      '<button type="button" class="inv-item__del" data-del aria-label="Remove this item">×</button>';
+      '<label class="inv-item__q"><span>Qty</span><input data-k="q" type="number" min="0" step="any" inputmode="decimal"></label>' +
+      '<label class="inv-item__p"><span>Unit price</span><input data-k="p" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>' +
+      '<label class="inv-item__t"><span>Tax %</span><input data-k="t" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="0"></label>' +
+      '<p class="inv-item__amt"><span>Amount</span><b data-amt></b></p>' +
+      '<button type="button" class="inv-item__del" data-del aria-label="Remove this item" title="Remove item">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>';
     ["d", "q", "p", "t"].forEach(function (k) { row.querySelector('[data-k="' + k + '"]').value = it[k] == null ? "" : it[k]; });
     return row;
   }
   function drawItems() {
     itemsBox.textContent = "";
     state.items.forEach(function (it, i) { itemsBox.appendChild(itemRow(it, i)); });
+    itemsBox.classList.toggle("is-single", state.items.length < 2);
   }
   itemsBox.addEventListener("input", function (e) {
     var inp = e.target.closest("[data-k]"); if (!inp) return;
@@ -114,7 +116,7 @@
       var i = document.createElement("img"); i.src = state.logo; i.alt = ""; logoBox.appendChild(i);
       img.src = state.logo; img.hidden = false; logoDel.hidden = false;
     } else {
-      var s = document.createElement("span"); s.textContent = "Logo"; logoBox.appendChild(s);
+      var s = document.createElement("span"); s.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'; s.appendChild(document.createTextNode("Logo")); logoBox.appendChild(s);
       img.removeAttribute("src"); img.hidden = true; logoDel.hidden = true;
     }
   }
@@ -127,6 +129,7 @@
     r.onload = function () { if (/^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(r.result)) { state.logo = r.result; drawLogo(); save(); } };
     r.readAsDataURL(f);
   });
+  app.querySelector("[data-inv-logo-pick]").addEventListener("click", function () { logoIn.click(); });
   logoDel.addEventListener("click", function () { state.logo = ""; drawLogo(); save(); });
 
   // ---------- preview ----------
@@ -162,16 +165,48 @@
     put("balance", money(t.balance)); put("balance2", money(t.balance));
     put("payment", state.payment); wrap("payment", !!(state.payment || "").trim());
     put("notes", state.notes); wrap("notes", !!(state.notes || "").trim());
+    // summary in the form and in the action bar
+    sput("sub", money(t.sub)); sput("disc", "−" + money(t.disc)); swrap("disc", t.disc > 0);
+    sput("tax", money(t.tax)); swrap("tax", t.tax > 0); sput("ship", money(t.ship)); swrap("ship", t.ship > 0);
+    sput("total", money(t.total)); sput("paid", "−" + money(t.paid)); swrap("paid", t.paid > 0); sput("bal", money(t.balance));
+    sumNo.textContent = state.number || "Invoice"; sumBal.textContent = money(t.balance);
+    fit();
   }
+  var sumNo = app.querySelector("[data-inv-sum-no]"), sumBal = app.querySelector("[data-inv-sum-bal]");
+  function sput(k, text) { var el = app.querySelector('[data-s="' + k + '"]'); if (el) el.textContent = text; }
+  function swrap(k, on) { var el = app.querySelector('[data-s-wrap="' + k + '"]'); if (el) el.hidden = !on; }
+
+  // ---------- A4 preview: the paper is laid out at true A4 size (794 px) and scaled to fit ----------
+  var stage = app.querySelector("[data-inv-stage]"), A4 = 794;
+  function fit() {
+    if (!stage.clientWidth) return;
+    var k = Math.min(1, stage.clientWidth / A4);
+    paper.style.transform = "scale(" + k + ")";
+    stage.style.height = Math.ceil(paper.offsetHeight * k) + "px";
+  }
+  if (window.ResizeObserver) { var ro = new ResizeObserver(fit); ro.observe(stage); ro.observe(paper); }
+  window.addEventListener("resize", fit);
+
+  // ---------- Edit / Preview tabs (phones and tablets) ----------
+  Array.prototype.forEach.call(app.querySelectorAll("[data-inv-view]"), function (b) {
+    b.addEventListener("click", function () {
+      var v = b.getAttribute("data-inv-view");
+      app.setAttribute("data-view", v);
+      Array.prototype.forEach.call(app.querySelectorAll("[data-inv-view]"), function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
+      fit();
+      var top = app.getBoundingClientRect().top;
+      if (top < 0) window.scrollBy({ top: top - 90, behavior: "smooth" });
+    });
+  });
 
   // ---------- actions ----------
   function pdf() {
     // The browser's print window: choose "Save as PDF". The file name comes from the page title.
     var old = document.title;
     document.title = (state.number || "Invoice") + (state.toName ? " - " + state.toName : "");
-    document.body.classList.add("inv-printing");
+    document.body.classList.add("inv-printing"); paper.style.transform = "";
     window.print();
-    setTimeout(function () { document.title = old; document.body.classList.remove("inv-printing"); }, 1000);
+    setTimeout(function () { document.title = old; document.body.classList.remove("inv-printing"); fit(); }, 1000);
   }
   app.querySelector("[data-inv-pdf]").addEventListener("click", pdf);
   app.querySelector("[data-inv-print]").addEventListener("click", pdf);
@@ -186,8 +221,8 @@
   });
 
   // Ctrl/Cmd+P from the browser menu prints only the invoice too
-  window.addEventListener("beforeprint", function () { document.body.classList.add("inv-printing"); });
-  window.addEventListener("afterprint", function () { document.body.classList.remove("inv-printing"); });
+  window.addEventListener("beforeprint", function () { document.body.classList.add("inv-printing"); paper.style.transform = ""; });
+  window.addEventListener("afterprint", function () { document.body.classList.remove("inv-printing"); fit(); });
 
   state = load();
   fill(); render();

@@ -86,6 +86,8 @@ function ft_prompt_card(array $x): string {
 const FT_BUILTIN = [
     ['title' => 'Invoice Generator', 'url' => '/invoice-generator', 'icon' => 'receipt', 'category' => 'Business',
      'text' => 'Make a professional invoice with your logo, items, tax and discounts in any currency, then download it as a PDF. Free, no sign-up, nothing leaves your browser.'],
+    ['title' => 'Quotation Generator', 'url' => '/quotation-generator', 'icon' => 'file-check', 'category' => 'Business',
+     'text' => 'Send a clear price quote with your logo, items, tax and discounts, download it as a PDF, and turn it into an invoice in one click once it is accepted. Free, no sign-up.'],
 ];
 
 /** The page body: the two valleys (chooser, Prompts Valley, Tools Valley). */
@@ -171,7 +173,7 @@ function ft_render(): string {
         . '<div class="ft-toolbar ft-toolbar--tools"><label class="ft-search">' . ft_icon('search') . '<span class="sr-only">Search tools</span><input type="search" placeholder="Search tools…" data-ft-search="tools" autocomplete="off"></label></div>';
     $o .= '<div class="ft-grid">';
     foreach (FT_BUILTIN as $x) {
-        $o .= '<article class="ft-card ft-card--tool ft-card--own" data-kind="tool" data-q="' . ft_e(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['text'] . ' pdf bill receipt')) . '">'
+        $o .= '<article class="ft-card ft-card--tool ft-card--own" data-kind="tool" data-q="' . ft_e(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['text'] . ' pdf bill receipt quote estimate')) . '">'
             . '<div class="ft-tool__head"><span class="ft-tool__mono" aria-hidden="true">' . ft_icon($x['icon']) . '</span><div><h3 class="ft-card__title">' . ft_e($x['title']) . '</h3>'
             . '<span class="ft-tag ft-tag--own">Free · On this site</span></div></div>'
             . '<p class="ft-card__text">' . ft_e($x['text']) . '</p>'

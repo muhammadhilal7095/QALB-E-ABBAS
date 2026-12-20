@@ -268,7 +268,11 @@
   "date": "2026-12-19"
  },
  "invoice-generator": {
-  "hash": "v2:ae7a1b9c029f",
+  "hash": "v2:f0c472ee7e0d",
+  "date": "2026-12-20"
+ },
+ "quotation-generator": {
+  "hash": "v2:4869a7f4179f",
   "date": "2026-12-20"
  }
 }

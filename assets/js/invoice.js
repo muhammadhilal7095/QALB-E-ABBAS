@@ -1,4 +1,5 @@
-/* Invoice generator (/invoice-generator): live preview, totals, logo, PDF (the browser's "Save as PDF").
+/* Invoice and quotation generators (/invoice-generator, /quotation-generator): live preview, totals, logo,
+   PDF (the browser's "Save as PDF"). The quotation page sets data-inv-kind="quote" on the app.
    Everything stays in this browser (localStorage); nothing is sent to the server.
    Text from the form is only ever placed with textContent, never as HTML. */
 (function () {
@@ -6,15 +7,17 @@
   if (!app) return;
   var form = app.querySelector("[data-inv-form]"), paper = app.querySelector("[data-inv-paper]");
   var itemsBox = app.querySelector("[data-inv-items]"), saved = app.querySelector("[data-inv-saved]");
-  var KEY = "qa-invoice", NEXT = "qa-invoice-next";
+  var QUOTE = app.getAttribute("data-inv-kind") === "quote";
+  var KEY = QUOTE ? "qa-quote" : "qa-invoice", NEXT = QUOTE ? "qa-quote-next" : "qa-invoice-next";
+  var PREFIX = QUOTE ? "QUO-" : "INV-", DAYS = QUOTE ? 30 : 14;
   var FIELDS = ["fromName", "fromEmail", "fromPhone", "fromTax", "fromAddr", "toName", "toCompany", "toEmail", "toPhone", "toAddr",
     "number", "issued", "due", "currency", "ref", "discount", "discountType", "shipping", "paid", "payment", "notes"];
   var state = null;
 
   function today(add) { var d = new Date(); d.setDate(d.getDate() + (add || 0)); return d.toISOString().slice(0, 10); }
-  function nextNumber() { var n = 1; try { n = parseInt(localStorage.getItem(NEXT), 10) || 1; } catch (e) { /* private mode */ } return "INV-" + String(n).padStart(4, "0"); }
+  function nextNumber(key, prefix) { var n = 1; try { n = parseInt(localStorage.getItem(key || NEXT), 10) || 1; } catch (e) { /* private mode */ } return (prefix || PREFIX) + String(n).padStart(4, "0"); }
   function blank() {
-    return { number: nextNumber(), issued: today(0), due: today(14), currency: "GBP", discountType: "pct", colour: "#1F55E0", logo: "",
+    return { number: nextNumber(), issued: today(0), due: today(DAYS), currency: "GBP", discountType: "pct", colour: "#1F55E0", logo: "",
       items: [{ d: "", q: 1, p: "", t: "" }] };
   }
   function load() {
@@ -169,7 +172,7 @@
     sput("sub", money(t.sub)); sput("disc", "−" + money(t.disc)); swrap("disc", t.disc > 0);
     sput("tax", money(t.tax)); swrap("tax", t.tax > 0); sput("ship", money(t.ship)); swrap("ship", t.ship > 0);
     sput("total", money(t.total)); sput("paid", "−" + money(t.paid)); swrap("paid", t.paid > 0); sput("bal", money(t.balance));
-    sumNo.textContent = state.number || "Invoice"; sumBal.textContent = money(t.balance);
+    sumNo.textContent = state.number || (QUOTE ? "Quotation" : "Invoice"); sumBal.textContent = money(t.balance);
     fit();
   }
   var sumNo = app.querySelector("[data-inv-sum-no]"), sumBal = app.querySelector("[data-inv-sum-bal]");
@@ -203,7 +206,7 @@
   function pdf() {
     // The browser's print window: choose "Save as PDF". The file name comes from the page title.
     var old = document.title;
-    document.title = (state.number || "Invoice") + (state.toName ? " - " + state.toName : "");
+    document.title = (state.number || (QUOTE ? "Quotation" : "Invoice")) + (state.toName ? " - " + state.toName : "");
     document.body.classList.add("inv-printing"); paper.style.transform = "";
     window.print();
     setTimeout(function () { document.title = old; document.body.classList.remove("inv-printing"); fit(); }, 1000);
@@ -211,13 +214,26 @@
   app.querySelector("[data-inv-pdf]").addEventListener("click", pdf);
   app.querySelector("[data-inv-print]").addEventListener("click", pdf);
   app.querySelector("[data-inv-new]").addEventListener("click", function () {
-    if (!window.confirm("Start a new invoice? Your business details, logo, colour and currency are kept; the client, items and notes are cleared.")) return;
+    if (!window.confirm("Start a new " + (QUOTE ? "quotation" : "invoice") + "? Your business details, logo, colour and currency are kept; the client, items and notes are cleared.")) return;
     var m = /(\d+)\s*$/.exec(state.number || ""), n = m ? parseInt(m[1], 10) + 1 : 2;
     try { localStorage.setItem(NEXT, String(n)); } catch (e) { /* private mode */ }
     var keep = { fromName: state.fromName, fromEmail: state.fromEmail, fromPhone: state.fromPhone, fromTax: state.fromTax, fromAddr: state.fromAddr,
       currency: state.currency, colour: state.colour, logo: state.logo, payment: state.payment };
     state = blank(); for (var k in keep) state[k] = keep[k];
     fill(); render(); save();
+  });
+
+  // Quotation → invoice: copies this quotation into the invoice generator (as a new invoice) and opens it.
+  var conv = app.querySelector("[data-inv-convert]");
+  if (conv) conv.addEventListener("click", function () {
+    if (!window.confirm("Turn this quotation into an invoice? It opens in the Invoice Generator and replaces the invoice you were working on there.")) return;
+    var inv = JSON.parse(JSON.stringify(state));
+    inv.number = nextNumber("qa-invoice-next", "INV-"); inv.issued = today(0); inv.due = today(14); inv.paid = "";
+    inv.ref = (state.ref || "").trim() ? state.ref : "Quotation " + (state.number || "");
+    inv.notes = "";
+    try { localStorage.setItem("qa-invoice", JSON.stringify(inv)); }
+    catch (e) { saved.textContent = "Couldn't copy it (the browser storage is full)."; return; }
+    window.location.href = "/invoice-generator";
   });
 
   // Ctrl/Cmd+P from the browser menu prints only the invoice too

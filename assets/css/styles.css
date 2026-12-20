@@ -8405,7 +8405,8 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 }
 @media (max-width: 760px) {
   .inv-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 10px; gap: 10px; }
-  .inv-bar__btns { grid-column: 1 / -1; display: grid; grid-template-columns: auto auto 1fr; }
+  .inv-bar__btns { grid-column: 1 / -1; display: flex; }
+  .inv-bar__btns .inv-btn--primary { flex: 1 1 auto; }
   .inv-tabs { justify-self: end; }
   .inv-tabs button { padding: 0 10px; }
   .inv-btn--ghost span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

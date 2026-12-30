@@ -7303,6 +7303,9 @@ body.lv-incall { overflow: hidden; }
 .lv-people__list li.lv-wait__p + li:not(.lv-wait__p) { margin-top: 6px; }
 .lv-people__acts .is-ok { background: #16A34A; border-color: #16A34A; color: #fff; }
 .lv-people__acts .is-ok:hover { background: #15803D; }
+.lv-pre__code[hidden] { display: none; }
+.lv-pre__code .lv-pre__in { letter-spacing: .3em; font-weight: 700; max-width: 220px; }
+.lv-pre__guest { display: block; margin: 8px 0 4px; padding: 0; border: 0; background: none; color: #93C5FD; font: inherit; font-size: .88rem; text-decoration: underline; cursor: pointer; }
 .lv-pre__wait { display: flex; gap: 14px; align-items: flex-start; margin-top: 16px; padding: 16px; border-radius: 14px; background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .3); color: #FDE68A; }
 .lv-pre__wait[hidden] { display: none; }
 .lv-pre__wait b { display: block; color: #FCD34D; }
@@ -8175,7 +8178,7 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 .pv-nav { gap: 2px; padding: 14px 10px; border-radius: 16px; }
 .pv-all { margin-bottom: 4px; }
 .pv-group { padding: 12px 0 4px; }
-.pv-group__title { font-size: .72rem; color: #475569; }
+.pv-group__title { font-size: .8rem; font-weight: 800; color: var(--brand); }   /* category headings: bold and blue */
 .pv-topic { padding: 7px 10px 7px 32px; font-size: .875rem; border-radius: 9px; }
 .pv-topic em, .pv-all em { min-width: 0; padding: 1px 7px; font-size: .72rem; }
 .pv-topic em.is-soon { font-size: 0; padding: 0; }
@@ -8247,6 +8250,19 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 .pv-ai__tick { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 3px; border-radius: 50%; background: var(--ai); color: #fff; box-shadow: 0 0 0 2px #fff; }
 .pv-ai__mono.has-logo svg { width: 14px; height: 14px; display: block; }
 .pv-ai[data-ft-ai="Zapier"] .pv-ai__mono svg { width: 21px; height: 21px; }   /* the Zapier mark is a wordmark */
+/* AI tool filter as a row above the topics and prompts */
+.pv-ais--top { margin: 0 0 18px; padding: 14px 16px 16px; border: 1px solid #E6ECF5; border-radius: 16px; background: #fff; box-shadow: 0 10px 30px -24px rgba(11, 27, 54, .35); }
+.pv-ais--top .pv-label { margin: 0 0 10px; padding: 0; }
+.pv-ais--top .pv-ais__list { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; padding: 6px 6px 0 0; }
+.pv-ais--top .pv-ai--all { grid-column: auto; }
+.pv-ais--top .pv-ais__list .pv-ai { padding: 8px 10px; font-size: .84rem; }
+@media (min-width: 1200px) { .pv-ais--top .pv-ais__list { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (max-width: 759px) {   /* phones: the chips wrap, so every AI tool shows at once */
+  .pv-ais--top { padding: 12px; }
+  .pv-ais--top .pv-ais__list { display: flex; flex-wrap: wrap; padding: 6px 4px 0 0; }
+  .pv-ais--top .pv-ais__list .pv-ai { flex: 0 0 auto; }
+  .pv-ais--top .pv-ai__name { overflow: visible; }
+}
 
 /* ===== Invoice generator (/invoice-generator) ===== */
 .inv { background: #F4F7FB; }

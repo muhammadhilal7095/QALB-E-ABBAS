@@ -722,6 +722,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qa_update('settings', function (array $st) use ($on) { $st['liveOn'] = $on; return $st; });
             if ($on) lr_alert_later();   // email the people who asked (at most once per 12 hours)
             flash($on ? 'The website now shows “We\'re live now”. Open the room as host to start.' : 'The “We\'re live now” badge is off.'); go('tab=live');
+        case 'live_joinmail':
+            $on = ($_POST['on'] ?? '') === '1';
+            qa_update('settings', function (array $st) use ($on) { $st['liveJoinMail'] = $on; return $st; });
+            flash($on ? 'You get an email when someone joins the live room (or waits to be let in).' : 'Join emails are off.'); go('tab=live');
         case 'live_alert_now':
             lr_alert_later(true);
             flash('The “We\'re live now” email is being sent to everyone who is subscribed.'); go('tab=live#live-people');
@@ -735,6 +739,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $memail = trim(qa_text($_POST['email'] ?? '', 120));
             if (mb_strlen($mname) < 2) { flash('Please enter the moderator’s name.', 'err'); go('tab=live#live-mods'); }
             if ($memail !== '' && !filter_var($memail, FILTER_VALIDATE_EMAIL)) { flash('That email address doesn’t look right. Leave it empty or fix it.', 'err'); go('tab=live#live-mods'); }
+            if ($memail !== '' && lr_mod_by_email($memail)) { flash('A moderator with this email is already in the list.', 'err'); go('tab=live#live-mods'); }
             $tooMany = false;
             qa_update('live-mods', function (array $list) use ($mname, $memail, &$tooMany) {
                 $list = array_values(array_filter($list, 'is_array'));
@@ -742,7 +747,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $list[] = ['id' => qa_id(), 'name' => $mname, 'email' => $memail, 'key' => bin2hex(random_bytes(16)), 'added' => time()];
                 return $list;
             });
-            $tooMany ? flash('You can have up to 30 moderators. Remove one first.', 'err') : flash($mname . ' added as a moderator. Copy their link below and send it to them privately.');
+            $tooMany ? flash('You can have up to 30 moderators. Remove one first.', 'err') : flash($mname . ' added as a moderator. ' . ($memail !== '' ? 'They can join at /live with ' . $memail . ' (a code is emailed to them the first time on each device), or with their link below.' : 'Copy their link below and send it to them privately.'));
             go('tab=live#live-mods');
         case 'live_mod_delete':
         case 'live_mod_newkey':
@@ -750,7 +755,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             qa_update('live-mods', function (array $list) use ($mid, $do, &$old) {
                 foreach ($list as $i => $m) if (is_array($m) && ($m['id'] ?? '') === $mid) {
                     $old = $m;
-                    if ($do === 'live_mod_delete') unset($list[$i]); else $list[$i]['key'] = bin2hex(random_bytes(16));
+                    if ($do === 'live_mod_delete') unset($list[$i]); else { $list[$i]['key'] = bin2hex(random_bytes(16)); unset($list[$i]['code'], $list[$i]['codeExp'], $list[$i]['codeTries'], $list[$i]['codeSent']); }   // old link, codes and remembered devices stop working
                 }
                 return array_values($list);
             });
@@ -2594,7 +2599,10 @@ if ($tab === 'live') {
            . '<ol class="muted" style="margin:0;padding-left:18px;line-height:1.7"><li>Press <b>Open the room as host</b> (Chrome or Edge on a computer works best).</li><li>Allow your camera and microphone, then <b>Join now</b>.</li><li>Share your screen to show the charts. Viewers join from <b>/live</b> or the trading page.</li><li>When you finish, press <b>Leave → End for everyone</b>.</li></ol>'
            . '<form method="post" style="display:flex;gap:8px;flex-wrap:wrap">' . csrf_field() . '<input type="hidden" name="do" value="live_status">'
            . ($settings['liveOn'] ? '<input type="hidden" name="on" value="0"><button class="btn btn--ghost">Turn off “We\'re live now”</button>' : '<input type="hidden" name="on" value="1"><button class="btn btn--primary">Show “We\'re live now” on the website</button>')
-           . '</form><p class="muted" style="margin:0"><small>The badge also comes on by itself while you\'re in the room as host, and goes off when you end the session.</small></p></section>';
+           . '</form><p class="muted" style="margin:0"><small>The badge also comes on by itself while you\'re in the room as host, and goes off when you end the session.</small></p>'
+           . '<form method="post" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line, rgba(255,255,255,.08));padding-top:12px">' . csrf_field() . '<input type="hidden" name="do" value="live_joinmail"><input type="hidden" name="on" value="' . (!empty($settings['liveJoinMail']) ? '0' : '1') . '">'
+           . '<span class="grow"><b>Email me when someone joins</b> ' . (!empty($settings['liveJoinMail']) ? '<span class="badge badge--green">On</span>' : '<span class="badge">Off</span>') . '<br><small class="muted">To <b>' . h((string)($settings['notifyEmail'] ?: QA_ADMIN_EMAIL)) . '</b> (Settings → notification email): name, email and time of each guest or moderator who joins or waits to be let in. Each person once per 30 minutes.</small></span>'
+           . '<button class="btn btn--ghost btn--sm">' . (!empty($settings['liveJoinMail']) ? 'Turn off' : 'Turn on') . '</button></form></section>';
 
         // in the room now
         echo '<section class="card"><div class="card__head"><h2>In the room now (' . count($people) . ')</h2><a href="/admin/?tab=live">Refresh</a></div>';
@@ -2631,7 +2639,7 @@ if ($tab === 'live') {
         $mods = lr_mods();
         $waitOn = !empty($settings['liveWait']);
         echo '<section class="card stack" id="live-mods" style="margin-bottom:20px"><div class="card__head"><h2>Moderators &amp; waiting room</h2>' . ($waitOn ? '<span class="badge badge--green">Waiting room on</span>' : '<span class="badge">Waiting room off</span>') . '</div>'
-           . '<p class="muted" style="margin:0">Add the people who help you run the room. With their own link a moderator can <b>only</b>: let waiting people in (or turn them away), <b>invite viewers to speak</b>, make speakers viewers again and lower hands. They can’t mute, remove people, lock, share the screen, record or end the session; only you (the host) can.</p>'
+           . '<p class="muted" style="margin:0">Add the people who help you run the room. A moderator is your <b>sub admin</b> in the room. With their own link they can <b>only</b>: <b>read the guests&#8217; chat messages</b>, <b>invite viewers to speak</b> (allow their voice), make speakers viewers again, lower hands, and let waiting people in (or turn them away). They can’t mute, remove people, lock, share the screen, record or end the session; only you (the host) can.</p>'
            . '<form method="post" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' . csrf_field() . '<input type="hidden" name="do" value="live_wait"><input type="hidden" name="on" value="' . ($waitOn ? '0' : '1') . '">'
            . '<span class="grow"><b>Waiting room</b><br><small class="muted">' . ($waitOn ? 'On: new viewers wait until you, a moderator or the admin (above, under “In the room now”) lets them in.' : 'Off: viewers join straight away. Turn it on so you and your moderators decide who comes in.') . '</small></span>'
            . '<button class="btn ' . ($waitOn ? 'btn--ghost' : 'btn--primary') . '">' . ($waitOn ? 'Turn waiting room off' : 'Turn waiting room on') . '</button></form>';
@@ -2649,9 +2657,9 @@ if ($tab === 'live') {
         }
         echo '<form method="post" class="grid2" style="align-items:end">' . csrf_field() . '<input type="hidden" name="do" value="live_mod_add">'
            . '<label>Moderator’s name<input name="name" maxlength="40" required placeholder="e.g. Ali Khan" autocomplete="off"></label>'
-           . '<label>Email (optional)<input type="email" name="email" maxlength="120" placeholder="name@example.com" autocomplete="off"></label>'
+           . '<label>Their email (Gmail or any)<input type="email" name="email" maxlength="120" placeholder="name@gmail.com" autocomplete="off"></label>'
            . '<div><button class="btn btn--primary">Add moderator</button></div></form>'
-           . '<p class="muted" style="margin:0"><small>Send each moderator their link privately (e.g. WhatsApp). Anyone with the link can moderate, so if a link gets out press <b>New link</b> or <b>Remove</b>.</small></p></section>';
+           . '<p class="muted" style="margin:0"><small><b>Two ways to join as moderator:</b> (1) they open <a href="/live" target="_blank" rel="noopener">/live</a> and join with the email you add here: the first time on each phone or computer a 6-digit code is emailed to them, after that they join as moderator straight away; or (2) they open their own link (Copy link), sent privately e.g. on WhatsApp. If a link or device should stop working, press <b>New link</b> (or <b>Remove</b>).</small></p></section>';
 
         // people who joined /live (name + email) and the "we're live" email list
         $subs = qa_read('live-subs'); $people = array_values((array)($subs['people'] ?? []));
@@ -2703,7 +2711,7 @@ if ($tab === 'live') {
            . '<button class="btn btn--primary">' . ((string)$settings['tvChartUrl'] !== '' ? 'Save link' : 'Add link') . '</button>'
            . ((string)$settings['tvChartUrl'] !== '' ? ' <a href="' . h((string)$settings['tvChartUrl']) . '" target="_blank" rel="noopener">Test the link</a>' : '') . '</form>';
     echo '<form method="post" class="card stack">' . csrf_field() . '<input type="hidden" name="do" value="live_settings"><h2>Room settings</h2>'
-       . '<p class="muted" style="margin:0"><b>Room type:</b> Live show. You (and only the people you allow with “Invite to speak”) can use camera and microphone. Guests&#8217; chat messages are seen by you only.</p><input type="hidden" name="liveMode" value="show">'
+       . '<p class="muted" style="margin:0"><b>Room type:</b> Live show. You (and only the people you allow with “Invite to speak”) can use camera and microphone. Guests&#8217; chat messages are seen by you and your moderators only.</p><input type="hidden" name="liveMode" value="show">'
        . '<label>Most people allowed in the room<input type="number" name="liveCap" min="2" max="300" value="' . (int)$settings['liveCap'] . '"><small class="muted">More than about 10 people: switch on the Cloudflare SFU below.</small></label>'
        . '<label>Room name<input name="liveRoom" value="' . h($settings['liveRoom']) . '" maxlength="60"></label>'
        . '<label>Default session title<input name="liveTitle" value="' . h($settings['liveTitle']) . '" maxlength="120"></label>'

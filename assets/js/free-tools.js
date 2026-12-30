@@ -46,7 +46,8 @@
 
     function match(c) {
       var a = c.getAttribute("data-ai") || "";
-      return (!ai || !a || ("|" + a + "|").indexOf("|" + ai + "|") >= 0) && (!q || (c.getAttribute("data-q") || "").indexOf(q) >= 0);
+      return (!ai || ("|" + a + "|").indexOf("|" + ai + "|") >= 0)   // a chosen AI tool shows only the prompts marked for it
+         && (!q || (c.getAttribute("data-q") || "").indexOf(q) >= 0);
     }
     function apply() {
       var filtering = !!(ai || q), total = 0;

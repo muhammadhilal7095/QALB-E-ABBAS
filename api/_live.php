@@ -34,6 +34,46 @@ function lr_mod_by_key(string $key): ?array {
     foreach (lr_mods() as $m) if (hash_equals((string)($m['key'] ?? ''), $key)) return $m;
     return null;
 }
+/* Moderators can also join with the email the admin added for them: the first time on a device a 6-digit code is
+   emailed to that address (so nobody can become a moderator just by typing their email). After the code, the browser
+   keeps the moderator's key and next time joins as moderator straight away. "New link" / "Remove" in the admin cancels it. */
+const LR_CODE_TTL = 600;   // the code works for 10 minutes
+function lr_mod_by_email(string $email): ?array {
+    $e = mb_strtolower(trim($email));
+    if ($e === '') return null;
+    foreach (lr_mods() as $m) if ($e === mb_strtolower(trim((string)($m['email'] ?? '')))) return $m;
+    return null;
+}
+/** Email a new code to the moderator. Returns an error message or null. At most one code a minute. */
+function lr_mod_code_send(array $mod): ?string {
+    $code = (string)random_int(100000, 999999); $err = null;
+    qa_update('live-mods', function (array $list) use ($mod, $code, &$err) {
+        foreach ($list as $i => $m) if (is_array($m) && ($m['id'] ?? '') === $mod['id']) {
+            if ((int)($m['codeSent'] ?? 0) > time() - 60) { $err = 'wait'; return $list; }
+            $list[$i]['code'] = hash('sha256', $code . '|' . $m['key']); $list[$i]['codeExp'] = time() + LR_CODE_TTL; $list[$i]['codeTries'] = 0; $list[$i]['codeSent'] = time();
+        }
+        return $list;
+    });
+    if ($err === 'wait') return null;   // a code was sent less than a minute ago: use that one
+    $ok = qa_mail((string)$mod['email'], 'Your Qalb-E-Abbas live room code: ' . $code,
+        "Hi " . explode(' ', trim((string)$mod['name']))[0] . ",\n\nYour code to join the live room as a moderator:\n\n    $code\n\nEnter it on the join page. It works for 10 minutes.\n"
+        . "If you didn't try to join the live room, ignore this email.\n\nQalb-E-Abbas\n" . QA_SITE . "/live\n");
+    return $ok ? null : 'We couldn\'t send the code email right now. Please try again in a minute, or ask the admin for your moderator link.';
+}
+/** Check a code the moderator typed (5 tries per code). */
+function lr_mod_code_ok(array $mod, string $code): bool {
+    $code = preg_replace('/\D/', '', $code); $ok = false;
+    qa_update('live-mods', function (array $list) use ($mod, $code, &$ok) {
+        foreach ($list as $i => $m) if (is_array($m) && ($m['id'] ?? '') === $mod['id']) {
+            if (empty($m['code']) || (int)($m['codeExp'] ?? 0) < time() || (int)($m['codeTries'] ?? 0) >= 5) return $list;
+            $list[$i]['codeTries'] = (int)($m['codeTries'] ?? 0) + 1;
+            if (strlen($code) === 6 && hash_equals((string)$m['code'], hash('sha256', $code . '|' . $m['key']))) { $ok = true; unset($list[$i]['code'], $list[$i]['codeExp'], $list[$i]['codeTries']); }
+        }
+        return $list;
+    });
+    return $ok;
+}
+
 /** Waiting room on? (Admin → Live room → Waiting room). Guests then wait until the host, a moderator or the admin lets them in. */
 function lr_wait_on(): bool { return !empty(qa_settings()['liveWait']); }
 /** People waiting to be let in (oldest first): only for the host, moderators and the admin. */
@@ -256,6 +296,54 @@ function lr_person_save(string $name, string $email, bool $alerts, bool $joined 
         $d['people'][$key] = $p;
         return $d;
     }, ['people' => [], 'lastSent' => 0]);
+}
+
+/** Email the admin when a guest or a moderator joins the room (or waits in the waiting room).
+    Sent after the answer reaches the visitor, so joining never waits for the email. Each person at most once per 30 minutes
+    (a dropped connection and rejoin doesn't send it again); at most 60 of these emails an hour. */
+const LR_JOIN_MAIL_GAP = 1800;
+function lr_join_notify(string $name, string $email, string $how, int $inRoom = 0): void {
+    if (empty(qa_settings()['liveJoinMail'])) return;
+    $key = $email !== '' ? 'e:' . mb_strtolower($email) : 'n:' . mb_strtolower($name);
+    $go = false;
+    qa_update('live-joinmail', function (array $d) use ($key, &$go) {
+        $now = time();
+        $d['seen'] = array_filter((array)($d['seen'] ?? []), fn($t) => (int)$t > $now - LR_JOIN_MAIL_GAP);
+        $d['sent'] = array_values(array_filter((array)($d['sent'] ?? []), fn($t) => (int)$t > $now - 3600));
+        if (isset($d['seen'][$key]) || count($d['sent']) >= 60) return $d;
+        $d['seen'][$key] = $now; $d['sent'][] = $now; $go = true;
+        return $d;
+    });
+    if (!$go) return;
+    register_shutdown_function(function () use ($name, $email, $how, $inRoom) {
+        if (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+        elseif (function_exists('litespeed_finish_request')) litespeed_finish_request();
+        ignore_user_abort(true);
+        $when = (new DateTimeImmutable('now', lr_tz()))->format('D j M Y, H:i');
+        $subject = $how === 'wait' ? "Live room: $name is waiting to be let in" : ($how === 'mod' ? "Live room: moderator $name joined" : "Live room: $name joined");
+        $text = ($how === 'wait' ? "$name is waiting in the waiting room of the live room.
+Let them in (or turn them away) in the room under People, or here:
+" . QA_SITE . "/admin/?tab=live
+
+"
+                : ($how === 'mod' ? "Your moderator $name joined the live room.
+
+" : "$name joined the live room.
+
+"))
+              . "Name: $name
+" . ($email !== '' ? "Email: $email
+" : '') . "Time: $when (UK)
+" . ($inRoom ? "People in the room now: $inRoom
+" : '')
+              . "
+Live room in the admin: " . QA_SITE . "/admin/?tab=live
+"
+              . "
+Turn these emails off: Admin → Live room → Go live → “Email me when someone joins”.
+";
+        qa_notify($subject, $text, $email !== '' ? $email : null);
+    });
 }
 
 /** "We're live" email to everyone who asked for it. Runs after the response is sent; at most once per LR_ALERT_GAP. */

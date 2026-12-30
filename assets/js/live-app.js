@@ -18,6 +18,9 @@
   var q = new URLSearchParams(location.search);
   var hostToken = q.get("host") || "";
   var modToken = hostToken ? "" : (q.get("mod") || "");   // moderator link from Admin → Live room → Moderators
+  var savedMod = "";   // a moderator who joined with their email + code before: this browser keeps their key
+  try { savedMod = hostToken || modToken ? "" : localStorage.getItem("qa-live-mod") || ""; } catch (x) { /* private mode */ }
+  var asGuest = false;
   var $ = function (s, r) { return (r || app).querySelector(s); };
   var esc = function (t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -205,9 +208,22 @@
     if (!window.RTCPeerConnection) { err.textContent = "Your browser doesn't support live video. Please use the latest Chrome, Edge, Safari or Firefox."; err.hidden = false; return; }
     try { localStorage.setItem("qa-live-name", name); if (email) localStorage.setItem("qa-live-email", email); } catch (x) { /* private mode */ }
     go.disabled = true; go.classList.add("is-loading");
-    post({ action: "join", name: name, email: email, host: hostToken, mod: modToken }).then(function (j) {
+    var codeBox = $("[data-lv-code]"), code = String(form.code.value || "").trim();
+    var useSaved = !modToken && !hostToken && savedMod && !asGuest;
+    post({ action: "join", name: name, email: email, host: hostToken, mod: modToken || (useSaved ? savedMod : ""), modCode: codeBox.hidden ? "" : code, asGuest: asGuest }).then(function (j) {
       go.disabled = false; go.classList.remove("is-loading");
+      if (!j.ok && useSaved && !j.needCode && /moderator link/.test(j.error || "")) {   // the admin made a new link or removed them: forget it and join normally
+        savedMod = ""; try { localStorage.removeItem("qa-live-mod"); } catch (x) { /* private mode */ }
+        form.requestSubmit ? form.requestSubmit() : go.click(); return;
+      }
+      if (j.needCode) {
+        codeBox.hidden = false;
+        if (j.sent) { form.code.value = ""; err.hidden = true; okMsg.textContent = "✓ " + j.error; okMsg.hidden = false; form.code.focus(); }
+        else fail(j.error, "code");
+        return;
+      }
       if (!j.ok) { fail(j.error || "Sorry, we couldn't open the room. Please try again.", j.field); return; }
+      if (j.mod && j.modKey) { try { localStorage.setItem("qa-live-mod", j.modKey); } catch (x) { /* private mode */ } }
       if (j.waiting) { startWaiting(j); return; }
       joined(j);
     }).catch(function () { go.disabled = false; go.classList.remove("is-loading"); err.textContent = "Sorry, we couldn't connect. Please check your internet and try again."; err.hidden = false; });
@@ -237,6 +253,7 @@
     }
     waitT = setTimeout(ask, 1500);
   }
+  $("[data-lv-asguest]").addEventListener("click", function () { asGuest = true; $("[data-lv-code]").hidden = true; err.hidden = true; go.click(); });
   $("[data-lv-waitcancel]").addEventListener("click", function () { clearTimeout(waitT); waitShow(false); });
 
   function enterCall(j) {
@@ -247,8 +264,9 @@
     $("[data-lv-rec]").hidden = !S.host;
     (j.chat || []).forEach(function (m) { addChat(m.name, m.data, m.at * 1000, false); });
     var chatIn = $("[data-lv-chatform] input");
-    if (chatIn) chatIn.placeholder = S.host ? "Message everyone" : "Message the host";
-    if (!S.host) sysLine("Your chat messages are seen by the host only.");
+    if (chatIn) chatIn.placeholder = S.host ? "Message everyone" : S.mod ? "Message the host and moderators" : "Message the host";
+    if (S.mod) sysLine("You are a moderator: you see the guests' chat messages. Your own messages are seen by the host and the other moderators.");
+    else if (!S.host) sysLine("Your chat messages are seen by the host and the room's moderators only.");
     if (S.yt) addYt();
     if (S.sfuMode) sfuStart();
     sync(j.peers || []);

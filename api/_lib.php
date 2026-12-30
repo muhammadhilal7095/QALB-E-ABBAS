@@ -135,7 +135,8 @@ function qa_settings(): array {
         'screenKeyVer'   => 1,    // "Show my TradingView" screen-computer keys: raising it cancels all old keys
         'liveMode'       => 'show',  // 'show' = host + invited speakers on camera; 'meeting' = everyone on camera
         'liveCap'        => 30,      // most people in the room at once
-        'liveWait'       => false,   // waiting room: guests wait until the host, a moderator or the admin lets them in
+        'liveWait'       => false,
+        'liveJoinMail'   => true,    // email the admin (notification email) when someone joins the live room or waits to be let in   // waiting room: guests wait until the host, a moderator or the admin lets them in
         'turnUrl'        => '',      // optional relay for strict networks, e.g. turn:relay.example.com:443
         'turnUser'       => '',
         'turnPass'       => '',

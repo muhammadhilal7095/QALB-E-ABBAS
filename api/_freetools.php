@@ -135,12 +135,13 @@ function ft_render(): string {
     }
     if (!empty($byCat[''][''])) $panels[] = ['more', 'More prompts', 'Amazon, e-commerce and more', '#475569', 'list', $byCat['']['']];
 
+    // AI tool filter: a row across the top, above the topics and the prompts (easy to see on phones too)
+    $o .= '<div class="pv-ais pv-ais--top"><p class="pv-label">Choose your AI tool</p><div class="pv-ais__list" role="group" aria-label="Choose your AI tool">'
+        . '<button type="button" class="pv-ai pv-ai--all" data-ft-ai="" aria-pressed="true"><span class="pv-ai__mono">' . ft_icon('layers') . '</span><span class="pv-ai__name">All AI tools</span>' . ft_icon('check', 'icon pv-ai__tick') . '</button>'
+        . implode('', array_map(fn($a) => '<button type="button" class="pv-ai" data-ft-ai="' . ft_e($a) . '" aria-pressed="false" style="--ai:' . (FT_AI_COL[$a] ?? '#475569') . '"><span class="pv-ai__mono' . (isset(FT_AI_LOGO[$a]) ? ' has-logo' : '') . '" aria-hidden="true">' . (isset(FT_AI_LOGO[$a]) ? '<svg viewBox="0 0 24 24"><path fill="currentColor" d="' . FT_AI_LOGO[$a] . '"/></svg>' : ft_e(mb_strtoupper(mb_substr($a, 0, 1)))) . '</span><span class="pv-ai__name">' . ft_e($a) . '</span>' . ft_icon('check', 'icon pv-ai__tick') . '</button>', FT_AI)) . '</div></div>';
     $o .= '<div class="pv" data-pv><aside class="pv-side" data-pv-side>'
         . '<button type="button" class="pv-side__toggle" data-pv-toggle aria-expanded="false" aria-controls="pv-nav"><span>Topic</span><b data-pv-current>All prompts</b>' . ft_icon('chevron-down') . '</button>'
         . '<nav class="pv-nav" id="pv-nav" aria-label="Prompt categories and topics" data-ft-bycat>'
-        . '<div class="pv-ais"><p class="pv-label">AI tool</p><div class="pv-ais__list" role="group" aria-label="Choose your AI tool">'
-        . '<button type="button" class="pv-ai pv-ai--all" data-ft-ai="" aria-pressed="true"><span class="pv-ai__mono">' . ft_icon('layers') . '</span><span class="pv-ai__name">All AI tools</span>' . ft_icon('check', 'icon pv-ai__tick') . '</button>'
-        . implode('', array_map(fn($a) => '<button type="button" class="pv-ai" data-ft-ai="' . ft_e($a) . '" aria-pressed="false" style="--ai:' . (FT_AI_COL[$a] ?? '#475569') . '"><span class="pv-ai__mono' . (isset(FT_AI_LOGO[$a]) ? ' has-logo' : '') . '" aria-hidden="true">' . (isset(FT_AI_LOGO[$a]) ? '<svg viewBox="0 0 24 24"><path fill="currentColor" d="' . FT_AI_LOGO[$a] . '"/></svg>' : ft_e(mb_strtoupper(mb_substr($a, 0, 1)))) . '</span><span class="pv-ai__name">' . ft_e($a) . '</span>' . ft_icon('check', 'icon pv-ai__tick') . '</button>', FT_AI)) . '</div></div>'
         . '<p class="pv-label">Browse</p>'
         . '<button type="button" class="pv-all is-on" data-pv-go="all" aria-current="true">' . ft_icon('layers') . '<span>All prompts</span><em data-pv-n="all">' . count($prompts) . '</em></button>';
     $groups = [];

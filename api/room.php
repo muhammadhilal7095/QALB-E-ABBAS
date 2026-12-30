@@ -74,8 +74,8 @@ function lr_enter(array &$room, string $id, string $secretHash, string $name, st
     lr_log($room, 'join', ['id' => $id, 'name' => $room['peers'][$id]['name'], 'host' => $isHost, 'count' => count($room['peers'])]);
     $sinceSeq = (int)$room['seq'];
     lr_push($room, $id, '*', 'joined', null, $room['peers'][$id]['name']);
-    // chat so far: the host sees everything; guests see only the host's messages
-    $chat = array_values(array_filter($room['msgs'], fn($m) => $m['type'] === 'chat' && ($isHost || $m['to'] === '*')));
+    // chat so far: the host and moderators see everything; guests see only the host's messages
+    $chat = array_values(array_filter($room['msgs'], fn($m) => $m['type'] === 'chat' && ($isHost || $role === 'mod' || $m['to'] === '*')));
     $meP = $room['peers'][$id];
     return ['since' => $sinceSeq + 1, 'chat' => array_map(fn($m) => lr_msg_for($m, $room, $meP), array_slice($chat, -LR_CHAT_KEEP)), 'peers' => lr_peers_for($room, $meP),
         'locked' => !empty($room['locked']), 'started' => $room['started'], 'queue' => ($isHost || $role === 'mod') ? lr_wait_list($room) : []];
@@ -103,7 +103,19 @@ if ($action === 'join') {
         $email = trim(qa_text($b['email'] ?? '', 120));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) qa_json(422, ['ok' => false, 'field' => 'email', 'error' => 'Please enter your email address.']);
         $name = trim(preg_replace('/\s+/u', ' ', $name));
-        lr_person_save($name, $email, true);   // joining also subscribes to "we're live" emails (notice under the Join button)
+        // The email of a moderator (Admin → Live room → Moderators): a code sent to that email makes them moderator.
+        $em = empty($b['asGuest']) ? lr_mod_by_email($email) : null;
+        if ($em) {
+            $code = trim((string)($b['modCode'] ?? ''));
+            if ($code === '') {
+                qa_rate_limit('live-mod-code', 6, 3600);
+                $sendErr = lr_mod_code_send($em);
+                if ($sendErr) qa_json(503, ['ok' => false, 'needCode' => true, 'error' => $sendErr]);
+                qa_json(200, ['ok' => false, 'needCode' => true, 'sent' => true, 'error' => 'This email belongs to a moderator. We emailed you a 6-digit code: enter it below to join as a moderator.']);
+            }
+            if (!lr_mod_code_ok($em, $code)) qa_json(422, ['ok' => false, 'needCode' => true, 'field' => 'code', 'error' => 'That code isn\'t right or has expired. Check the latest email, or leave the code empty and press Join to get a new one.']);
+            $role = 'mod'; $modKey = (string)$em['key'];
+        } else lr_person_save($name, $email, true);   // joining also subscribes to "we're live" emails (notice under the Join button)
     }
     $secret = bin2hex(random_bytes(16));
     do $id = bin2hex(random_bytes(6)); while (ctype_digit($id));   // always a letter in it: all-digit ids become number keys in PHP arrays
@@ -127,9 +139,10 @@ if ($action === 'join') {
     }, lr_fresh());
     lr_flush();
     if ($err) qa_json(423, ['ok' => false, 'error' => $err]);
+    if ($role !== 'host') lr_join_notify($name, (string)($email ?? ''), $wait ? 'wait' : $role, $wait ? 0 : count($out['peers'] ?? []));   // tell the admin by email
     if ($wait) qa_json(200, ['ok' => true, 'waiting' => true, 'id' => $id, 'secret' => $secret, 'title' => (string)$s['liveTitle']]);
     if ($isHost) lr_alert_later();   // host is in: email the people who asked to be told (once per 12 hours)
-    lr_joined($s, $id, $secret, $role, $mode, $out);
+    lr_joined($s, $id, $secret, $role, $mode, $out + ($role === 'mod' ? ['modKey' => $modKey] : []));   // the browser keeps it: next time no code is needed
 }
 
 // ---------- waiting room: a waiting guest asks every 2 s whether they were let in ----------
@@ -180,7 +193,7 @@ if ($action === 'poll') {
     $msgs = [];
     foreach ((array)$room['msgs'] as $m) {
         if ($m['seq'] < $since || $m['from'] === $me['id']) continue;
-        if ($m['to'] === 'hosts' ? empty($me['host']) : ($m['to'] !== '*' && $m['to'] !== $me['id'])) continue;
+        if ($m['to'] === 'hosts' ? (empty($me['host']) && empty($me['mod'])) : ($m['to'] !== '*' && $m['to'] !== $me['id'])) continue;
         $msgs[] = lr_msg_for($m, $room, $me);
     }
     qa_json(200, ['ok' => true, 'next' => (int)$room['seq'] + 1, 'msgs' => $msgs, 'peers' => lr_peers_for($room, $me),
@@ -204,7 +217,7 @@ if ($action === 'send') {
         $id = (string)($b['id'] ?? '');
         $p = $room['peers'][$id] ?? null;
         if (!$p || !hash_equals($p['secret'], hash('sha256', (string)($b['secret'] ?? '')))) return $room;
-        if ($type === 'chat' && empty($p['host'])) $to = 'hosts';   // guests' chat messages are seen by the host only
+        if ($type === 'chat' && empty($p['host'])) $to = 'hosts';   // guests' chat messages are seen by the host and the moderators only
         if ($to !== '*' && $to !== 'hosts' && !isset($room['peers'][$to])) return $room;
         lr_push($room, $id, $to, $type, $data, $p['name']);
         if ($type === 'chat') lr_log($room, 'chat', ['name' => $p['name'], 'text' => $data]);

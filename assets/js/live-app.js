@@ -619,8 +619,9 @@
 
   // ---------- backup mode (/api/relay.php) ----------
   // When the direct connection to a speaker stays blocked (mobile data, strict Wi-Fi) and there is no TURN server,
-  // their voice comes through the website instead (sound only, no picture): 16 kHz μ-law pieces, about a second
-  // late. Speakers only send while someone asks for it.
+  // their voice comes through the website instead: 16 kHz μ-law pieces, about a second late. While the host shares
+  // the screen, a picture of it comes too (JPEG, about one a second), so the screen doesn't stay black.
+  // Speakers only send while someone asks for it.
   var RELAY = "/api/relay.php", RL = {}, MU = new Float32Array(256);
   (function () { for (var i = 0; i < 256; i++) { var u = ~i & 255, x = (((u & 15) << 3) + 0x84 << ((u >> 4) & 7)) - 0x84; MU[i] = (u & 0x80 ? -x : x) / 32768; } })();
   function muEnc(f) {
@@ -636,25 +637,40 @@
   // the person who can't connect
   function relayStart(id) {
     if (RL[id] || S.sfuMode || S.done || !S.info[id] || !S.info[id].speaker) return;
-    RL[id] = { a: 0, when: 0, t: 0 };
-    sysLine("Backup mode: you hear " + S.info[id].name + " through the website (sound only, no video).");
+    RL[id] = { a: 0, v: 0, when: 0, t: 0 };
+    sysLine("Backup mode: your internet blocks live video, so " + S.info[id].name + " comes through the website: the voice, and the shared screen as a picture about every second.");
     relayLoop(id);
   }
   function relayStop(id) {
     var r = RL[id]; if (!r) return;
     delete RL[id]; clearTimeout(r.t);
     var el = tileEl(id); if (el) el.classList.remove("is-relay");
+    relayImg(id, null);
+  }
+  // the shared screen in backup mode: a picture over the (blocked) video
+  function relayImg(id, b64) {
+    var el = tileEl(id); if (!el) return;
+    var img = el.querySelector(".lv-tile__img");
+    if (!b64) { if (img) img.remove(); el.classList.remove("has-relayimg"); return; }
+    if (!img) {
+      img = document.createElement("img"); img.className = "lv-tile__img"; img.alt = "The host's screen (backup mode, updates about every second)";
+      el.insertBefore(img, el.querySelector(".lv-tile__name"));
+    }
+    img.src = "data:image/jpeg;base64," + b64;
+    el.classList.add("has-relayimg");
   }
   function relayLoop(id) {
     var r = RL[id]; if (!r) return;
     if (S.done || !S.info[id] || !S.info[id].speaker || isConnected(id)) return relayStop(id);
-    relayReq("op=get&src=" + id + "&a=" + r.a).then(function (j) {
+    relayReq("op=get&src=" + id + "&a=" + r.a + "&v=" + r.v).then(function (j) {
       if (RL[id] !== r) return;
       if (!j.ok) { if (j.gone) relayStop(id); return; }
       var el = tileEl(id) || ensureTile(id);
       if (el) el.classList.add("is-relay");
       if (j.au) relayPlay(r, j.au, j.rate || 16000);
       r.a = j.a;
+      if (j.img) { relayImg(id, j.img); r.v = j.v; }
+      else if (!S.info[id].share) { relayImg(id, null); r.v = 0; }
     }).catch(function () { /* try again */ }).then(function () {
       if (RL[id] === r) r.t = setTimeout(function () { relayLoop(id); }, 350);
     });
@@ -688,7 +704,8 @@
     if (on === RS.on) return;
     RS.on = on;
     if (!on) {
-      clearInterval(RS.t); RS.pcm = [];
+      clearInterval(RS.t); clearInterval(RS.vt); RS.pcm = [];
+      if (RS.vid) { RS.vid.srcObject = null; RS.vid = null; }
       if (RS.mic) { try { RS.mic.disconnect(); } catch (x) { /* gone */ } }
       if (RS.node) { try { RS.node.disconnect(); } catch (x) { /* gone */ } }
       RS.mic = RS.node = RS.track = null;
@@ -708,6 +725,7 @@
       };
       RS.node.connect(actx.destination);   // the node only runs while connected; it outputs silence
     } catch (x) { RS.node = null; }
+    RS.vt = setInterval(relayFrame, 1000);   // the shared screen: a picture about every second
     RS.t = setInterval(function () {   // voice every 0.5 s
       if (!S.speaker || S.done) return relaySend(false);
       relayMic();
@@ -715,6 +733,23 @@
       var buf = new Uint8Array(RS.pcm.splice(0, 16000));
       relayReq("op=up&kind=a", buf).then(function (j) { if (j.ok && !j.need) relaySend(false); }).catch(function () {});
     }, 500);
+  }
+  // Host in backup mode: a JPEG of the shared screen (at most 1280 px wide). Skips a beat while the last one is still uploading.
+  function relayFrame() {
+    if (!S.host || !S.share || !S.screen || RS.vbusy || document.hidden && !S.screen.getVideoTracks().length) return;
+    if (!RS.vid || RS.vid.srcObject !== S.screen) {
+      RS.vid = RS.vid || document.createElement("video"); RS.vid.muted = true; RS.vid.playsInline = true;
+      RS.vid.srcObject = S.screen; RS.vid.play().catch(function () {});
+    }
+    var v = RS.vid; if (!v.videoWidth) return;
+    var w = Math.min(1280, v.videoWidth), h = Math.round(v.videoHeight * w / v.videoWidth);
+    var c = RS.cv || (RS.cv = document.createElement("canvas")); c.width = w; c.height = h;
+    try { c.getContext("2d").drawImage(v, 0, 0, w, h); } catch (x) { return; }
+    RS.vbusy = true;
+    c.toBlob(function (blob) {
+      if (!blob || !RS.on) { RS.vbusy = false; return; }
+      relayReq("op=up&kind=v", blob).catch(function () {}).then(function () { RS.vbusy = false; });
+    }, "image/jpeg", RS.vq || 0.6);
   }
   // ---------- Cloudflare SFU (100+ people) ----------
   // One connection per person to Cloudflare. Speakers send their voice and video once; everyone else pulls them

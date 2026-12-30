@@ -7251,6 +7251,10 @@ body.lv-incall { overflow: hidden; }
 .lv-tile.is-relay video { opacity: 0; }
 .lv-tile.is-relay .lv-tile__av { display: grid; }
 .lv-tile.is-connecting.is-blocked.is-relay::after { display: none; }   /* backup mode runs quietly, no label */
+.lv-tile__img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.lv-tile.has-relayimg .lv-tile__av { display: none; }
+.lv-tile.has-relayimg .lv-tile__name, .lv-tile.has-relayimg .lv-tile__pin, .lv-tile.has-relayimg .lv-tile__hand { z-index: 2; }
+.lv-tile.is-connecting.is-blocked.is-relay.has-relayimg::after, .lv-tile.has-relayimg::after { display: block; content: "Backup mode: the screen updates about every second"; position: absolute; top: 10px; left: 50%; z-index: 2; transform: translateX(-50%); max-width: 90%; padding: 5px 12px; border-radius: 999px; background: rgba(11, 27, 54, .78); color: #FDE68A; font-size: .74rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 @media (max-width: 520px) { .lv-tool[data-lv-full] { display: none; } }   /* phones: room for the volume button */
 .lv-tile__fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .lv-float { position: absolute; bottom: 10px; display: grid; justify-items: center; font-size: 2.2rem; line-height: 1; animation: lvFloat 3s ease-out forwards; pointer-events: none; z-index: 3; }

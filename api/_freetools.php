@@ -94,7 +94,18 @@ const FT_BUILTIN = [
      'text' => 'Send a clear price quote with your logo, items, tax and discounts, download it as a PDF, and turn it into an invoice in one click once it is accepted. Free, no sign-up.'],
 ];
 
-/** The page body: the two valleys (chooser, Prompts Valley, Tools Valley). */
+/** One door on the chooser: a valley's card (number, name, count, short text, three points and the button). */
+function ft_door(string $id, string $icon, string $no, string $eyebrow, string $badge, string $title, string $text, array $points, string $cta, string $cls = ''): string {
+    return '<a class="ft-door ft-door--' . ($cls ?: $id) . '" href="#' . $id . '" data-ft-open="' . $id . '">'
+        . '<span class="ft-door__mark" aria-hidden="true">' . ft_icon($icon) . '</span>'
+        . '<span class="ft-door__top"><span class="ft-door__icon">' . ft_icon($icon) . '</span><span class="ft-door__badge">' . ft_e($badge) . '</span></span>'
+        . '<span class="ft-door__eyebrow">' . $no . ' · ' . ft_e($eyebrow) . '</span>'
+        . '<b class="ft-door__title">' . ft_e($title) . '</b><span class="ft-door__text">' . ft_e($text) . '</span>'
+        . '<span class="ft-door__points">' . implode('', array_map(fn($x) => '<span>' . ft_icon('check') . ft_e($x) . '</span>', $points)) . '</span>'
+        . '<span class="ft-door__cta"><span>' . ft_e($cta) . '</span><i>' . ft_icon('arrow-right') . '</i></span></a>';
+}
+
+/** The page body: the chooser and the three valleys (Prompts, Tools, Wholesale Suppliers). */
 function ft_render(): string {
     $items = ft_items(true);
     $prompts = array_values(array_filter($items, fn($x) => $x['kind'] === 'prompt'));
@@ -109,20 +120,16 @@ function ft_render(): string {
     $topics = 0; foreach (FT_CATS as $l) $topics += count($l);
     $o = '<div class="ft-choose" data-ft-choose>'
        . '<ul class="ft-stats" aria-label="In the valleys">'
-       . '<li><b>' . count(FT_AI) . '</b><span>AI tools</span></li><li><b>' . count(FT_CATS) . '</b><span>Categories</span></li><li><b>' . $topics . '</b><span>Topics</span></li><li><b>' . count($prompts) . '</b><span>Prompts</span></li><li><b>' . count($tools) . '</b><span>Tools</span></li><li><b>' . count($sups) . '</b><span>Suppliers</span></li></ul>'
-       . '<div class="ft-doors">'
-       . '<a class="ft-door ft-door--prompts" href="#prompts" data-ft-open="prompts"><span class="ft-door__top"><span class="ft-door__icon">' . ft_icon('bot') . '</span><span class="ft-door__badge">' . count($prompts) . ' prompts</span></span>'
-       . '<b class="ft-door__title">AI Prompts Valley</b><span class="ft-door__text">Ready-to-use prompts for ChatGPT, Claude, Gemini, Midjourney and more, sorted into ' . count(FT_CATS) . ' categories and ' . $topics . ' topics.</span>'
-       . '<span class="ft-door__chips"><span>' . count(FT_AI) . ' AI tools</span><span>By category or A–Z</span><span>One-click copy</span></span>'
-       . '<span class="ft-door__cta">Open the Prompts Valley' . ft_icon('arrow-right') . '</span></a>'
-       . '<a class="ft-door ft-door--tools" href="#tools" data-ft-open="tools"><span class="ft-door__top"><span class="ft-door__icon">' . ft_icon('layers') . '</span><span class="ft-door__badge">' . count($tools) . ' tools</span></span>'
-       . '<b class="ft-door__title">Tools Valley</b><span class="ft-door__text">Hand-picked tools for business, e-commerce, design and trading, each with a short note on what it does.</span>'
-       . '<span class="ft-door__chips"><span>Free to start</span><span>Searchable</span><span>Opens in a new tab</span></span>'
-       . '<span class="ft-door__cta">Open the Tools Valley' . ft_icon('arrow-right') . '</span></a>'
-       . '<a class="ft-door ft-door--sup" href="#suppliers" data-ft-open="suppliers"><span class="ft-door__top"><span class="ft-door__icon">' . ft_icon('store') . '</span><span class="ft-door__badge">' . count($sups) . ' suppliers</span></span>'
-       . '<b class="ft-door__title">Wholesale Suppliers</b><span class="ft-door__text">Wholesale supplier websites in the UK, the USA and Australia, sorted by country, to find stock for your online store.</span>'
-       . '<span class="ft-door__chips">' . implode('', array_map(fn($c) => '<span>' . $c[1] . ' ' . ft_e($c[0]) . '</span>', FT_COUNTRIES)) . '</span>'
-       . '<span class="ft-door__cta">Open Wholesale Suppliers' . ft_icon('arrow-right') . '</span></a>'
+       . '<li><b>' . count(FT_AI) . '</b><span>AI tools</span></li><li><b>' . count(FT_CATS) . '</b><span>Categories</span></li><li><b>' . $topics . '</b><span>Topics</span></li><li><b>' . count($prompts) . '</b><span>Prompts</span></li><li><b>' . $ntools . '</b><span>Tools</span></li><li><b>' . count($sups) . '</b><span>Suppliers</span></li></ul>'
+       . '<div class="ft-doors">' . ft_door('prompts', 'bot', '01', 'AI prompts', count($prompts) . ' prompts', 'AI Prompts Valley',
+            'Ready-to-use prompts for ChatGPT, Claude, Gemini, Midjourney and more, sorted into ' . count(FT_CATS) . ' categories and ' . $topics . ' topics.',
+            [count(FT_AI) . ' AI tools to filter by', 'Browse by category or A–Z', 'Copy any prompt in one click'], 'Open the Prompts Valley')
+       . ft_door('tools', 'layers', '02', 'Free tools', $ntools . ($ntools === 1 ? ' tool' : ' tools'), 'Tools Valley',
+            'Hand-picked tools for business, e-commerce, design and trading, plus our own free invoice and quotation generators.',
+            ['Free to start', 'Search by name or use', 'Each opens on its own website'], 'Open the Tools Valley')
+       . ft_door('suppliers', 'store', '03', 'Wholesale', $sups ? count($sups) . (count($sups) === 1 ? ' supplier' : ' suppliers') : 'New', 'Wholesale Suppliers',
+            'Wholesale supplier websites in the UK, the USA and Australia, sorted by country, to find stock for your online store.',
+            array_map(fn($c) => $c[1] . ' ' . $c[2], FT_COUNTRIES), 'Open Wholesale Suppliers', 'sup')
        . '</div></div>';
 
     // ---- AI Prompts Valley ----

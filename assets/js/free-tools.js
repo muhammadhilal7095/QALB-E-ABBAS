@@ -1,5 +1,6 @@
-/* Free tools page (/free-tools): two valleys.
-   - First the two doors: AI Prompts Valley and Tools Valley. A door opens its valley (#prompts or #tools).
+/* Free tools page (/free-tools): three valleys.
+   - First the doors: AI Prompts Valley, Tools Valley and Wholesale Suppliers. A door opens its valley (#prompts, #tools, #suppliers).
+   - Wholesale Suppliers: a tab per country (UK, USA, Australia); #suppliers-usa opens a country straight away.
    - Prompts Valley: pick an AI tool, open a topic inside a category, search, or list every prompt by name (A–Z).
    - Copy a prompt with one click.
    The cards themselves come from the server (api/page.php + api/_freetools.php); without JavaScript everything shows. */
@@ -8,7 +9,7 @@
   if (!choose) return;
   var root = choose.parentNode;
   var each = function (list, fn) { Array.prototype.forEach.call(list, fn); };
-  var valleys = { prompts: document.querySelector('[data-ft-valley="prompts"]'), tools: document.querySelector('[data-ft-valley="tools"]') };
+  var valleys = { prompts: document.querySelector('[data-ft-valley="prompts"]'), tools: document.querySelector('[data-ft-valley="tools"]'), suppliers: document.querySelector('[data-ft-valley="suppliers"]') };
   root.classList.add("ft-js");
 
   // ---------- doors ----------
@@ -19,7 +20,8 @@
   }
   function fromHash(scroll) {
     var h = location.hash.slice(1);
-    if (h === "prompts" || h === "tools") return show(h, scroll);
+    if (h === "prompts" || h === "tools" || h === "suppliers") return show(h, scroll);
+    if (h.indexOf("suppliers-") === 0 && valleys.suppliers) { if (supPick) supPick(h.slice(10)); return show("suppliers", scroll); }
     if (h.indexOf("ft-cat-") === 0 && valleys.prompts) return show("prompts", false);
     show("", false);
   }
@@ -138,6 +140,40 @@
       each(tv.querySelectorAll(".ft-card"), function (c) { var ok = !tq || (c.getAttribute("data-q") || "").indexOf(tq) >= 0; c.hidden = !ok; if (ok) n++; });
       if (tnone) tnone.hidden = n > 0 || !tq;
     });
+  }
+
+  // ---------- Wholesale Suppliers: one country at a time ----------
+  var sv = valleys.suppliers, supPick = null;
+  if (sv) {
+    var sc = "", sq = "", sin = sv.querySelector('[data-ft-search="suppliers"]'), snone = sv.querySelector('[data-ft-none="suppliers"]');
+    var tabs = sv.querySelectorAll("[data-sup-c]");
+    sv.classList.add("is-js");
+    var sapply = function () {
+      var shown = 0;
+      each(sv.querySelectorAll("[data-sup-panel]"), function (p) {
+        var on = p.getAttribute("data-sup-panel") === sc; p.hidden = !on;
+        if (on) each(p.querySelectorAll(".ft-card"), function (c) { var ok = !sq || (c.getAttribute("data-q") || "").indexOf(sq) >= 0; c.hidden = !ok; if (ok) shown++; });
+      });
+      if (snone) snone.hidden = !sq || shown > 0;
+    };
+    supPick = function (k) {
+      if (!sv.querySelector('[data-sup-panel="' + k + '"]')) return;
+      sc = k;
+      each(tabs, function (t) { var on = t.getAttribute("data-sup-c") === k; t.setAttribute("aria-selected", on ? "true" : "false"); t.tabIndex = on ? 0 : -1; });
+      sapply();
+    };
+    sv.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-sup-c]"); if (!t) return;
+      supPick(t.getAttribute("data-sup-c"));
+      history.replaceState(null, "", "#suppliers-" + sc);
+    });
+    sv.addEventListener("keydown", function (e) {   // arrow keys move between the country tabs
+      var t = e.target.closest("[data-sup-c]"); if (!t || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+      var list = Array.prototype.slice.call(tabs), i = list.indexOf(t) + (e.key === "ArrowRight" ? 1 : -1);
+      var n = list[(i + list.length) % list.length]; n.focus(); n.click(); e.preventDefault();
+    });
+    if (sin) sin.addEventListener("input", function () { sq = sin.value.trim().toLowerCase(); sapply(); });
+    supPick(tabs.length ? tabs[0].getAttribute("data-sup-c") : "");
   }
 
   fromHash(false);

@@ -1,11 +1,12 @@
 <?php
 /* ==========================================================================
-   Free tools page (/free-tools): two valleys, added in Admin → Free tools.
+   Free tools page (/free-tools): three valleys, added in Admin → Free tools.
    - Tools Valley: tools with a link.
+   - Wholesale Suppliers: supplier websites by country (FT_COUNTRIES).
    - AI Prompts Valley: prompts sorted into the fixed categories and topics
      below (FT_CATS), each marked with the AI tools it suits (FT_AI).
-   Store "free-tools": { items: [ {id, kind: prompt|tool, title, category,
-   sub, ai: [..], text, url, live, createdAt, updatedAt} ] }.
+   Store "free-tools": { items: [ {id, kind: prompt|tool|supplier, title, category,
+   sub, ai: [..], country (suppliers), text, url, live, createdAt, updatedAt} ] }.
    api/page.php puts the cards into free-tools.html on the server, so search
    engines and visitors without JavaScript see them too.
    ========================================================================== */
@@ -29,6 +30,9 @@ const FT_AI_LOGO = [
     'Zapier' => 'M4.157 0A4.151 4.151 0 0 0 0 4.161v15.678A4.151 4.151 0 0 0 4.157 24h15.682A4.152 4.152 0 0 0 24 19.839V4.161A4.152 4.152 0 0 0 19.839 0H4.157Zm10.61 8.761h.03a.577.577 0 0 1 .23.038.585.585 0 0 1 .201.124.63.63 0 0 1 .162.431.612.612 0 0 1-.162.435.58.58 0 0 1-.201.128.58.58 0 0 1-.23.042.529.529 0 0 1-.235-.042.585.585 0 0 1-.332-.328.559.559 0 0 1-.038-.235.613.613 0 0 1 .17-.431.59.59 0 0 1 .405-.162Zm2.853 1.572c.03.004.061.004.095.004.325-.011.646.064.937.219.238.144.431.355.552.609.128.279.189.582.185.888v.193a2 2 0 0 1 0 .219h-2.498c.003.227.075.45.204.642a.78.78 0 0 0 .646.265.714.714 0 0 0 .484-.136.642.642 0 0 0 .23-.318l.915.257a1.398 1.398 0 0 1-.28.537c-.14.159-.321.284-.521.355a2.234 2.234 0 0 1-.836.136 1.923 1.923 0 0 1-1.001-.245 1.618 1.618 0 0 1-.665-.703 2.221 2.221 0 0 1-.227-1.036 1.95 1.95 0 0 1 .48-1.398 1.9 1.9 0 0 1 1.3-.488Zm-9.607.023c.162.004.325.026.48.079.207.065.4.174.563.314.26.302.393.692.366 1.088v2.276H8.53l-.109-.711h-.065c-.064.163-.155.31-.272.439a1.122 1.122 0 0 1-.374.264 1.023 1.023 0 0 1-.453.083 1.334 1.334 0 0 1-.866-.264.965.965 0 0 1-.329-.801.993.993 0 0 1 .076-.431 1.02 1.02 0 0 1 .242-.363 1.478 1.478 0 0 1 1.043-.303h.952v-.181a.696.696 0 0 0-.136-.454.553.553 0 0 0-.438-.154.695.695 0 0 0-.378.086.48.48 0 0 0-.193.254l-.99-.144a1.26 1.26 0 0 1 .257-.563c.14-.174.321-.302.533-.378.261-.091.54-.136.82-.129.053-.003.106-.007.163-.007Zm4.384.007c.174 0 .347.038.506.114.182.083.34.211.458.374.257.423.377.911.351 1.406a2.53 2.53 0 0 1-.355 1.448 1.148 1.148 0 0 1-1.009.517c-.204 0-.401-.045-.582-.136a1.052 1.052 0 0 1-.48-.457 1.298 1.298 0 0 1-.114-.234h-.045l.004 1.784h-1.059v-4.713h.904l.117.805h.057c.068-.208.177-.401.328-.56a1.129 1.129 0 0 1 .843-.344h.076v-.004Zm7.559.084h.903l.113.805h.053a1.37 1.37 0 0 1 .235-.484.813.813 0 0 1 .313-.242.82.82 0 0 1 .39-.076h.234v1.051h-.401a.662.662 0 0 0-.313.008.623.623 0 0 0-.272.155.663.663 0 0 0-.174.26.683.683 0 0 0-.027.314v1.875h-1.054v-3.666Zm-17.515.003h3.262v.896L3.73 13.104l.034.113h1.973l.042.9H2.4v-.9l1.931-1.754-.045-.117H2.441v-.896Zm11.815 0h1.055v3.659h-1.055V10.45Zm3.443.684.019.016a.69.69 0 0 0-.351.045.756.756 0 0 0-.287.204c-.11.155-.174.336-.189.522h1.545c-.034-.526-.257-.787-.74-.787h.003Zm-5.718.163c-.026 0-.057 0-.083.004a.78.78 0 0 0-.31.053.746.746 0 0 0-.257.189 1.016 1.016 0 0 0-.204.695v.064c-.015.257.057.507.204.711a.634.634 0 0 0 .253.196.638.638 0 0 0 .314.061.644.644 0 0 0 .578-.265c.14-.223.204-.48.189-.74a1.216 1.216 0 0 0-.181-.711.677.677 0 0 0-.503-.257Zm-4.509 1.266a.464.464 0 0 0-.268.102.373.373 0 0 0-.114.276c0 .053.008.106.027.155a.375.375 0 0 0 .087.132.576.576 0 0 0 .397.11v.004a.863.863 0 0 0 .563-.182.573.573 0 0 0 .211-.457v-.14h-.903Z',
     'n8n' => 'M4.8 16.8c.45 0 .6-.15.6-.6V15c0-1.8.6-2.4 2.4-2.4H9c1.8 0 2.4.6 2.4 2.4v1.2c0 .45.15.6.6.6s.6-.15.6-.6V15c0-1.8.6-2.4 2.4-2.4h1.2c1.8 0 2.4.6 2.4 2.4v1.2c0 .45.15.6.6.6s.6-.15.6-.6V15c0-1.8.6-2.4 2.4-2.4h1.2c.45 0 .6-.15.6-.6s-.15-.6-.6-.6h-1.2c-1.8 0-2.4-.6-2.4-2.4V7.8c0-.45-.15-.6-.6-.6s-.6.15-.6.6V9c0 1.8-.6 2.4-2.4 2.4H15c-1.8 0-2.4-.6-2.4-2.4V7.8c0-.45-.15-.6-.6-.6s-.6.15-.6.6V9c0 1.8-.6 2.4-2.4 2.4H7.8c-1.8 0-2.4-.6-2.4-2.4V7.8c0-.45-.15-.6-.6-.6s-.6.15-.6.6V9c0 1.8-.6 2.4-2.4 2.4H.6c-.45 0-.6.15-.6.6s.15.6.6.6h1.2c1.8 0 2.4.6 2.4 2.4v1.2c0 .45.15.6.6.6',
 ];
+
+/** Wholesale Suppliers: the countries, in page order: key => [short name, flag, full name]. */
+const FT_COUNTRIES = ['uk' => ['UK', '🇬🇧', 'United Kingdom'], 'usa' => ['USA', '🇺🇸', 'United States'], 'australia' => ['Australia', '🇦🇺', 'Australia']];
 
 /** Prompts Valley categories and their topics, in page order. */
 const FT_CATS = [
@@ -57,7 +61,7 @@ function ft_icon(string $name, string $cls = 'icon'): string { return '<svg clas
 function ft_items(bool $liveOnly = false): array {
     $list = array_values(array_filter((array)(qa_read('free-tools')['items'] ?? []), 'is_array'));
     $list = array_map(function ($x) {
-        $x += ['id' => '', 'kind' => 'prompt', 'title' => '', 'category' => '', 'sub' => '', 'ai' => [], 'text' => '', 'url' => '', 'live' => true, 'createdAt' => '', 'updatedAt' => ''];
+        $x += ['id' => '', 'kind' => 'prompt', 'title' => '', 'category' => '', 'sub' => '', 'ai' => [], 'country' => '', 'text' => '', 'url' => '', 'live' => true, 'createdAt' => '', 'updatedAt' => ''];
         $x['ai'] = array_values(array_intersect(FT_AI, (array)$x['ai']));
         return $x;
     }, $list);
@@ -96,12 +100,16 @@ function ft_render(): string {
     $prompts = array_values(array_filter($items, fn($x) => $x['kind'] === 'prompt'));
     $tools = array_values(array_filter($items, fn($x) => $x['kind'] === 'tool'));
     $ntools = count($tools) + count(FT_BUILTIN);
+    $sups = array_values(array_filter($items, fn($x) => $x['kind'] === 'supplier' && isset(FT_COUNTRIES[$x['country']])));
+    usort($sups, fn($a, $b) => strcasecmp($a['title'], $b['title']));
+    $byC = array_fill_keys(array_keys(FT_COUNTRIES), []);
+    foreach ($sups as $x) $byC[$x['country']][] = $x;
 
     // Chooser: the two valleys, with the numbers.
     $topics = 0; foreach (FT_CATS as $l) $topics += count($l);
     $o = '<div class="ft-choose" data-ft-choose>'
        . '<ul class="ft-stats" aria-label="In the valleys">'
-       . '<li><b>' . count(FT_AI) . '</b><span>AI tools</span></li><li><b>' . count(FT_CATS) . '</b><span>Categories</span></li><li><b>' . $topics . '</b><span>Topics</span></li><li><b>' . count($prompts) . '</b><span>Prompts</span></li><li><b>' . count($tools) . '</b><span>Tools</span></li></ul>'
+       . '<li><b>' . count(FT_AI) . '</b><span>AI tools</span></li><li><b>' . count(FT_CATS) . '</b><span>Categories</span></li><li><b>' . $topics . '</b><span>Topics</span></li><li><b>' . count($prompts) . '</b><span>Prompts</span></li><li><b>' . count($tools) . '</b><span>Tools</span></li><li><b>' . count($sups) . '</b><span>Suppliers</span></li></ul>'
        . '<div class="ft-doors">'
        . '<a class="ft-door ft-door--prompts" href="#prompts" data-ft-open="prompts"><span class="ft-door__top"><span class="ft-door__icon">' . ft_icon('bot') . '</span><span class="ft-door__badge">' . count($prompts) . ' prompts</span></span>'
        . '<b class="ft-door__title">AI Prompts Valley</b><span class="ft-door__text">Ready-to-use prompts for ChatGPT, Claude, Gemini, Midjourney and more, sorted into ' . count(FT_CATS) . ' categories and ' . $topics . ' topics.</span>'
@@ -111,11 +119,15 @@ function ft_render(): string {
        . '<b class="ft-door__title">Tools Valley</b><span class="ft-door__text">Hand-picked tools for business, e-commerce, design and trading, each with a short note on what it does.</span>'
        . '<span class="ft-door__chips"><span>Free to start</span><span>Searchable</span><span>Opens in a new tab</span></span>'
        . '<span class="ft-door__cta">Open the Tools Valley' . ft_icon('arrow-right') . '</span></a>'
+       . '<a class="ft-door ft-door--sup" href="#suppliers" data-ft-open="suppliers"><span class="ft-door__top"><span class="ft-door__icon">' . ft_icon('store') . '</span><span class="ft-door__badge">' . count($sups) . ' suppliers</span></span>'
+       . '<b class="ft-door__title">Wholesale Suppliers</b><span class="ft-door__text">Wholesale supplier websites in the UK, the USA and Australia, sorted by country, to find stock for your online store.</span>'
+       . '<span class="ft-door__chips">' . implode('', array_map(fn($c) => '<span>' . $c[1] . ' ' . ft_e($c[0]) . '</span>', FT_COUNTRIES)) . '</span>'
+       . '<span class="ft-door__cta">Open Wholesale Suppliers' . ft_icon('arrow-right') . '</span></a>'
        . '</div></div>';
 
     // ---- AI Prompts Valley ----
     $o .= '<section class="ft-valley" id="prompts" data-ft-valley="prompts" aria-labelledby="ft-prompts">'
-        . '<div class="ft-valley__head ft-valley__head--prompts"><a class="ft-back" href="#" data-ft-back>' . ft_icon('chevron-left') . 'Both valleys</a>'
+        . '<div class="ft-valley__head ft-valley__head--prompts"><a class="ft-back" href="#" data-ft-back>' . ft_icon('chevron-left') . 'All valleys</a>'
         . '<div class="ft-valley__intro"><span class="ft-valley__icon">' . ft_icon('bot') . '</span><div><h2 id="ft-prompts" class="ft-valley__title">AI Prompts Valley</h2></div></div></div>'
         . '<div class="ft-toolbar"><div class="ft-bar"><div class="ft-sort" role="group" aria-label="Show prompts"><button type="button" data-ft-sort="cat" aria-pressed="true">By category</button><button type="button" data-ft-sort="name" aria-pressed="false">By name (A–Z)</button></div>'
         . '<label class="ft-search">' . ft_icon('search') . '<span class="sr-only">Search prompts</span><input type="search" placeholder="Search prompts…" data-ft-search="prompts" autocomplete="off"></label></div></div>';
@@ -169,7 +181,7 @@ function ft_render(): string {
 
     // ---- Tools Valley ----
     $o .= '<section class="ft-valley" id="tools" data-ft-valley="tools" aria-labelledby="ft-tools">'
-        . '<div class="ft-valley__head ft-valley__head--tools"><a class="ft-back" href="#" data-ft-back>' . ft_icon('chevron-left') . 'Both valleys</a>'
+        . '<div class="ft-valley__head ft-valley__head--tools"><a class="ft-back" href="#" data-ft-back>' . ft_icon('chevron-left') . 'All valleys</a>'
         . '<div class="ft-valley__intro"><span class="ft-valley__icon">' . ft_icon('layers') . '</span><div><h2 id="ft-tools" class="ft-valley__title">Tools Valley</h2><p>Hand-picked tools we use and recommend. Each one opens on its own website.</p></div></div></div>'
         . '<div class="ft-toolbar ft-toolbar--tools"><label class="ft-search">' . ft_icon('search') . '<span class="sr-only">Search tools</span><input type="search" placeholder="Search tools…" data-ft-search="tools" autocomplete="off"></label></div>';
     $o .= '<div class="ft-grid">';
@@ -193,5 +205,39 @@ function ft_render(): string {
     }
     $o .= '</div>';
     $o .= '<p class="ft-none" data-ft-none="tools" hidden>No tools match your search.</p></section>';
+
+    // ---- Wholesale Suppliers: a tab per country; without JavaScript every country shows, one under another ----
+    $o .= '<section class="ft-valley" id="suppliers" data-ft-valley="suppliers" aria-labelledby="ft-sup">'
+        . '<div class="ft-valley__head ft-valley__head--sup"><a class="ft-back" href="#" data-ft-back>' . ft_icon('chevron-left') . 'All valleys</a>'
+        . '<div class="ft-valley__intro"><span class="ft-valley__icon">' . ft_icon('store') . '</span><div><h2 id="ft-sup" class="ft-valley__title">Wholesale Suppliers</h2><p>Choose a country to see its wholesale supplier websites. Each one opens on its own website.</p></div></div></div>'
+        . '<div class="sup-bar"><div class="sup-tabs" role="tablist" aria-label="Choose a country">';
+    $first = true;
+    foreach (FT_COUNTRIES as $k => [$short, $flag, $full]) {
+        $o .= '<button type="button" class="sup-tab" role="tab" id="sup-tab-' . $k . '" aria-controls="sup-' . $k . '" aria-selected="' . ($first ? 'true' : 'false') . '" data-sup-c="' . $k . '"><span class="sup-tab__flag" aria-hidden="true">' . $flag . '</span><span class="sup-tab__name">' . ft_e($short) . '</span><em>' . count($byC[$k]) . '</em></button>';
+        $first = false;
+    }
+    $o .= '</div><label class="ft-search">' . ft_icon('search') . '<span class="sr-only">Search suppliers</span><input type="search" placeholder="Search suppliers…" data-ft-search="suppliers" autocomplete="off"></label></div>';
+    foreach (FT_COUNTRIES as $k => [$short, $flag, $full]) {
+        $list = $byC[$k];
+        $o .= '<section class="sup-panel" id="sup-' . $k . '" role="tabpanel" aria-labelledby="sup-tab-' . $k . '" data-sup-panel="' . $k . '">'
+            . '<header class="sup-panel__head"><span class="sup-panel__flag" aria-hidden="true">' . $flag . '</span><div><h3>Wholesale suppliers in ' . ($k === 'usa' ? 'the ' : ($k === 'uk' ? 'the ' : '')) . ft_e($full) . '</h3><small>' . count($list) . (count($list) === 1 ? ' supplier' : ' suppliers') . '</small></div></header>';
+        if (!$list) $o .= '<p class="ft-empty">Suppliers for ' . ft_e($short) . ' are coming soon.</p>';
+        else {
+            $o .= '<div class="ft-grid">';
+            foreach ($list as $x) {
+                $host = preg_replace('#^www\.#', '', (string)parse_url($x['url'], PHP_URL_HOST));
+                $o .= '<article class="ft-card ft-card--tool sup-card" data-kind="supplier" data-q="' . ft_e(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['text'] . ' ' . $host)) . '">'
+                    . '<div class="ft-tool__head"><span class="ft-tool__mono" aria-hidden="true">' . ft_e(mb_strtoupper(mb_substr($x['title'], 0, 1))) . '</span><div><h4 class="ft-card__title">' . ft_e($x['title']) . '</h4>'
+                    . ($x['category'] !== '' ? '<span class="ft-tag">' . ft_e($x['category']) . '</span>' : '') . '</div></div>'
+                    . ($x['text'] !== '' ? '<p class="ft-card__text">' . nl2br(ft_e($x['text'])) . '</p>' : '')
+                    . ($host !== '' ? '<p class="sup-card__host">' . ft_icon('globe') . ft_e($host) . '</p>' : '')
+                    . '<a class="btn btn--accent btn--sm" href="' . ft_e($x['url']) . '" target="_blank" rel="nofollow noopener noreferrer">Visit website<svg class="icon btn__arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>'
+                    . '</article>';
+            }
+            $o .= '</div>';
+        }
+        $o .= '</section>';
+    }
+    $o .= '<p class="ft-none" data-ft-none="suppliers" hidden>No suppliers match your search in this country.</p></section>';
     return $o;
 }

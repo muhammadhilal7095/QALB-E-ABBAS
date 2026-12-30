@@ -51,7 +51,7 @@
     }
     function apply() {
       var filtering = !!(ai || q), total = 0;
-      if (mode !== "name") home.forEach(function (h) { h[1].appendChild(h[0]); });
+      home.forEach(function (h) { h[1].appendChild(h[0]); });   // every card back in its topic first; the A–Z list is built again below (only the chosen topic)
       cards.forEach(function (c) { var ok = match(c); c.hidden = !ok; if (ok) total++; });
       // counts in the sidebar follow the AI tool and the search
       panels.forEach(function (p) {

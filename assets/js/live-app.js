@@ -260,7 +260,7 @@
     pre.hidden = true; call.hidden = false; document.body.classList.add("lv-incall");
     if (actx && actx.state === "suspended") actx.resume().catch(function () {});   // joining was a click: sound may start now
     $("[data-lv-ctitle]").textContent = S.title || "Qalb-E-Abbas Live";
-    if (!S.speaker) { S.mic = false; S.cam = false; var a = micTrack(); if (a) a.enabled = false; }
+    if (!S.speaker || S.mod) { S.mic = false; S.cam = false; var a = micTrack(); if (a) a.enabled = false; }   // moderators start muted; they unmute with the mic button
     $("[data-lv-rec]").hidden = !S.host;
     (j.chat || []).forEach(function (m) { addChat(m.name, m.data, m.at * 1000, false); });
     var chatIn = $("[data-lv-chatform] input");
@@ -275,7 +275,7 @@
     poll();
     window.addEventListener("pagehide", beaconLeave);
     if (S.host) toast("You are the host. Use earphones or a headset: without them, when a viewer speaks, one of you cuts the other out.");
-    else if (S.mod) toast("You are a moderator: open People to let guests in and to invite them to speak.");
+    else if (S.mod) toast("You are a moderator: press the microphone to talk. Open People to let guests in and invite them to speak.");
     else if (!S.speaker) toast("You joined as a viewer. Raise your hand to ask to speak.");
   }
   function tick() {

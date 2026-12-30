@@ -69,7 +69,7 @@ function lr_enter(array &$room, string $id, string $secretHash, string $name, st
     if ($isHost) $room['ended'] = false;
     $room['n'] = (int)($room['n'] ?? 0) + 1;   // this person's guest number for the session
     $room['peers'][$id] = ['num' => $room['n'], 'id' => $id, 'secret' => $secretHash, 'name' => $isHost ? $name . ' (Host)' : ($role === 'mod' ? $name . ' (Moderator)' : $name), 'host' => $isHost, 'mod' => $role === 'mod',
-        'speaker' => $isHost || $mode === 'meeting', 'hand' => false, 'mic' => false, 'cam' => false, 'share' => false, 'seen' => time(), 'joined' => microtime(true)];
+        'speaker' => $isHost || $role === 'mod' || $mode === 'meeting', 'hand' => false, 'mic' => false, 'cam' => false, 'share' => false, 'seen' => time(), 'joined' => microtime(true)];
     $room['hostIn'] = $room['hostIn'] || $isHost;
     lr_log($room, 'join', ['id' => $id, 'name' => $room['peers'][$id]['name'], 'host' => $isHost, 'count' => count($room['peers'])]);
     $sinceSeq = (int)$room['seq'];
@@ -82,7 +82,7 @@ function lr_enter(array &$room, string $id, string $secretHash, string $name, st
 }
 function lr_joined(array $s, string $id, string $secret, string $role, string $mode, array $out): void {
     $isHost = $role === 'host';
-    qa_json(200, ['ok' => true, 'id' => $id, 'secret' => $secret, 'host' => $isHost, 'mod' => $role === 'mod', 'speaker' => $isHost || $mode === 'meeting', 'mode' => $mode,
+    qa_json(200, ['ok' => true, 'id' => $id, 'secret' => $secret, 'host' => $isHost, 'mod' => $role === 'mod', 'speaker' => $isHost || $role === 'mod' || $mode === 'meeting', 'mode' => $mode,
         'title' => (string)$s['liveTitle'], 'ice' => qa_live_ice(), 'sfu' => qa_sfu_on(),
         'yt' => qa_yt_embed($isHost)] + $out);   // big sessions: the YouTube Live (muted for the host, so it doesn't echo)
 }

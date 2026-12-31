@@ -1600,7 +1600,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=31"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=32"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2887,10 +2887,6 @@ if ($tab === 'freetools') {
         echo '<section class="card ftx ftx--' . $ft . '" data-ftx id="ft-' . ($ft === 'supplier' ? 'suppliers' : $ft . 's') . '"><div class="ftx__bar">'
            . '<div class="ftx__title"><h2>' . $kinds[$ft][3] . ' <small data-ftx-n>' . count($rows) . '</small></h2><p>' . ($ft === 'prompt' ? 'Prompts people copy from the AI Prompts Valley.' : ($ft === 'tool' ? 'Tools linked from the Tools Valley. The Invoice and Quotation generators are built in.' : 'Supplier websites, sorted by country, in the Wholesale Suppliers valley.')) . '</p></div>'
            . '<div class="ftx__tools"><label class="ftx__find">' . icon('search') . '<input type="search" class="ftx__search" placeholder="Search ' . ($ft === 'supplier' ? 'suppliers' : ($ft === 'tool' ? 'tools' : 'prompts')) . '…" data-ftx-q aria-label="Search this list"></label>';
-        if ($ft === 'prompt') {
-            $pc = array_values(array_unique(array_filter(array_column($rows, 'category'))));
-            echo '<select class="ftx__sel" data-ftx-f aria-label="Category"><option value="">All categories</option>' . implode('', array_map(fn($c) => '<option value="' . h(mb_strtolower($c)) . '">' . h($c) . '</option>', $pc)) . '</select>';
-        }
         echo '<a class="btn btn--primary btn--sm" href="/admin/?tab=freetools&item=new&kind=' . $ft . '">+ Add ' . ($ft === 'supplier' ? 'a supplier' : ($ft === 'tool' ? 'a tool' : 'a prompt')) . '</a></div></div>';
         if ($ft === 'supplier' && $rows) {
             echo '<div class="ftx__chips" role="group" aria-label="Country"><button type="button" class="is-on" data-ftx-c="">All <b>' . count($rows) . '</b></button>';
@@ -2898,6 +2894,36 @@ if ($tab === 'freetools') {
             echo '</div>';
         }
         if (!$rows) echo empty_state($ft === 'prompt' ? 'No prompts yet. Add your first one with “+ Add a prompt”.' : ($ft === 'supplier' ? 'No suppliers yet. Add your first one with “+ Add a supplier” (UK, USA or Australia).' : 'No tools yet. Add your first one with “+ Add a tool”. The Invoice and Quotation generators are built in and always show.'));
+        elseif ($ft === 'prompt') {
+            $key = fn($x) => mb_strtolower($x['category']) . '|' . mb_strtolower($x['sub']);
+            $cnt = [];
+            foreach ($rows as $x) { $c = mb_strtolower($x['category']); $cnt[$c] = ($cnt[$c] ?? 0) + 1; $cnt[$key($x)] = ($cnt[$key($x)] ?? 0) + 1; }
+            $other = array_values(array_unique(array_filter(array_map(fn($x) => isset(FT_CATS[$x['category']]) ? '' : ($x['category'] !== '' ? $x['category'] : 'No category'), $rows))));
+            echo '<div class="ftx-pv"><details class="ftx-pv__side" open data-ftx-side><summary><span>Category</span><b data-ftx-where>All prompts</b>' . icon('arrow') . '</summary><nav aria-label="Prompt categories">'
+               . '<button type="button" class="ftx-pv__all is-on" data-ftx-p="">All prompts<em>' . count($rows) . '</em></button>';
+            foreach (FT_CATS as $c => $subs) {
+                $lc = mb_strtolower($c);
+                echo '<div class="ftx-pv__grp"><button type="button" class="ftx-pv__cat" data-ftx-p="' . h($lc) . '">' . h($c) . '<em>' . ($cnt[$lc] ?? 0) . '</em></button>';
+                foreach ($subs as $sub) { $k = $lc . '|' . mb_strtolower($sub); echo '<button type="button" class="ftx-pv__top' . (empty($cnt[$k]) ? ' is-empty' : '') . '" data-ftx-p="' . h($k) . '">' . h($sub) . '<em>' . ($cnt[$k] ?? '–') . '</em></button>'; }
+                echo '</div>';
+            }
+            if ($other) {
+                echo '<div class="ftx-pv__grp"><p class="ftx-pv__lbl">Other</p>';
+                foreach ($other as $c) { $lc = $c === 'No category' ? '' : mb_strtolower($c); echo '<button type="button" class="ftx-pv__top" data-ftx-p="' . h($lc === '' ? '|' : $lc) . '">' . h($c) . '<em>' . ($lc === '' ? count(array_filter($rows, fn($x) => $x['category'] === '')) : ($cnt[$lc] ?? 0)) . '</em></button>'; }
+                echo '</div>';
+            }
+            echo '</nav></details><div class="ftx-pv__main"><ul class="ftx-cards">';
+            foreach ($rows as $x) {
+                echo '<li class="ftx-card ftx__row' . ($x['live'] ? '' : ' is-off') . '" data-q="' . h(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['sub'] . ' ' . implode(' ', $x['ai']) . ' ' . $x['text'])) . '" data-p="' . h($key($x)) . '">'
+                   . '<div class="ftx-card__top"><span class="ftx__logo">' . icon('chat') . '</span><span class="ftx__state"><i></i>' . ($x['live'] ? 'Live' : 'Hidden') . '</span></div>'
+                   . '<b class="ftx-card__title">' . h($x['title']) . '</b>'
+                   . '<small class="ftx-card__meta">' . ($x['sub'] !== '' ? h($x['sub']) : h($x['category'] !== '' ? $x['category'] : 'No category')) . '</small>'
+                   . ($x['ai'] ? '<span class="ftx-card__ai">' . implode('', array_map(fn($a) => '<i>' . h($a) . '</i>', $x['ai'])) . '</span>' : '<span class="ftx-card__ai"><i class="is-any">Any AI tool</i></span>')
+                   . '<div class="ftx-card__foot"><small>' . ($x['updatedAt'] ? ago($x['updatedAt']) : '') . '</small><span class="ftx__acts"><a class="ftx__edit" href="/admin/?tab=freetools&item=' . h($x['id']) . '">Edit</a>'
+                   . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="ft_toggle"><input type="hidden" name="ft" value="prompt"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="ftx__hide">' . ($x['live'] ? 'Hide' : 'Show') . '</button></form></span></div></li>';
+            }
+            echo '</ul><p class="ftx__none" data-ftx-none hidden>Nothing matches. Try another word or category.</p></div></div>';
+        }
         else {
             echo '<ul class="ftx__list">';
             foreach ($rows as $x) {
@@ -2920,10 +2946,13 @@ if ($tab === 'freetools') {
         }
         echo '</section>';
         // search, category and country filters (this page only)
-        echo '<script>(function(){var w=document.querySelector("[data-ftx]");if(!w)return;var q=w.querySelector("[data-ftx-q]"),f=w.querySelector("[data-ftx-f]"),c="",rows=[].slice.call(w.querySelectorAll(".ftx__row")),n=w.querySelector("[data-ftx-n]"),none=w.querySelector("[data-ftx-none]");'
-           . 'function run(){var t=(q.value||"").trim().toLowerCase(),fv=f?f.value:"",k=0;rows.forEach(function(r){var ok=(!t||r.getAttribute("data-q").indexOf(t)>=0)&&(!fv||r.getAttribute("data-f")===fv)&&(!c||r.getAttribute("data-c")===c);r.hidden=!ok;if(ok)k++});n.textContent=k===rows.length?rows.length:k+" of "+rows.length;if(none)none.hidden=k>0}'
-           . 'q.addEventListener("input",run);if(f)f.addEventListener("change",run);'
-           . 'w.addEventListener("click",function(e){var b=e.target.closest("[data-ftx-c]");if(!b)return;c=b.getAttribute("data-ftx-c");[].forEach.call(w.querySelectorAll("[data-ftx-c]"),function(x){x.classList.toggle("is-on",x===b)});run()});})();</script>';
+        echo '<script>(function(){var w=document.querySelector("[data-ftx]");if(!w)return;var q=w.querySelector("[data-ftx-q]"),c="",p="",rows=[].slice.call(w.querySelectorAll(".ftx__row")),n=w.querySelector("[data-ftx-n]"),none=w.querySelector("[data-ftx-none]"),side=w.querySelector("[data-ftx-side]"),where=w.querySelector("[data-ftx-where]");'
+           . 'if(side&&window.matchMedia("(max-width: 900px)").matches)side.removeAttribute("open");'
+           . 'function inP(r){if(!p)return true;var v=r.getAttribute("data-p")||"";return p.indexOf("|")>=0?v===p:v.split("|")[0]===p}'
+           . 'function run(){var t=(q.value||"").trim().toLowerCase(),k=0;rows.forEach(function(r){var ok=(!t||r.getAttribute("data-q").indexOf(t)>=0)&&inP(r)&&(!c||r.getAttribute("data-c")===c);r.hidden=!ok;if(ok)k++});n.textContent=k===rows.length?rows.length:k+" of "+rows.length;if(none)none.hidden=k>0}'
+           . 'q.addEventListener("input",run);'
+           . 'w.addEventListener("click",function(e){var b=e.target.closest("[data-ftx-c]");if(b){c=b.getAttribute("data-ftx-c");[].forEach.call(w.querySelectorAll("[data-ftx-c]"),function(x){x.classList.toggle("is-on",x===b)});run();return}'
+           . 'b=e.target.closest("[data-ftx-p]");if(!b)return;p=b.getAttribute("data-ftx-p");[].forEach.call(w.querySelectorAll("[data-ftx-p]"),function(x){x.classList.toggle("is-on",x===b)});if(where)where.textContent=b.firstChild.textContent;run();if(side&&window.matchMedia("(max-width: 900px)").matches)side.removeAttribute("open")});})();</script>';
     }
 }
 

@@ -1600,7 +1600,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=30"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=31"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2879,13 +2879,14 @@ if ($tab === 'freetools') {
         $ft = in_array($_GET['ft'] ?? '', ['prompt', 'tool', 'supplier'], true) ? (string)$_GET['ft'] : 'prompt';
         $kinds = ['prompt' => ['AI prompts', $np, 'chat', 'AI Prompts Valley'], 'tool' => ['Tools', $nt, 'gift', 'Tools Valley'], 'supplier' => ['Wholesale suppliers', $ns, 'cart', 'Wholesale Suppliers']];
         echo '<nav class="ftx-tabs" aria-label="Free tools lists">';
-        foreach ($kinds as $k => [$lab, $n, $ic]) echo '<a class="ftx-tab' . ($k === $ft ? ' is-on' : '') . '" href="/admin/?tab=freetools&ft=' . $k . '"' . ($k === $ft ? ' aria-current="page"' : '') . '><span class="ftx-tab__ic">' . icon($ic) . '</span><span class="ftx-tab__txt"><span>' . $lab . '</span><b>' . $n . '</b></span></a>';
+        foreach ($kinds as $k => [$lab, $n, $ic]) { $off = count(array_filter($fts, fn($x) => $x['kind'] === $k && !$x['live']));
+            echo '<a class="ftx-tab ftx-tab--' . $k . ($k === $ft ? ' is-on' : '') . '" href="/admin/?tab=freetools&ft=' . $k . '"' . ($k === $ft ? ' aria-current="page"' : '') . '><span class="ftx-tab__ic">' . icon($ic) . '</span><span class="ftx-tab__txt"><span>' . $lab . '</span><b>' . $n . '</b><em>' . ($n ? ($n - $off) . ' live' . ($off ? ' · ' . $off . ' hidden' : '') : ($k === 'tool' ? '+ 2 built-in generators' : 'None yet')) . '</em></span>' . ($k === $ft ? '<i class="ftx-tab__tick">' . icon('check') . '</i>' : '') . '</a>'; }
         echo '</nav>';
         $rows = array_values(array_filter($fts, fn($x) => $x['kind'] === $ft));
         if ($ft === 'supplier') usort($rows, fn($a, $b) => (array_search($a['country'], array_keys(FT_COUNTRIES)) <=> array_search($b['country'], array_keys(FT_COUNTRIES))) ?: strcasecmp($a['title'], $b['title']));
-        echo '<section class="card ftx" data-ftx id="ft-' . ($ft === 'supplier' ? 'suppliers' : $ft . 's') . '"><div class="ftx__bar">'
-           . '<h2>' . $kinds[$ft][3] . ' <small data-ftx-n>' . count($rows) . '</small></h2>'
-           . '<div class="ftx__tools"><input type="search" class="ftx__search" placeholder="Search ' . ($ft === 'supplier' ? 'suppliers' : ($ft === 'tool' ? 'tools' : 'prompts')) . '…" data-ftx-q aria-label="Search this list">';
+        echo '<section class="card ftx ftx--' . $ft . '" data-ftx id="ft-' . ($ft === 'supplier' ? 'suppliers' : $ft . 's') . '"><div class="ftx__bar">'
+           . '<div class="ftx__title"><h2>' . $kinds[$ft][3] . ' <small data-ftx-n>' . count($rows) . '</small></h2><p>' . ($ft === 'prompt' ? 'Prompts people copy from the AI Prompts Valley.' : ($ft === 'tool' ? 'Tools linked from the Tools Valley. The Invoice and Quotation generators are built in.' : 'Supplier websites, sorted by country, in the Wholesale Suppliers valley.')) . '</p></div>'
+           . '<div class="ftx__tools"><label class="ftx__find">' . icon('search') . '<input type="search" class="ftx__search" placeholder="Search ' . ($ft === 'supplier' ? 'suppliers' : ($ft === 'tool' ? 'tools' : 'prompts')) . '…" data-ftx-q aria-label="Search this list"></label>';
         if ($ft === 'prompt') {
             $pc = array_values(array_unique(array_filter(array_column($rows, 'category'))));
             echo '<select class="ftx__sel" data-ftx-f aria-label="Category"><option value="">All categories</option>' . implode('', array_map(fn($c) => '<option value="' . h(mb_strtolower($c)) . '">' . h($c) . '</option>', $pc)) . '</select>';
@@ -2909,9 +2910,9 @@ if ($tab === 'freetools') {
                 if ($isS && $x['url'] !== '') $meta[] = h(preg_replace('#^www\.#', '', (string)parse_url($x['url'], PHP_URL_HOST)));
                 if ($x['updatedAt']) $meta[] = ago($x['updatedAt']);
                 echo '<li class="ftx__row' . ($x['live'] ? '' : ' is-off') . '" data-q="' . h(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['sub'] . ' ' . implode(' ', $x['ai']) . ' ' . $x['url'])) . '" data-f="' . h(mb_strtolower($x['category'])) . '" data-c="' . h($x['country']) . '">'
-                   . ($isS ? '<span class="ftx__logo">' . ($lg !== '' ? '<img src="' . h($lg) . '" alt="" width="36" height="36" loading="lazy">' : h(mb_strtoupper(mb_substr($x['title'], 0, 1)))) . '</span>' : '')
+                   . '<span class="ftx__logo' . ($lg !== '' ? ' has-img' : '') . '">' . ($lg !== '' ? '<img src="' . h($lg) . '" alt="" width="36" height="36" loading="lazy">' : ($x['kind'] === 'prompt' ? icon('chat') : h(mb_strtoupper(mb_substr($x['title'], 0, 1))))) . '</span>'
                    . '<span class="ftx__main"><b>' . h($x['title']) . '</b><small>' . implode(' · ', $meta) . '</small></span>'
-                   . '<span class="ftx__state">' . ($x['live'] ? 'On the website' : 'Hidden') . '</span>'
+                   . '<span class="ftx__state"><i></i>' . ($x['live'] ? 'Live' : 'Hidden') . '</span>'
                    . '<span class="ftx__acts"><a class="ftx__edit" href="/admin/?tab=freetools&item=' . h($x['id']) . '">Edit</a>'
                    . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="ft_toggle"><input type="hidden" name="ft" value="' . $ft . '"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="ftx__hide">' . ($x['live'] ? 'Hide' : 'Show') . '</button></form></span></li>';
             }

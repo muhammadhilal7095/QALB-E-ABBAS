@@ -1395,65 +1395,90 @@ a.kw-chip { padding-right: 11px; }
 
 /* Free tools: one list at a time (tabs), with search and filters */
 .ftx-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0 0 18px; }
-.ftx-tab { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--muted); text-decoration: none; transition: border-color .15s, background .15s, color .15s; }
-.ftx-tab__ic { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 10px; background: var(--line-2, transparent); }
-.ftx-tab .i { width: 20px; height: 20px; }
-.ftx-tab__txt { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
-.ftx-tab__txt span { overflow: hidden; font-size: .84rem; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.ftx-tab__txt b { color: var(--ink); font-size: 1.5rem; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; }
-.ftx-tab:hover { border-color: var(--muted); color: var(--ink); }
-.ftx-tab.is-on { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 1px var(--brand); color: var(--ink); }
-.ftx-tab.is-on .ftx-tab__ic { border-color: var(--brand); color: var(--brand); }
+.ftx-tab--prompt { --k: #60A5FA; --k-soft: rgba(96, 165, 250, .12); }
+.ftx-tab--tool { --k: #2DD4BF; --k-soft: rgba(45, 212, 191, .12); }
+.ftx-tab--supplier { --k: #FBBF24; --k-soft: rgba(251, 191, 36, .12); }
+.ftx-tab { position: relative; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 18px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--muted); text-decoration: none; transition: border-color .2s, transform .2s, box-shadow .2s; }
+.ftx-tab::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--k); opacity: 0; transition: opacity .2s; }
+.ftx-tab__ic { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 12px; background: var(--k-soft); color: var(--k); }
+.ftx-tab .i { width: 22px; height: 22px; }
+.ftx-tab__txt { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+.ftx-tab__txt span { overflow: hidden; color: var(--text); font-size: .84rem; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.ftx-tab__txt b { color: var(--ink); font-size: 1.65rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; }
+.ftx-tab__txt em { overflow: hidden; color: var(--muted); font-size: .76rem; font-style: normal; white-space: nowrap; text-overflow: ellipsis; }
+.ftx-tab__tick { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--k); color: #0B0B0E; }
+.ftx-tab__tick .i { width: 13px; height: 13px; stroke-width: 3; }
+.ftx-tab:hover { border-color: color-mix(in srgb, var(--k) 45%, var(--line)); transform: translateY(-1px); }
+.ftx-tab.is-on { border-color: color-mix(in srgb, var(--k) 70%, var(--line)); background: linear-gradient(180deg, var(--k-soft), var(--card) 75%); box-shadow: 0 12px 30px -18px color-mix(in srgb, var(--k) 60%, transparent); }
+.ftx-tab.is-on::before { opacity: 1; }
 .ftx { padding: 0; overflow: hidden; }
-.ftx__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
-.ftx__bar h2 { margin: 0; }
-.ftx__bar h2 small { margin-left: 6px; color: var(--muted); font-size: .85rem; font-weight: 500; }
+.ftx--prompt { --k: #60A5FA; --k-soft: rgba(96, 165, 250, .12); }
+.ftx--tool { --k: #2DD4BF; --k-soft: rgba(45, 212, 191, .12); }
+.ftx--supplier { --k: #FBBF24; --k-soft: rgba(251, 191, 36, .12); }
+.ftx__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.ftx__title { min-width: 0; }
+.ftx__title h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.05rem; }
+.ftx__title h2 small { padding: 2px 9px; border-radius: 999px; background: var(--k-soft); color: var(--k); font-size: .76rem; font-weight: 700; }
+.ftx__title p { margin: 4px 0 0; color: var(--muted); font-size: .82rem; }
 .ftx__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ftx__search, .ftx__sel { width: auto; min-width: 0; height: 36px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-size: .88rem; }
-.ftx__search { width: 240px; }
-.ftx__sel { max-width: 220px; }
-.ftx__search:focus, .ftx__sel:focus { outline: none; border-color: var(--brand); }
-.ftx__chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
-.ftx__chips button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
-.ftx__chips button b { color: var(--muted); font-weight: 500; }
+.ftx__find { position: relative; display: block; margin: 0; }
+.ftx__find .i { position: absolute; left: 11px; top: 50%; width: 16px; height: 16px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }
+.ftx__search, .ftx__sel { width: auto; min-width: 0; height: 38px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: .88rem; transition: border-color .15s, box-shadow .15s; }
+.ftx__search { width: 250px; padding-left: 34px; }
+.ftx__sel { max-width: 230px; }
+.ftx__search:focus, .ftx__sel:focus { outline: none; border-color: var(--k); box-shadow: 0 0 0 3px var(--k-soft); }
+.ftx__tools .btn { height: 38px; min-height: 38px; border-radius: 10px; }
+.ftx__chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--line-2, transparent); }
+.ftx__chips button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--text); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s; }
+.ftx__chips button b { color: var(--muted); font-weight: 600; }
 .ftx__chips button:hover { border-color: var(--muted); }
-.ftx__chips button.is-on { border-color: var(--brand); background: var(--brand-soft); color: var(--ink); }
+.ftx__chips button.is-on { border-color: var(--k); background: var(--k-soft); color: var(--ink); }
+.ftx__chips button.is-on b { color: var(--k); }
 .ftx__list { margin: 0; padding: 0; list-style: none; }
-.ftx__row { display: flex; align-items: center; gap: 14px; padding: 12px 18px; }
+.ftx__row { display: flex; align-items: center; gap: 14px; padding: 13px 20px; transition: background .15s; }
 .ftx__row + .ftx__row { border-top: 1px solid var(--line-2, var(--line)); }
 .ftx__row[hidden] { display: none; }
 .ftx__row:hover { background: var(--line-2, transparent); }
-.ftx__logo { display: grid; place-items: center; flex: none; width: 36px; height: 36px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #57534E; font-weight: 700; }
+.ftx__logo { display: grid; place-items: center; flex: none; width: 38px; height: 38px; overflow: hidden; border-radius: 10px; background: var(--k-soft); color: var(--k); font-weight: 700; }
+.ftx__logo .i { width: 18px; height: 18px; }
+.ftx__logo.has-img { border: 1px solid var(--line); background: #fff; }
 .ftx__logo img { width: 100%; height: 100%; padding: 3px; object-fit: contain; }
 .ftx__main { flex: 1; min-width: 0; }
 .ftx__main b { display: block; overflow: hidden; color: var(--ink); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.ftx__main small { display: block; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: .8rem; white-space: nowrap; text-overflow: ellipsis; }
-.ftx__state { flex: none; padding: 2px 8px; border-radius: 999px; background: rgba(34, 197, 94, .12); color: #22A05B; font-size: .74rem; font-weight: 600; }
-.ftx__row.is-off .ftx__state { background: rgba(148, 163, 184, .16); color: var(--muted); }
+.ftx__main small { display: block; margin-top: 3px; overflow: hidden; color: var(--muted); font-size: .8rem; white-space: nowrap; text-overflow: ellipsis; }
+.ftx__state { display: inline-flex; flex: none; align-items: center; gap: 6px; min-width: 70px; color: #34D399; font-size: .8rem; font-weight: 600; }
+.ftx__state i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px rgba(52, 211, 153, .16); }
+.ftx__row.is-off .ftx__state { color: var(--muted); }
+.ftx__row.is-off .ftx__state i { box-shadow: none; }
 .ftx__row.is-off .ftx__main b { color: var(--muted); }
+.ftx__row.is-off .ftx__logo { opacity: .55; }
 .ftx__acts { display: flex; flex: none; align-items: center; gap: 6px; }
 .ftx__acts form { margin: 0; }
-.ftx__edit, .ftx__hide { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: .84rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.ftx__edit, .ftx__hide { display: inline-flex; align-items: center; height: 32px; padding: 0 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: .82rem; font-weight: 600; text-decoration: none; cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
 .ftx__hide { color: var(--muted); }
-.ftx__edit:hover, .ftx__hide:hover { border-color: var(--brand); color: var(--brand); }
-.ftx__none { margin: 0; padding: 24px 18px; color: var(--muted); text-align: center; }
+.ftx__edit:hover { border-color: var(--k); background: var(--k-soft); color: var(--ink); }
+.ftx__hide:hover { border-color: var(--muted); color: var(--ink); }
+.ftx__none { margin: 0; padding: 28px 20px; color: var(--muted); text-align: center; }
 .ftx .empty { margin: 18px; }
 @media (max-width: 760px) {
   .ftx-tabs { gap: 8px; }
-  .ftx-tab { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
-  .ftx-tab__ic { width: 34px; height: 34px; border-radius: 8px; }
-  .ftx-tab .i { width: 17px; height: 17px; }
+  .ftx-tab { flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px; }
+  .ftx-tab__ic { width: 36px; height: 36px; border-radius: 10px; }
+  .ftx-tab .i { width: 18px; height: 18px; }
   .ftx-tab__txt span { font-size: .76rem; white-space: normal; line-height: 1.25; }
-  .ftx-tab__txt b { font-size: 1.25rem; }
+  .ftx-tab__txt b { font-size: 1.3rem; }
+  .ftx-tab__txt em { font-size: .7rem; white-space: normal; }
+  .ftx-tab__tick { top: 10px; right: 10px; width: 18px; height: 18px; }
   .ftx__bar { padding: 14px; }
-  .ftx__tools { width: 100%; }
-  .ftx__search { flex: 1 1 160px; width: auto; }
+  .ftx__tools, .ftx__find { width: 100%; }
+  .ftx__find { flex: 1 1 100%; }
+  .ftx__search { width: 100%; }
   .ftx__sel { flex: 1 1 140px; max-width: none; }
-  .ftx__tools .btn { flex: 1 1 100%; justify-content: center; }
+  .ftx__tools .btn { flex: 1 1 140px; justify-content: center; }
   .ftx__chips { padding: 10px 14px; }
   .ftx__row { flex-wrap: wrap; gap: 8px 12px; padding: 12px 14px; }
   .ftx__main { flex: 1 1 calc(100% - 60px); }
   .ftx__main b, .ftx__main small { white-space: normal; }
-  .ftx__state { order: 3; }
+  .ftx__state { order: 3; margin-left: 50px; }
   .ftx__acts { order: 4; margin-left: auto; }
 }

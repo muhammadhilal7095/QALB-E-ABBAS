@@ -234,13 +234,15 @@ function ft_render(): string {
             foreach ($list as $x) {
                 $host = preg_replace('#^www\.#', '', (string)parse_url($x['url'], PHP_URL_HOST));
                 $logo = preg_match('#^/blog-img/[A-Za-z0-9._-]+$#', (string)$x['logo']) ? $x['logo'] : '';
+                $eye = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+                $cp = '<svg class="icon sup-ic__copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><svg class="icon sup-ic__ok" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
                 $o .= '<article class="ft-card ft-card--tool sup-card" data-kind="supplier" data-q="' . ft_e(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['text'] . ' ' . $host)) . '">'
-                    . '<div class="sup-card__head">' . ($logo !== '' ? '<span class="sup-card__logo"><img src="' . ft_e($logo) . '" alt="' . ft_e($x['title']) . ' logo" width="56" height="56" loading="lazy" decoding="async"></span>' : '<span class="ft-tool__mono" aria-hidden="true">' . ft_e(mb_strtoupper(mb_substr($x['title'], 0, 1))) . '</span>')
-                    . '<div class="sup-card__name"><h4 class="ft-card__title">' . ft_e($x['title']) . '</h4>' . ($x['category'] !== '' ? '<span class="ft-tag">' . ft_e($x['category']) . '</span>' : '') . '</div></div>'
-                    . ($x['text'] !== '' ? '<p class="ft-card__text">' . nl2br(ft_e($x['text'])) . '</p>' : '')
-                    . ($host !== '' ? '<p class="sup-card__host">' . ft_icon('globe') . ft_e($host) . '</p>' : '')
-                    . '<div class="sup-card__acts"><a class="sup-btn sup-btn--view" href="' . ft_e($x['url']) . '" target="_blank" rel="nofollow noopener noreferrer"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>View website</a>'
-                    . '<button type="button" class="sup-btn sup-btn--copy" data-sup-copy="' . ft_e($x['url']) . '" aria-label="Copy the link to ' . ft_e($x['title']) . '"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg><span>Copy link</span></button></div>'
+                    . ($logo !== '' ? '<span class="sup-card__logo"><img src="' . ft_e($logo) . '" alt="' . ft_e($x['title']) . ' logo" width="40" height="40" loading="lazy" decoding="async"></span>' : '<span class="ft-tool__mono" aria-hidden="true">' . ft_e(mb_strtoupper(mb_substr($x['title'], 0, 1))) . '</span>')
+                    . '<div class="sup-card__body"><div class="sup-card__name"><h4 class="ft-card__title" title="' . ft_e($x['title']) . '">' . ft_e($x['title']) . '</h4>' . ($x['category'] !== '' ? '<span class="ft-tag" title="' . ft_e($x['category']) . '">' . ft_e($x['category']) . '</span>' : '') . '</div>'
+                    . ($x['text'] !== '' ? '<p class="sup-card__text">' . ft_e($x['text']) . '</p>' : '')
+                    . ($host !== '' ? '<p class="sup-card__host">' . ft_icon('globe') . '<span>' . ft_e($host) . '</span></p>' : '') . '</div>'
+                    . '<div class="sup-card__acts"><a class="sup-ic sup-ic--view" href="' . ft_e($x['url']) . '" target="_blank" rel="nofollow noopener noreferrer" title="View website" aria-label="View the ' . ft_e($x['title']) . ' website">' . $eye . '</a>'
+                    . '<button type="button" class="sup-ic sup-ic--copy" data-sup-copy="' . ft_e($x['url']) . '" title="Copy link" aria-label="Copy the link to ' . ft_e($x['title']) . '">' . $cp . '</button></div>'
                     . '</article>';
             }
             $o .= '</div>';

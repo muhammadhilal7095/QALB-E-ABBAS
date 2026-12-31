@@ -1600,7 +1600,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=29"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=30"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2879,7 +2879,7 @@ if ($tab === 'freetools') {
         $ft = in_array($_GET['ft'] ?? '', ['prompt', 'tool', 'supplier'], true) ? (string)$_GET['ft'] : 'prompt';
         $kinds = ['prompt' => ['AI prompts', $np, 'chat', 'AI Prompts Valley'], 'tool' => ['Tools', $nt, 'gift', 'Tools Valley'], 'supplier' => ['Wholesale suppliers', $ns, 'cart', 'Wholesale Suppliers']];
         echo '<nav class="ftx-tabs" aria-label="Free tools lists">';
-        foreach ($kinds as $k => [$lab, $n, $ic]) echo '<a class="ftx-tab' . ($k === $ft ? ' is-on' : '') . '" href="/admin/?tab=freetools&ft=' . $k . '"' . ($k === $ft ? ' aria-current="page"' : '') . '>' . icon($ic) . '<span>' . $lab . '</span><b>' . $n . '</b></a>';
+        foreach ($kinds as $k => [$lab, $n, $ic]) echo '<a class="ftx-tab' . ($k === $ft ? ' is-on' : '') . '" href="/admin/?tab=freetools&ft=' . $k . '"' . ($k === $ft ? ' aria-current="page"' : '') . '><span class="ftx-tab__ic">' . icon($ic) . '</span><span class="ftx-tab__txt"><span>' . $lab . '</span><b>' . $n . '</b></span></a>';
         echo '</nav>';
         $rows = array_values(array_filter($fts, fn($x) => $x['kind'] === $ft));
         if ($ft === 'supplier') usort($rows, fn($a, $b) => (array_search($a['country'], array_keys(FT_COUNTRIES)) <=> array_search($b['country'], array_keys(FT_COUNTRIES))) ?: strcasecmp($a['title'], $b['title']));

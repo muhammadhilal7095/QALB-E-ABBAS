@@ -465,6 +465,9 @@
     text: '<path d="M5 5h12M11 5v13"/>',
     ruler: '<path d="M3 15L15 3l4 4L7 19z"/><path d="M7 11l2 2M10 8l2 2M13 5l2 2"/>',
     trash: '<path d="M4 6h14M9 6V4h4v2M6 6l1 13h8l1-13"/>',
+    zin: '<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L19 19M7.5 10h5M10 7.5v5"/>',
+    zout: '<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L19 19M7.5 10h5"/>',
+    zfit: '<path d="M4 11a7 7 0 1 0 2.1-5"/><path d="M4 3v4h4"/>',
     ind: '<path d="M3 18h16M5 14l4-5 3 3 5-7"/>',
     cam: '<path d="M4 7h3l2-2h4l2 2h3v11H4z"/><circle cx="11" cy="12" r="3"/>',
     full: '<path d="M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5"/>',
@@ -488,7 +491,11 @@
   var side = document.createElement("div"); side.className = "se-gb__side"; side.setAttribute("role", "toolbar"); side.setAttribute("aria-label", "Drawing tools");
   side.innerHTML = [["cursor", "cursor", "Cross"], ["line", "line2", "Trend line"], ["hline", "hline", "Horizontal line"], ["rect", "rect", "Box"], ["text", "text", "Text"], ["ruler", "ruler", "Measure"]].map(function (t) {
     return '<button type="button" data-gb-tool="' + t[0] + '" title="' + t[2] + '" aria-label="' + t[2] + '">' + svg(t[1]) + "</button>";
-  }).join("") + '<span class="se-gb__hr"></span><button type="button" data-gb-clear title="Remove my drawings" aria-label="Remove my drawings">' + svg("trash") + "</button>";
+  }).join("") + '<span class="se-gb__hr"></span>' +
+    '<button type="button" data-gb-zoom="in" title="Zoom in" aria-label="Zoom in">' + svg("zin") + "</button>" +
+    '<button type="button" data-gb-zoom="out" title="Zoom out" aria-label="Zoom out">' + svg("zout") + "</button>" +
+    '<button type="button" data-gb-zoom="fit" title="Reset the view" aria-label="Reset the view">' + svg("zfit") + "</button>" +
+    '<span class="se-gb__hr"></span><button type="button" data-gb-clear title="Remove my drawings" aria-label="Remove my drawings">' + svg("trash") + "</button>";
   gb.insertBefore(side, gb.firstChild); gb.insertBefore(top, gb.firstChild);
   gb.appendChild(top.querySelector("[data-gb-menu]"));   // outside the scrolling bar so it isn't cut off
   pro.classList.add("has-gb");
@@ -819,6 +826,7 @@
     } else if (b.hasAttribute("data-gb-indbtn")) {
       var m = gb.querySelector("[data-gb-menu]"); m.hidden = !m.hidden; b.setAttribute("aria-expanded", m.hidden ? "false" : "true");
     } else if (b.hasAttribute("data-gb-tool")) setTool(b.getAttribute("data-gb-tool"));
+    else if (b.hasAttribute("data-gb-zoom")) zoom(b.getAttribute("data-gb-zoom"));
     else if (b.hasAttribute("data-gb-clear")) {
       if (D.items.length && window.confirm("Remove all your drawings on this market?")) { D.items = []; dSave(); }
       D.temp = null; D.first = null; if (S.dr) S.dr.update();
@@ -849,6 +857,18 @@
     if (e.key === "Escape" && pro.classList.contains("is-full") && !document.fullscreenElement) setFull(false);
     if (e.key === "Escape" && (D.first || D.temp || D.tool !== "cursor")) { setTool("cursor"); }
   });
+  // Zoom buttons: in / out keep the newest candle where it is (like TradingView); "fit" goes back to the normal view.
+  function zoom(how) {
+    if (!S.chart) return;
+    var ts = S.chart.timeScale(), r = ts.getVisibleLogicalRange(), n = S.B ? S.B.length : 0;
+    if (how === "fit" || !r) {
+      ts.setVisibleLogicalRange({ from: Math.max(0, n - 160), to: n + 45 });
+      S.chart.priceScale("right").applyOptions({ autoScale: true });
+      return;
+    }
+    var w = r.to - r.from, nw = Math.max(12, Math.min(3000, how === "in" ? w * 0.7 : w / 0.7));
+    ts.setVisibleLogicalRange({ from: r.to - nw, to: r.to });
+  }
   // Phones without the Fullscreen API: move the chart box to the top of the page (outside boxes that would trap it) and back.
   var holder = null;
   function setFull(on) {

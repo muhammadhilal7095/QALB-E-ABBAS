@@ -223,6 +223,7 @@ function blog_store_image(string $tmp): ?string {
     if ($canConvert) {
         $img = match ($ext) { 'jpg' => @imagecreatefromjpeg($tmp), 'png' => @imagecreatefrompng($tmp), 'webp' => @imagecreatefromwebp($tmp), default => false };
         if ($img) {
+            imagepalettetotruecolor($img); imagealphablending($img, false); imagesavealpha($img, true);   // keep transparent backgrounds (logos)
             $w = imagesx($img); $h = imagesy($img);
             if ($w > 1600) {
                 $nh = (int)round($h * 1600 / $w);

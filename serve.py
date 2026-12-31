@@ -25,6 +25,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.to_php()
         if PHP and path.rstrip("/") == "/free-tools":   # like the live site: the cards are added by api/page.php
             self.path = "/api/page.php?p=free-tools"; return self.to_php()
+        m = re.match(r"^/blog-img/([a-z0-9.-]+)$", path)
+        if PHP and m:   # like the live .htaccess rule
+            self.path = "/api/blog-image.php?f=" + m.group(1); return self.to_php()
         if path == "/api/live.php": return serve_live.live_status(self)
         if path == "/api/news.php": return serve_live.news(self)
         if path == "/api/forecast.php": return serve_live.forecast(self)

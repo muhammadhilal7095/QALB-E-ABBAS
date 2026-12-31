@@ -188,6 +188,13 @@
       t.remove();
     });
   }
+  // copy a supplier's website link
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-sup-copy]"); if (!b) return;
+    var label = b.querySelector("span") || b, url = b.getAttribute("data-sup-copy");
+    copyText(url).then(function () { label.textContent = "Copied ✓"; b.classList.add("is-done"); }, function () { window.prompt("Copy this link:", url); });
+    clearTimeout(b._t); b._t = setTimeout(function () { label.textContent = "Copy link"; b.classList.remove("is-done"); }, 2000);
+  });
   document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-ft-copy]"); if (!b) return;
     var pre = b.closest(".ft-card").querySelector("[data-ft-text]"), label = b.querySelector("span") || b;

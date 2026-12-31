@@ -893,12 +893,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $ai = array_values(array_intersect(FT_AI, array_map('strval', (array)($_POST['ai'] ?? []))));
             }
-            $row = ['kind' => $kind, 'title' => $title, 'category' => $cat, 'sub' => $sub, 'ai' => $ai, 'country' => $kind === 'supplier' ? $country : '', 'text' => $text, 'url' => $kind !== 'prompt' ? $url : '', 'live' => !empty($_POST['live']), 'updatedAt' => qa_now()];
+            // Supplier logo (optional): a new upload replaces the old one; "Remove logo" clears it.
+            $logo = null;
+            if ($kind === 'supplier' && ($lf = $_FILES['logo'] ?? null) && ($lf['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                if ($lf['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($lf['tmp_name']) || $lf['size'] > 5 * 1024 * 1024 || !($logo = blog_store_image($lf['tmp_name']))) {
+                    flash('The logo could not be uploaded. Use a JPG, PNG or WebP image under 5 MB.', 'err'); go('tab=freetools&item=' . ($fid ?: 'new') . '&kind=supplier');
+                }
+            } elseif (!empty($_POST['logoRemove'])) $logo = '';
+            $row = [];
+            if ($logo !== null) $row['logo'] = $logo;   // null = keep the logo it has
+            $row += ['kind' => $kind, 'title' => $title, 'category' => $cat, 'sub' => $sub, 'ai' => $ai, 'country' => $kind === 'supplier' ? $country : '', 'text' => $text, 'url' => $kind !== 'prompt' ? $url : '', 'live' => !empty($_POST['live']), 'updatedAt' => qa_now()];
             qa_update('free-tools', function (array $d) use ($row, $fid) {
                 $list = array_values(array_filter((array)($d['items'] ?? []), 'is_array'));
                 $found = false;
                 foreach ($list as $i => $x) if ($fid !== '' && ($x['id'] ?? '') === $fid) { $list[$i] = $row + $x; $found = true; }
-                if (!$found) array_unshift($list, $row + ['id' => qa_id(), 'createdAt' => qa_now()]);
+                if (!$found) array_unshift($list, $row + ['id' => qa_id(), 'createdAt' => qa_now(), 'logo' => '']);
                 $d['items'] = $list;
                 return $d;
             });
@@ -1590,7 +1599,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=27"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=28"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2834,7 +2843,7 @@ if ($tab === 'freetools') {
         $cats = array_values(array_unique(array_filter(array_column(array_filter($fts, fn($y) => ($y['kind'] === 'supplier') === $isSup), 'category'))));
         echo '<a class="back" href="/admin/?tab=freetools">' . icon('back') . 'Free tools</a>';
         echo '<header class="head"><div><h1>' . ($x['id'] ? 'Edit ' : 'Add a ') . ($isSup ? 'wholesale supplier' : ($isTool ? 'free tool' : 'free prompt')) . '</h1><p class="muted">Shown on <a href="/free-tools" target="_blank" rel="noopener">qalbeabbas.com/free-tools</a> as soon as you save.</p></div></header>';
-        echo '<form method="post" class="card stack narrow">' . csrf_field() . '<input type="hidden" name="do" value="ft_save"><input type="hidden" name="fid" value="' . h($x['id']) . '">'
+        echo '<form method="post" enctype="multipart/form-data" class="card stack narrow">' . csrf_field() . '<input type="hidden" name="do" value="ft_save"><input type="hidden" name="fid" value="' . h($x['id']) . '">'
            . '<label>Type<select name="kind" data-k="' . h($x['kind']) . '" onchange="if(this.value===\'supplier\'||this.dataset.k===\'supplier\'){location=\'/admin/?tab=freetools&item=' . h($x['id'] ?: 'new') . '&kind=\'+this.value;return}var t=this.value===\'tool\',f=this.form;f.querySelector(\'[data-ft-url]\').hidden=!t;f.querySelectorAll(\'[data-ft-p]\').forEach(function(e){e.hidden=t});f.querySelector(\'[data-ft-ocat]\').hidden=!t&&f.topic.value!==\'other\';f.querySelector(\'[data-ft-tl]\').textContent=t?\'What the tool does (optional)\':\'The prompt\'">'
            . '<option value="prompt"' . (!$isTool ? ' selected' : '') . '>AI prompt (AI Prompts Valley)</option><option value="tool"' . ($isTool && !$isSup ? ' selected' : '') . '>Tool (Tools Valley)</option><option value="supplier"' . ($isSup ? ' selected' : '') . '>Wholesale supplier (Wholesale Suppliers)</option></select></label>'
            . '<label>' . ($isSup ? 'Supplier name' : 'Title') . '<input name="title" value="' . h($x['title']) . '" maxlength="120" required placeholder="' . ($isSup ? 'e.g. the company name' : ($isTool ? 'e.g. Canva' : 'e.g. Turn meeting notes into action items')) . '"></label>'
@@ -2853,6 +2862,10 @@ if ($tab === 'freetools') {
            . implode('', array_map(fn($a) => '<label class="check"><input type="checkbox" name="ai[]" value="' . h($a) . '"' . (in_array($a, $x['ai'], true) ? ' checked' : '') . '> ' . h($a) . '</label>', FT_AI)) . '</div></fieldset>';
         echo '<label data-ft-ocat' . ($isTool || $curTopic === 'other' ? '' : ' hidden') . '>Category <small>optional, e.g. ' . ($isSup ? 'Clothing, Electronics, Health &amp; beauty, General' : 'Amazon, Marketing, Trading') . '</small><input name="category" value="' . h(isset(FT_CATS[$x['category']]) ? '' : $x['category']) . '" maxlength="40" list="ft-cats"><datalist id="ft-cats">' . implode('', array_map(fn($c) => '<option value="' . h($c) . '">', $cats)) . '</datalist></label>'
            . '<label><span data-ft-tl>' . ($isSup ? 'What they sell (optional)' : ($isTool ? 'What the tool does (optional)' : 'The prompt')) . '</span><textarea name="text" rows="10" maxlength="8000" placeholder="Write it exactly as visitors should see and copy it. Use [brackets] for the parts people fill in.">' . h($x['text']) . '</textarea></label>'
+           . ($isSup ? '<div class="ft-logo-field"><span class="ft-logo-field__label">Logo <small>optional · square works best (PNG with a transparent background, JPG or WebP, under 5 MB)</small></span><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'
+               . '<span class="ft-logo-prev" data-logo-prev>' . ((string)($x['logo'] ?? '') !== '' ? '<img src="' . h($x['logo']) . '" alt="">' : h(mb_strtoupper(mb_substr($x['title'] ?: 'S', 0, 1)))) . '</span>'
+               . '<span><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" onchange="var f=this.files[0],p=this.form.querySelector(\'[data-logo-prev]\');if(f&&p){p.innerHTML=\'\';var i=new Image();i.src=window.URL.createObjectURL(f);p.appendChild(i)}">'
+               . ((string)($x['logo'] ?? '') !== '' ? '<label class="check" style="margin-top:6px"><input type="checkbox" name="logoRemove" value="1"> Remove the logo (show the first letter instead)</label>' : '') . '</span></div></div>' : '')
            . '<label data-ft-url' . ($isTool ? '' : ' hidden') . '>' . ($isSup ? 'Supplier website' : 'Link to the tool') . '<input name="url" value="' . h($x['url']) . '" maxlength="500" placeholder="https://…"></label>'
            . '<label class="check"><input type="checkbox" name="live" value="1"' . ($x['live'] ? ' checked' : '') . '> Show on the website</label>'
            . '<button class="btn btn--primary">Save</button></form>';

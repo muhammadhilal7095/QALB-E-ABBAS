@@ -8323,6 +8323,22 @@ p.uni-hero__kicker { margin-top: 0; font-family: var(--display); line-height: 1.
 .sup-panel__head h3 { margin: 0; font-size: 1.15rem; color: var(--navy, #0B1B36); }
 .sup-panel__head small { color: var(--muted); font-weight: 600; }
 .sup-card .ft-tool__mono { background: linear-gradient(140deg, #D97706, #9A3412); color: #fff; }
+.sup-card { display: flex; flex-direction: column; }
+.sup-card__head { display: flex; align-items: center; gap: 14px; margin: 0 0 12px; }
+.sup-card__logo { display: grid; place-items: center; flex: none; width: 56px; height: 56px; padding: 6px; border-radius: 14px; background: #fff; border: 1px solid #E8EDF5; box-shadow: 0 6px 16px -12px rgba(11, 27, 54, .5); overflow: hidden; }
+.sup-card__logo img { width: 100%; height: 100%; object-fit: contain; }
+.sup-card__name { min-width: 0; line-height: 1.35; }
+.sup-card__name .ft-card__title { display: inline; margin: 0 8px 0 0; overflow-wrap: anywhere; vertical-align: middle; }
+.sup-card__name .ft-tag { display: inline-block; margin: 2px 0; white-space: nowrap; vertical-align: middle; }
+.sup-card__acts { display: flex; gap: 8px; margin-top: auto; padding-top: 4px; }
+.sup-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 9px 16px; border-radius: 12px; font: inherit; font-size: .88rem; font-weight: 700; text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s, color .15s, transform .15s; }
+.sup-btn .icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sup-btn--view { flex: 1; border: 1px solid var(--brand); background: var(--brand); color: #fff; }
+.sup-btn--view:hover { background: #1946BF; transform: translateY(-1px); }
+.sup-btn--copy { border: 1px solid #E3E9F3; background: #fff; color: #334155; }
+.sup-btn--copy:hover { border-color: var(--brand); color: var(--brand); }
+.sup-btn--copy.is-done { border-color: #16A34A; color: #15803D; background: #F0FDF4; }
+.sup-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .sup-card__host { display: flex; align-items: center; gap: 6px; margin: 0 0 12px; color: var(--muted); font-size: .84rem; word-break: break-all; }
 .sup-card__host .icon { flex: none; width: 15px; height: 15px; }
 .sup-panel .ft-empty { background: #fff; }

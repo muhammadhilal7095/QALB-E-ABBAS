@@ -216,7 +216,7 @@ function ft_render(): string {
     // ---- Wholesale Suppliers: a tab per country; without JavaScript every country shows, one under another ----
     $o .= '<section class="ft-valley" id="suppliers" data-ft-valley="suppliers" aria-labelledby="ft-sup">'
         . '<div class="ft-valley__head ft-valley__head--sup"><a class="ft-back" href="#" data-ft-back>' . ft_icon('chevron-left') . 'All valleys</a>'
-        . '<div class="ft-valley__intro"><span class="ft-valley__icon">' . ft_icon('store') . '</span><div><h2 id="ft-sup" class="ft-valley__title">Wholesale Suppliers</h2><p>Choose a country to see its wholesale supplier websites. Each one opens on its own website.</p></div></div></div>'
+        . '<div class="ft-valley__intro"><span class="ft-valley__icon">' . ft_icon('store') . '</span><div><h2 id="ft-sup" class="ft-valley__title">Wholesale Suppliers</h2><p>Wholesale supplier websites, sorted by country. Pick a country below.</p></div></div></div>'
         . '<div class="sup-bar"><div class="sup-tabs" role="tablist" aria-label="Choose a country">';
     $first = true;
     foreach (FT_COUNTRIES as $k => [$short, $flag, $full]) {

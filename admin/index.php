@@ -911,7 +911,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $d['items'] = $list;
                 return $d;
             });
-            flash(['prompt' => 'Prompt', 'tool' => 'Tool', 'supplier' => 'Supplier'][$row['kind']] . ' saved.' . ($row['live'] ? ' It is on the Free tools page now.' : ' It is hidden from the website.')); go('tab=freetools' . ($row['kind'] === 'supplier' ? '#ft-suppliers' : ''));
+            flash(['prompt' => 'Prompt', 'tool' => 'Tool', 'supplier' => 'Supplier'][$row['kind']] . ' saved.' . ($row['live'] ? ' It is on the Free tools page now.' : ' It is hidden from the website.')); go('tab=freetools&ft=' . $row['kind']);
         case 'ft_toggle':
         case 'ft_delete':
             $fid = preg_replace('/[^a-f0-9]/', '', (string)($_POST['fid'] ?? ''));
@@ -922,7 +922,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $d['items'] = $list;
                 return $d;
             });
-            flash($do === 'ft_delete' ? 'Deleted.' : 'Updated.'); go('tab=freetools');
+            $back = in_array($_POST['ft'] ?? '', ['prompt', 'tool', 'supplier'], true) ? '&ft=' . $_POST['ft'] : '';
+            flash($do === 'ft_delete' ? 'Deleted.' : 'Updated.'); go('tab=freetools' . $back);
         case 'assistant_settings':
             qa_update('assistant', function (array $a) {
                 $a['enabled'] = !empty($_POST['enabled']);
@@ -1599,7 +1600,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=28"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=29"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2841,7 +2842,7 @@ if ($tab === 'freetools') {
         $isSup = $x['kind'] === 'supplier';
         $isTool = $x['kind'] === 'tool' || $isSup;   // suppliers have a link and a free category, like tools
         $cats = array_values(array_unique(array_filter(array_column(array_filter($fts, fn($y) => ($y['kind'] === 'supplier') === $isSup), 'category'))));
-        echo '<a class="back" href="/admin/?tab=freetools">' . icon('back') . 'Free tools</a>';
+        echo '<a class="back" href="/admin/?tab=freetools&ft=' . h($x['kind']) . '">' . icon('back') . 'Free tools</a>';
         echo '<header class="head"><div><h1>' . ($x['id'] ? 'Edit ' : 'Add a ') . ($isSup ? 'wholesale supplier' : ($isTool ? 'free tool' : 'free prompt')) . '</h1><p class="muted">Shown on <a href="/free-tools" target="_blank" rel="noopener">qalbeabbas.com/free-tools</a> as soon as you save.</p></div></header>';
         echo '<form method="post" enctype="multipart/form-data" class="card stack narrow">' . csrf_field() . '<input type="hidden" name="do" value="ft_save"><input type="hidden" name="fid" value="' . h($x['id']) . '">'
            . '<label>Type<select name="kind" data-k="' . h($x['kind']) . '" onchange="if(this.value===\'supplier\'||this.dataset.k===\'supplier\'){location=\'/admin/?tab=freetools&item=' . h($x['id'] ?: 'new') . '&kind=\'+this.value;return}var t=this.value===\'tool\',f=this.form;f.querySelector(\'[data-ft-url]\').hidden=!t;f.querySelectorAll(\'[data-ft-p]\').forEach(function(e){e.hidden=t});f.querySelector(\'[data-ft-ocat]\').hidden=!t&&f.topic.value!==\'other\';f.querySelector(\'[data-ft-tl]\').textContent=t?\'What the tool does (optional)\':\'The prompt\'">'
@@ -2869,28 +2870,59 @@ if ($tab === 'freetools') {
            . '<label data-ft-url' . ($isTool ? '' : ' hidden') . '>' . ($isSup ? 'Supplier website' : 'Link to the tool') . '<input name="url" value="' . h($x['url']) . '" maxlength="500" placeholder="https://…"></label>'
            . '<label class="check"><input type="checkbox" name="live" value="1"' . ($x['live'] ? ' checked' : '') . '> Show on the website</label>'
            . '<button class="btn btn--primary">Save</button></form>';
-        if ($x['id']) echo '<form method="post" class="narrow" style="margin-top:12px" onsubmit="return confirm(\'Delete this?\')">' . csrf_field() . '<input type="hidden" name="do" value="ft_delete"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="linkbtn linkbtn--danger">Delete</button></form>';
+        if ($x['id']) echo '<form method="post" class="narrow" style="margin-top:12px" onsubmit="return confirm(\'Delete this?\')">' . csrf_field() . '<input type="hidden" name="do" value="ft_delete"><input type="hidden" name="ft" value="' . h($x['kind']) . '"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="linkbtn linkbtn--danger">Delete</button></form>';
     } else {
         $np = count(array_filter($fts, fn($x) => $x['kind'] === 'prompt')); $ns = count(array_filter($fts, fn($x) => $x['kind'] === 'supplier')); $nt = count($fts) - $np - $ns;
-        echo '<header class="head"><div><h1>Free tools</h1><p class="muted">AI prompts and free tools for the <a href="/free-tools" target="_blank" rel="noopener">Free tools page</a>. Newest first.</p></div>'
-           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/free-tools" target="_blank" rel="noopener">' . icon('ext') . ' View the page</a><a class="btn btn--primary" href="/admin/?tab=freetools&item=new&kind=prompt">+ Add a prompt</a><a class="btn btn--primary" href="/admin/?tab=freetools&item=new&kind=tool">+ Add a tool</a><a class="btn btn--primary" href="/admin/?tab=freetools&item=new&kind=supplier">+ Add a supplier</a></div></header>';
-        echo '<div class="stats"><div class="stat"><span class="stat__ic stat__ic--blue">' . icon('chat') . '</span><span><b>' . $np . '</b>AI prompts</span></div><div class="stat"><span class="stat__ic stat__ic--teal">' . icon('gift') . '</span><span><b>' . $nt . '</b>Tools</span></div><div class="stat"><span class="stat__ic stat__ic--amber">' . icon('cart') . '</span><span><b>' . $ns . '</b>Wholesale suppliers</span></div></div>';
-        foreach (['prompt' => 'AI Prompts Valley', 'tool' => 'Tools Valley', 'supplier' => 'Wholesale Suppliers'] as $k => $label) {
-            $rows = array_values(array_filter($fts, fn($x) => $x['kind'] === $k));
-            if ($k === 'supplier') usort($rows, fn($a, $b) => (array_search($a['country'], array_keys(FT_COUNTRIES)) <=> array_search($b['country'], array_keys(FT_COUNTRIES))) ?: strcasecmp($a['title'], $b['title']));
-            echo '<section class="card" style="margin-top:20px"' . ($k === 'supplier' ? ' id="ft-suppliers"' : '') . '><div class="card__head"><h2>' . $label . ' (' . count($rows) . ')</h2>' . ($k === 'supplier' ? '<a href="/admin/?tab=freetools&item=new&kind=supplier">+ Add a supplier</a>' : '') . '</div>';
-            if (!$rows) echo empty_state($k === 'prompt' ? 'No prompts yet. Add your first one with “+ Add a prompt”.' : ($k === 'supplier' ? 'No suppliers yet. Add your first one with “+ Add a supplier” (UK, USA or Australia).' : 'No tools yet. Add your first one with “+ Add a tool”.'));
-            else {
-                echo '<ul class="list">';
-                foreach ($rows as $x) {
-                    echo '<li style="display:flex;gap:10px;align-items:center;padding:10px 0"><span class="grow"><b>' . h($x['title']) . '</b><small>' . (isset(FT_COUNTRIES[$x['country']]) && $x['kind'] === 'supplier' ? FT_COUNTRIES[$x['country']][1] . ' ' . h(FT_COUNTRIES[$x['country']][0]) . ' · ' : '') . ($x['category'] !== '' ? h($x['category']) . ($x['sub'] !== '' ? ' › ' . h($x['sub']) : '') . ' · ' : '') . ($x['ai'] ? h(implode(', ', $x['ai'])) . ' · ' : '') . ($x['live'] ? 'On the website' : '<b>Hidden</b>') . ($x['updatedAt'] ? ' · ' . ago($x['updatedAt']) : '') . '</small></span>'
-                       . '<a class="btn btn--ghost btn--sm" href="/admin/?tab=freetools&item=' . h($x['id']) . '">Edit</a>'
-                       . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="ft_toggle"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="linkbtn">' . ($x['live'] ? 'Hide' : 'Show') . '</button></form></li>';
-                }
-                echo '</ul>';
-            }
-            echo '</section>';
+        echo '<header class="head"><div><h1>Free tools</h1><p class="muted">AI prompts, tools and wholesale suppliers for the <a href="/free-tools" target="_blank" rel="noopener">Free tools page</a>.</p></div>'
+           . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/free-tools" target="_blank" rel="noopener">' . icon('ext') . ' View the page</a></div></header>';
+        // One list at a time: AI prompts, Tools or Wholesale suppliers (tabs; ?ft= keeps the choice after saving)
+        $ft = in_array($_GET['ft'] ?? '', ['prompt', 'tool', 'supplier'], true) ? (string)$_GET['ft'] : 'prompt';
+        $kinds = ['prompt' => ['AI prompts', $np, 'chat', 'AI Prompts Valley'], 'tool' => ['Tools', $nt, 'gift', 'Tools Valley'], 'supplier' => ['Wholesale suppliers', $ns, 'cart', 'Wholesale Suppliers']];
+        echo '<nav class="ftx-tabs" aria-label="Free tools lists">';
+        foreach ($kinds as $k => [$lab, $n, $ic]) echo '<a class="ftx-tab' . ($k === $ft ? ' is-on' : '') . '" href="/admin/?tab=freetools&ft=' . $k . '"' . ($k === $ft ? ' aria-current="page"' : '') . '>' . icon($ic) . '<span>' . $lab . '</span><b>' . $n . '</b></a>';
+        echo '</nav>';
+        $rows = array_values(array_filter($fts, fn($x) => $x['kind'] === $ft));
+        if ($ft === 'supplier') usort($rows, fn($a, $b) => (array_search($a['country'], array_keys(FT_COUNTRIES)) <=> array_search($b['country'], array_keys(FT_COUNTRIES))) ?: strcasecmp($a['title'], $b['title']));
+        echo '<section class="card ftx" data-ftx id="ft-' . ($ft === 'supplier' ? 'suppliers' : $ft . 's') . '"><div class="ftx__bar">'
+           . '<h2>' . $kinds[$ft][3] . ' <small data-ftx-n>' . count($rows) . '</small></h2>'
+           . '<div class="ftx__tools"><input type="search" class="ftx__search" placeholder="Search ' . ($ft === 'supplier' ? 'suppliers' : ($ft === 'tool' ? 'tools' : 'prompts')) . '…" data-ftx-q aria-label="Search this list">';
+        if ($ft === 'prompt') {
+            $pc = array_values(array_unique(array_filter(array_column($rows, 'category'))));
+            echo '<select class="ftx__sel" data-ftx-f aria-label="Category"><option value="">All categories</option>' . implode('', array_map(fn($c) => '<option value="' . h(mb_strtolower($c)) . '">' . h($c) . '</option>', $pc)) . '</select>';
         }
+        echo '<a class="btn btn--primary btn--sm" href="/admin/?tab=freetools&item=new&kind=' . $ft . '">+ Add ' . ($ft === 'supplier' ? 'a supplier' : ($ft === 'tool' ? 'a tool' : 'a prompt')) . '</a></div></div>';
+        if ($ft === 'supplier' && $rows) {
+            echo '<div class="ftx__chips" role="group" aria-label="Country"><button type="button" class="is-on" data-ftx-c="">All <b>' . count($rows) . '</b></button>';
+            foreach (FT_COUNTRIES as $ck => $c) echo '<button type="button" data-ftx-c="' . $ck . '">' . $c[1] . ' ' . h($c[0]) . ' <b>' . count(array_filter($rows, fn($x) => $x['country'] === $ck)) . '</b></button>';
+            echo '</div>';
+        }
+        if (!$rows) echo empty_state($ft === 'prompt' ? 'No prompts yet. Add your first one with “+ Add a prompt”.' : ($ft === 'supplier' ? 'No suppliers yet. Add your first one with “+ Add a supplier” (UK, USA or Australia).' : 'No tools yet. Add your first one with “+ Add a tool”. The Invoice and Quotation generators are built in and always show.'));
+        else {
+            echo '<ul class="ftx__list">';
+            foreach ($rows as $x) {
+                $isS = $x['kind'] === 'supplier'; $cty = $isS && isset(FT_COUNTRIES[$x['country']]) ? FT_COUNTRIES[$x['country']] : null;
+                $lg = $isS && preg_match('#^/blog-img/[A-Za-z0-9._-]+$#', (string)($x['logo'] ?? '')) ? $x['logo'] : '';
+                $meta = [];
+                if ($cty) $meta[] = $cty[1] . ' ' . h($cty[0]);
+                if ($x['category'] !== '') $meta[] = h($x['category']) . ($x['sub'] !== '' ? ' › ' . h($x['sub']) : '');
+                if ($x['ai']) $meta[] = h(implode(', ', $x['ai']));
+                if ($isS && $x['url'] !== '') $meta[] = h(preg_replace('#^www\.#', '', (string)parse_url($x['url'], PHP_URL_HOST)));
+                if ($x['updatedAt']) $meta[] = ago($x['updatedAt']);
+                echo '<li class="ftx__row' . ($x['live'] ? '' : ' is-off') . '" data-q="' . h(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['sub'] . ' ' . implode(' ', $x['ai']) . ' ' . $x['url'])) . '" data-f="' . h(mb_strtolower($x['category'])) . '" data-c="' . h($x['country']) . '">'
+                   . ($isS ? '<span class="ftx__logo">' . ($lg !== '' ? '<img src="' . h($lg) . '" alt="" width="36" height="36" loading="lazy">' : h(mb_strtoupper(mb_substr($x['title'], 0, 1)))) . '</span>' : '')
+                   . '<span class="ftx__main"><b>' . h($x['title']) . '</b><small>' . implode(' · ', $meta) . '</small></span>'
+                   . '<span class="ftx__state">' . ($x['live'] ? 'On the website' : 'Hidden') . '</span>'
+                   . '<span class="ftx__acts"><a class="ftx__edit" href="/admin/?tab=freetools&item=' . h($x['id']) . '">Edit</a>'
+                   . '<form method="post">' . csrf_field() . '<input type="hidden" name="do" value="ft_toggle"><input type="hidden" name="ft" value="' . $ft . '"><input type="hidden" name="fid" value="' . h($x['id']) . '"><button class="ftx__hide">' . ($x['live'] ? 'Hide' : 'Show') . '</button></form></span></li>';
+            }
+            echo '</ul><p class="ftx__none" data-ftx-none hidden>Nothing matches. Try another word.</p>';
+        }
+        echo '</section>';
+        // search, category and country filters (this page only)
+        echo '<script>(function(){var w=document.querySelector("[data-ftx]");if(!w)return;var q=w.querySelector("[data-ftx-q]"),f=w.querySelector("[data-ftx-f]"),c="",rows=[].slice.call(w.querySelectorAll(".ftx__row")),n=w.querySelector("[data-ftx-n]"),none=w.querySelector("[data-ftx-none]");'
+           . 'function run(){var t=(q.value||"").trim().toLowerCase(),fv=f?f.value:"",k=0;rows.forEach(function(r){var ok=(!t||r.getAttribute("data-q").indexOf(t)>=0)&&(!fv||r.getAttribute("data-f")===fv)&&(!c||r.getAttribute("data-c")===c);r.hidden=!ok;if(ok)k++});n.textContent=k===rows.length?rows.length:k+" of "+rows.length;if(none)none.hidden=k>0}'
+           . 'q.addEventListener("input",run);if(f)f.addEventListener("change",run);'
+           . 'w.addEventListener("click",function(e){var b=e.target.closest("[data-ftx-c]");if(!b)return;c=b.getAttribute("data-ftx-c");[].forEach.call(w.querySelectorAll("[data-ftx-c]"),function(x){x.classList.toggle("is-on",x===b)});run()});})();</script>';
     }
 }
 

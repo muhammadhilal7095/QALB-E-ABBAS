@@ -113,7 +113,7 @@ window.SITE_CONFIG = {
     {
       id: "ecommerce", page: "/ecommerce-services", title: "E-commerce Services", icon: "cart", desc: "Launch and scale on the world's top marketplaces.",
       items: [
-        ["Amazon", "amazon", "/amazon-fba", "amazon"], ["AliExp", "aliexpo", "/aliexpress", "aliexpo"], ["TikTok Shop", "tiktok-shop", "/tiktok-shop", "tiktok"], ["eBay", "ebay", "/ebay", "ebay"],
+        ["Amazon", "amazon", "/amazon-fba", "amazon"], ["AliExpo", "aliexpo", "/aliexpress", "aliexpo"], ["TikTok Shop", "tiktok-shop", "/tiktok-shop", "tiktok"], ["eBay", "ebay", "/ebay", "ebay"],
         ["Walmart", "walmart", "/walmart", "walmart"], ["Etsy", "etsy", "/etsy", "etsy"], ["Shopify", "shopify", "/shopify-development", "shopify"]
       ]
     },
@@ -178,7 +178,7 @@ window.SITE_CONFIG = {
     // "Services" column
     serviceLinks: [
       ["E-commerce Services", "/ecommerce-services"],
-      ["AliExp", "/aliexpress"],
+      ["AliExpo", "/aliexpress"],
       ["Product Sourcing (China)", "/china-sourcing"],
       ["Product Sourcing (Pakistan)", "/pakistan-sourcing"],
       ["Product Sourcing (Turkey)", "/turkey-sourcing"],

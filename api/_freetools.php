@@ -135,7 +135,7 @@ function ft_render(): string {
     // ---- AI Prompts Valley ----
     $o .= '<section class="ft-valley" id="prompts" data-ft-valley="prompts" aria-labelledby="ft-prompts">'
         . '<div class="ft-valley__head ft-valley__head--prompts"><a class="ft-back" href="#" data-ft-back>' . ft_icon('chevron-left') . 'All valleys</a>'
-        . '<div class="ft-valley__intro"><span class="ft-valley__icon">' . ft_icon('bot') . '</span><div><h2 id="ft-prompts" class="ft-valley__title">AI Prompts Valley</h2></div></div></div>'
+        . '<div class="ft-valley__intro"><span class="ft-valley__icon">' . ft_icon('bot') . '</span><div><h2 id="ft-prompts" class="ft-valley__title">AI Prompts Valley</h2><p>Ready-to-use prompts. Pick your AI tool and a topic, then copy the one you need.</p></div></div></div>'
         . '<div class="ft-toolbar"><div class="ft-bar"><div class="ft-sort" role="group" aria-label="Show prompts"><button type="button" data-ft-sort="cat" aria-pressed="true">By category</button><button type="button" data-ft-sort="name" aria-pressed="false">By name (A–Z)</button></div>'
         . '<label class="ft-search">' . ft_icon('search') . '<span class="sr-only">Search prompts</span><input type="search" placeholder="Search prompts…" data-ft-search="prompts" autocomplete="off"></label></div></div>';
 
@@ -189,24 +189,24 @@ function ft_render(): string {
     // ---- Tools Valley ----
     $o .= '<section class="ft-valley" id="tools" data-ft-valley="tools" aria-labelledby="ft-tools">'
         . '<div class="ft-valley__head ft-valley__head--tools"><a class="ft-back" href="#" data-ft-back>' . ft_icon('chevron-left') . 'All valleys</a>'
-        . '<div class="ft-valley__intro"><span class="ft-valley__icon">' . ft_icon('layers') . '</span><div><h2 id="ft-tools" class="ft-valley__title">Tools Valley</h2><p>Hand-picked tools we use and recommend. Each one opens on its own website.</p></div></div></div>'
+        . '<div class="ft-valley__intro"><span class="ft-valley__icon">' . ft_icon('layers') . '</span><div><h2 id="ft-tools" class="ft-valley__title">Tools Valley</h2><p>Free tools for running an online business. Our own generators work right here; the others open on their own websites.</p></div></div></div>'
         . '<div class="ft-toolbar ft-toolbar--tools"><label class="ft-search">' . ft_icon('search') . '<span class="sr-only">Search tools</span><input type="search" placeholder="Search tools…" data-ft-search="tools" autocomplete="off"></label></div>';
     $o .= '<div class="ft-grid">';
     foreach (FT_BUILTIN as $x) {
         $o .= '<article class="ft-card ft-card--tool ft-card--own" data-kind="tool" data-q="' . ft_e(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['text'] . ' pdf bill receipt quote estimate')) . '">'
             . '<div class="ft-tool__head"><span class="ft-tool__mono" aria-hidden="true">' . ft_icon($x['icon']) . '</span><div><h3 class="ft-card__title">' . ft_e($x['title']) . '</h3>'
-            . '<span class="ft-tag ft-tag--own">Free · On this site</span></div></div>'
+            . '<span class="ft-tool__meta">Free · works on this site</span></div></div>'
             . '<p class="ft-card__text">' . ft_e($x['text']) . '</p>'
-            . '<a class="btn btn--primary btn--sm" href="' . ft_e($x['url']) . '">Open ' . ft_e($x['title']) . '<svg class="icon btn__arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>'
+            . '<a class="ft-open" href="' . ft_e($x['url']) . '">Open ' . ft_e(mb_strtolower($x['title'])) . '<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>'
             . '</article>';
     }
     {
         foreach ($tools as $x) {
             $o .= '<article class="ft-card ft-card--tool" data-kind="tool" data-q="' . ft_e(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['text'])) . '">'
                 . '<div class="ft-tool__head"><span class="ft-tool__mono" aria-hidden="true">' . ft_e(mb_strtoupper(mb_substr($x['title'], 0, 1))) . '</span><div><h3 class="ft-card__title">' . ft_e($x['title']) . '</h3>'
-                . ($x['category'] !== '' ? '<span class="ft-tag">' . ft_e($x['category']) . '</span>' : '') . '</div></div>'
+                . ($x['category'] !== '' ? '<span class="ft-tag ft-tool__meta">' . ft_e($x['category']) . '</span>' : '') . '</div></div>'
                 . ($x['text'] !== '' ? '<p class="ft-card__text">' . nl2br(ft_e($x['text'])) . '</p>' : '')
-                . ($x['url'] !== '' ? '<a class="btn btn--accent btn--sm" href="' . ft_e($x['url']) . '"' . (str_starts_with($x['url'], '/') ? '' : ' target="_blank" rel="nofollow noopener noreferrer"') . '>Open tool<svg class="icon btn__arrow" aria-hidden="true"><use href="#i-arrow-right"></use></svg></a>' : '')
+                . ($x['url'] !== '' ? '<a class="ft-open" href="' . ft_e($x['url']) . '"' . (str_starts_with($x['url'], '/') ? '' : ' target="_blank" rel="nofollow noopener noreferrer"') . '>' . (str_starts_with($x['url'], '/') ? 'Open tool<svg class="icon" aria-hidden="true"><use href="#i-arrow-right"></use></svg>' : 'Visit<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>') . '</a>' : '')
                 . '</article>';
         }
     }

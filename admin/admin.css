@@ -1533,3 +1533,10 @@ a.kw-chip { padding-right: 11px; }
   .ftx-pv__main { padding: 12px; }
   .ftx-cards { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Tools tab: the built-in generators */
+.ftx__state--built { color: var(--k); }
+.ftx__state--built i { box-shadow: 0 0 0 3px var(--k-soft); }
+.ftx__row.is-builtin .ftx__edit { gap: 6px; }
+.ftx__row.is-builtin .ftx__edit .i { width: 14px; height: 14px; }
+.ftx__hint { padding: 14px 20px; border-top: 1px solid var(--line-2, var(--line)); color: var(--muted); font-size: .84rem; }

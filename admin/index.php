@@ -1600,7 +1600,7 @@ $flash = $_SESSION['flash'] ?? null; unset($_SESSION['flash']);
 function page_start(string $title, bool $app = true): void {
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
        . '<meta name="robots" content="noindex, nofollow"><meta name="qa-build" content="' . ADMIN_BUILD . '"><title>' . h($title) . ' · Qalb-E-Abbas Admin</title>'
-       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=32"></head><body class="' . ($app ? 'app' : 'auth') . '">';
+       . '<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/assets/img/favicon-32.png" type="image/png" sizes="32x32"><link rel="stylesheet" href="/admin/admin.css?v=33"></head><body class="' . ($app ? 'app' : 'auth') . '">';
 }
 function flash_html(?array $f): string { return $f ? '<div class="flash flash--' . h($f[1]) . '" role="status">' . icon($f[1] === 'err' ? 'warn' : 'check') . '<span>' . h($f[0]) . '</span></div>' : ''; }
 
@@ -2877,15 +2877,15 @@ if ($tab === 'freetools') {
            . '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn--ghost" href="/free-tools" target="_blank" rel="noopener">' . icon('ext') . ' View the page</a></div></header>';
         // One list at a time: AI prompts, Tools or Wholesale suppliers (tabs; ?ft= keeps the choice after saving)
         $ft = in_array($_GET['ft'] ?? '', ['prompt', 'tool', 'supplier'], true) ? (string)$_GET['ft'] : 'prompt';
-        $kinds = ['prompt' => ['AI prompts', $np, 'chat', 'AI Prompts Valley'], 'tool' => ['Tools', $nt, 'gift', 'Tools Valley'], 'supplier' => ['Wholesale suppliers', $ns, 'cart', 'Wholesale Suppliers']];
+        $kinds = ['prompt' => ['AI prompts', $np, 'chat', 'AI Prompts Valley'], 'tool' => ['Tools', $nt + count(FT_BUILTIN), 'gift', 'Tools Valley'], 'supplier' => ['Wholesale suppliers', $ns, 'cart', 'Wholesale Suppliers']];
         echo '<nav class="ftx-tabs" aria-label="Free tools lists">';
         foreach ($kinds as $k => [$lab, $n, $ic]) { $off = count(array_filter($fts, fn($x) => $x['kind'] === $k && !$x['live']));
-            echo '<a class="ftx-tab ftx-tab--' . $k . ($k === $ft ? ' is-on' : '') . '" href="/admin/?tab=freetools&ft=' . $k . '"' . ($k === $ft ? ' aria-current="page"' : '') . '><span class="ftx-tab__ic">' . icon($ic) . '</span><span class="ftx-tab__txt"><span>' . $lab . '</span><b>' . $n . '</b><em>' . ($n ? ($n - $off) . ' live' . ($off ? ' · ' . $off . ' hidden' : '') : ($k === 'tool' ? '+ 2 built-in generators' : 'None yet')) . '</em></span>' . ($k === $ft ? '<i class="ftx-tab__tick">' . icon('check') . '</i>' : '') . '</a>'; }
+            echo '<a class="ftx-tab ftx-tab--' . $k . ($k === $ft ? ' is-on' : '') . '" href="/admin/?tab=freetools&ft=' . $k . '"' . ($k === $ft ? ' aria-current="page"' : '') . '><span class="ftx-tab__ic">' . icon($ic) . '</span><span class="ftx-tab__txt"><span>' . $lab . '</span><b>' . $n . '</b><em>' . ($k === 'tool' ? count(FT_BUILTIN) . ' built in' . ($nt ? ' · ' . ($nt - $off) . ' added' . ($off ? ' · ' . $off . ' hidden' : '') : '') : ($n ? ($n - $off) . ' live' . ($off ? ' · ' . $off . ' hidden' : '') : 'None yet')) . '</em></span>' . ($k === $ft ? '<i class="ftx-tab__tick">' . icon('check') . '</i>' : '') . '</a>'; }
         echo '</nav>';
         $rows = array_values(array_filter($fts, fn($x) => $x['kind'] === $ft));
         if ($ft === 'supplier') usort($rows, fn($a, $b) => (array_search($a['country'], array_keys(FT_COUNTRIES)) <=> array_search($b['country'], array_keys(FT_COUNTRIES))) ?: strcasecmp($a['title'], $b['title']));
         echo '<section class="card ftx ftx--' . $ft . '" data-ftx id="ft-' . ($ft === 'supplier' ? 'suppliers' : $ft . 's') . '"><div class="ftx__bar">'
-           . '<div class="ftx__title"><h2>' . $kinds[$ft][3] . ' <small data-ftx-n>' . count($rows) . '</small></h2><p>' . ($ft === 'prompt' ? 'Prompts people copy from the AI Prompts Valley.' : ($ft === 'tool' ? 'Tools linked from the Tools Valley. The Invoice and Quotation generators are built in.' : 'Supplier websites, sorted by country, in the Wholesale Suppliers valley.')) . '</p></div>'
+           . '<div class="ftx__title"><h2>' . $kinds[$ft][3] . ' <small data-ftx-n>' . (count($rows) + ($ft === 'tool' ? count(FT_BUILTIN) : 0)) . '</small></h2><p>' . ($ft === 'prompt' ? 'Prompts people copy from the AI Prompts Valley.' : ($ft === 'tool' ? 'Everything in the Tools Valley: the generators built into this website, then the tools you add.' : 'Supplier websites, sorted by country, in the Wholesale Suppliers valley.')) . '</p></div>'
            . '<div class="ftx__tools"><label class="ftx__find">' . icon('search') . '<input type="search" class="ftx__search" placeholder="Search ' . ($ft === 'supplier' ? 'suppliers' : ($ft === 'tool' ? 'tools' : 'prompts')) . '…" data-ftx-q aria-label="Search this list"></label>';
         echo '<a class="btn btn--primary btn--sm" href="/admin/?tab=freetools&item=new&kind=' . $ft . '">+ Add ' . ($ft === 'supplier' ? 'a supplier' : ($ft === 'tool' ? 'a tool' : 'a prompt')) . '</a></div></div>';
         if ($ft === 'supplier' && $rows) {
@@ -2893,7 +2893,7 @@ if ($tab === 'freetools') {
             foreach (FT_COUNTRIES as $ck => $c) echo '<button type="button" data-ftx-c="' . $ck . '">' . $c[1] . ' ' . h($c[0]) . ' <b>' . count(array_filter($rows, fn($x) => $x['country'] === $ck)) . '</b></button>';
             echo '</div>';
         }
-        if (!$rows) echo empty_state($ft === 'prompt' ? 'No prompts yet. Add your first one with “+ Add a prompt”.' : ($ft === 'supplier' ? 'No suppliers yet. Add your first one with “+ Add a supplier” (UK, USA or Australia).' : 'No tools yet. Add your first one with “+ Add a tool”. The Invoice and Quotation generators are built in and always show.'));
+        if (!$rows && $ft !== 'tool') echo empty_state($ft === 'prompt' ? 'No prompts yet. Add your first one with “+ Add a prompt”.' : ($ft === 'supplier' ? 'No suppliers yet. Add your first one with “+ Add a supplier” (UK, USA or Australia).' : 'No tools yet. Add your first one with “+ Add a tool”. The Invoice and Quotation generators are built in and always show.'));
         elseif ($ft === 'prompt') {
             $key = fn($x) => mb_strtolower($x['category']) . '|' . mb_strtolower($x['sub']);
             $cnt = [];
@@ -2926,6 +2926,13 @@ if ($tab === 'freetools') {
         }
         else {
             echo '<ul class="ftx__list">';
+            if ($ft === 'tool') foreach (FT_BUILTIN as $x)   // built into the website: always on, opened from here
+                echo '<li class="ftx__row is-builtin" data-q="' . h(mb_strtolower($x['title'] . ' ' . $x['category'] . ' ' . $x['url'])) . '" data-f="" data-c="">'
+                   . '<span class="ftx__logo">' . h(mb_strtoupper(mb_substr($x['title'], 0, 1))) . '</span>'
+                   . '<span class="ftx__main"><b>' . h($x['title']) . '</b><small>Built into this website · ' . h($x['category']) . ' · qalbeabbas.com' . h($x['url']) . '</small></span>'
+                   . '<span class="ftx__state ftx__state--built"><i></i>Built in</span>'
+                   . '<span class="ftx__acts"><a class="ftx__edit" href="' . h($x['url']) . '" target="_blank" rel="noopener">Open ' . icon('ext') . '</a></span></li>';
+            if (!$rows) echo '<li class="ftx__hint">No tools added yet. Use “+ Add a tool” to put another tool (with its link) in the Tools Valley.</li>';
             foreach ($rows as $x) {
                 $isS = $x['kind'] === 'supplier'; $cty = $isS && isset(FT_COUNTRIES[$x['country']]) ? FT_COUNTRIES[$x['country']] : null;
                 $lg = $isS && preg_match('#^/blog-img/[A-Za-z0-9._-]+$#', (string)($x['logo'] ?? '')) ? $x['logo'] : '';
